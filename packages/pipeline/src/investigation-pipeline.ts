@@ -186,6 +186,11 @@ export class InvestigationPipeline {
     );
 
     // Stage 7: Claim-Source Comparison
+    if (process.env['GHOSTWRITER_DIAGNOSTICS'] === 'true') {
+      console.log(
+        `[PIPELINE:STAGE_7_ENTRY] Claims: ${claims.length}, Sources: ${sources.length}, Snapshots in map: ${collectionStage.snapshotsBySourceId.size}`,
+      );
+    }
     const comparisonStage = new ClaimSourceComparisonStage(
       this.llmProvider,
       collectionStage.snapshotsBySourceId,
@@ -196,6 +201,11 @@ export class InvestigationPipeline {
         sources,
       }),
     );
+    if (process.env['GHOSTWRITER_DIAGNOSTICS'] === 'true') {
+      console.log(
+        `[PIPELINE:STAGE_7_EXIT] Comparisons returned: ${comparisons.length}, Diagnostics recorded: ${comparisonStage.diagnostics.length}`,
+      );
+    }
 
     // Stage 8: Missing Context Detection
     const gapStage = new MissingContextDetectionStage();

@@ -35,12 +35,12 @@ export class GeminiLLMProvider implements ILLMProvider {
 
   constructor(options: GeminiLLMProviderOptions = {}) {
     this.apiKey = options.apiKey;
-    this.model = options.model ?? process.env['GEMINI_MODEL'] ?? 'gemini-2.0-flash';
+    this.model = options.model ?? process.env['GEMINI_MODEL'] ?? 'gemini-3.1-flash-lite';
     this.baseUrl = (options.baseUrl ?? 'https://generativelanguage.googleapis.com').replace(
       /\/+$/,
       '',
     );
-    this.defaultTimeoutMs = options.defaultTimeoutMs ?? 20000;
+    this.defaultTimeoutMs = options.defaultTimeoutMs ?? 60000;
     this.fetchFn = options.fetchFn ?? globalThis.fetch;
   }
 
@@ -54,11 +54,115 @@ export class GeminiLLMProvider implements ILLMProvider {
     return key;
   }
 
+  private async executeGenerateContent(
+    model: string,
+    key: string,
+    requestBody: Record<string, unknown>,
+    timeoutMs: number,
+  ): Promise<GeminiApiResponse> {
+    let resolvedModel = model;
+    // Map known discontinued/deprecated models to supported flash-lite model
+    if (resolvedModel === 'gemini-2.5-flash' || resolvedModel === 'gemini-2.0-flash') {
+      resolvedModel = 'gemini-3.1-flash-lite';
+    }
+
+    const maxRetries = 3;
+    let lastError: Error | null = null;
+
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      const url = `${this.baseUrl}/v1beta/models/${resolvedModel}:generateContent?key=${encodeURIComponent(key)}`;
+      let response: Response;
+
+      try {
+        response = await this.fetchFn(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(requestBody),
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+      } catch (err: unknown) {
+        if (err instanceof Error && err.name === 'TimeoutError') {
+          lastError = new GeminiProviderError(
+            `Gemini request timed out after ${timeoutMs}ms`,
+            undefined,
+            true,
+          );
+        } else {
+          lastError = new GeminiProviderError(
+            `Network error communicating with Gemini API: ${err instanceof Error ? err.message : String(err)}`,
+            undefined,
+            true,
+          );
+        }
+
+        if (attempt < maxRetries) {
+          await new Promise((r) => setTimeout(r, 1000 * Math.pow(2, attempt)));
+          continue;
+        }
+        throw lastError;
+      }
+
+      if (!response.ok) {
+        let errorBody = '';
+        try {
+          errorBody = await response.text();
+        } catch {
+          // ignore
+        }
+
+        // If a model is deprecated / not found on new accounts, fallback to supported gemini-3.1-flash-lite
+        if (
+          response.status === 404 &&
+          (errorBody.includes('no longer available') || errorBody.includes('NOT_FOUND')) &&
+          resolvedModel !== 'gemini-3.1-flash-lite'
+        ) {
+          resolvedModel = 'gemini-3.1-flash-lite';
+          continue;
+        }
+
+        if (response.status === 429) {
+          throw new GeminiRateLimitError();
+        }
+
+        if (response.status === 401 || response.status === 403) {
+          throw new GeminiAuthError(`Gemini authentication error (HTTP ${response.status})`);
+        }
+
+        const isRetryable = response.status >= 500;
+        if (isRetryable && attempt < maxRetries) {
+          await new Promise((r) => setTimeout(r, 1000 * Math.pow(2, attempt)));
+          continue;
+        }
+
+        throw new GeminiProviderError(
+          `Gemini API returned error HTTP ${response.status}: ${errorBody || response.statusText}`,
+          response.status,
+          isRetryable,
+        );
+      }
+
+      let data: GeminiApiResponse;
+      try {
+        data = (await response.json()) as GeminiApiResponse;
+      } catch (err) {
+        throw new MalformedModelOutputError(
+          'Gemini API did not return valid JSON response body',
+          String(err),
+        );
+      }
+
+      return data;
+    }
+
+    throw lastError ?? new GeminiProviderError('Gemini request failed after retries');
+  }
+
   async generateText(prompt: string, config?: ProviderModelConfig): Promise<string> {
     const key = this.resolveApiKey();
     const modelToUse = config?.model ?? this.model;
     const timeoutMs = config?.timeoutMs ?? this.defaultTimeoutMs;
-    const url = `${this.baseUrl}/v1beta/models/${modelToUse}:generateContent?key=${encodeURIComponent(key)}`;
 
     const requestBody: Record<string, unknown> = {
       contents: [
@@ -79,61 +183,7 @@ export class GeminiLLMProvider implements ILLMProvider {
       };
     }
 
-    let response: Response;
-    try {
-      response = await this.fetchFn(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(requestBody),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-    } catch (err: unknown) {
-      if (err instanceof Error && err.name === 'TimeoutError') {
-        throw new GeminiProviderError(
-          `Gemini request timed out after ${timeoutMs}ms`,
-          undefined,
-          true,
-        );
-      }
-      throw new GeminiProviderError(
-        `Network error communicating with Gemini API: ${err instanceof Error ? err.message : String(err)}`,
-        undefined,
-        true,
-      );
-    }
-
-    if (!response.ok) {
-      if (response.status === 429) {
-        throw new GeminiRateLimitError();
-      }
-      if (response.status === 401 || response.status === 403) {
-        throw new GeminiAuthError(`Gemini authentication error (HTTP ${response.status})`);
-      }
-      let errorBody = '';
-      try {
-        errorBody = await response.text();
-      } catch {
-        // ignore
-      }
-      const isRetryable = response.status >= 500;
-      throw new GeminiProviderError(
-        `Gemini API returned error HTTP ${response.status}: ${errorBody || response.statusText}`,
-        response.status,
-        isRetryable,
-      );
-    }
-
-    let data: GeminiApiResponse;
-    try {
-      data = (await response.json()) as GeminiApiResponse;
-    } catch (err) {
-      throw new MalformedModelOutputError(
-        'Gemini API did not return valid JSON response body',
-        String(err),
-      );
-    }
+    const data = await this.executeGenerateContent(modelToUse, key, requestBody, timeoutMs);
 
     const candidate = data?.candidates?.[0];
     if (!candidate) {
@@ -170,7 +220,6 @@ export class GeminiLLMProvider implements ILLMProvider {
     const key = this.resolveApiKey();
     const modelToUse = config?.model ?? this.model;
     const timeoutMs = config?.timeoutMs ?? this.defaultTimeoutMs;
-    const url = `${this.baseUrl}/v1beta/models/${modelToUse}:generateContent?key=${encodeURIComponent(key)}`;
 
     const augmentedPrompt = `${prompt}\n\nYou MUST return a valid JSON object matching this schema description:\n${schemaDescription}\nOutput only raw JSON, without any commentary or markdown formatting outside the JSON.`;
 
@@ -194,61 +243,7 @@ export class GeminiLLMProvider implements ILLMProvider {
       };
     }
 
-    let response: Response;
-    try {
-      response = await this.fetchFn(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(requestBody),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-    } catch (err: unknown) {
-      if (err instanceof Error && err.name === 'TimeoutError') {
-        throw new GeminiProviderError(
-          `Gemini request timed out after ${timeoutMs}ms`,
-          undefined,
-          true,
-        );
-      }
-      throw new GeminiProviderError(
-        `Network error communicating with Gemini API: ${err instanceof Error ? err.message : String(err)}`,
-        undefined,
-        true,
-      );
-    }
-
-    if (!response.ok) {
-      if (response.status === 429) {
-        throw new GeminiRateLimitError();
-      }
-      if (response.status === 401 || response.status === 403) {
-        throw new GeminiAuthError(`Gemini authentication error (HTTP ${response.status})`);
-      }
-      let errorBody = '';
-      try {
-        errorBody = await response.text();
-      } catch {
-        // ignore
-      }
-      const isRetryable = response.status >= 500;
-      throw new GeminiProviderError(
-        `Gemini API returned error HTTP ${response.status}: ${errorBody || response.statusText}`,
-        response.status,
-        isRetryable,
-      );
-    }
-
-    let data: GeminiApiResponse;
-    try {
-      data = (await response.json()) as GeminiApiResponse;
-    } catch (err) {
-      throw new MalformedModelOutputError(
-        'Gemini API did not return valid JSON response body',
-        String(err),
-      );
-    }
+    const data = await this.executeGenerateContent(modelToUse, key, requestBody, timeoutMs);
 
     const candidate = data?.candidates?.[0];
     if (!candidate) {

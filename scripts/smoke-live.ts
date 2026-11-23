@@ -55,6 +55,10 @@ async function main() {
     process.env['GHOSTWRITER_DIAGNOSTICS'] === 'true' ||
     process.env['DEBUG_DIAGNOSTICS'] === 'true';
 
+  if (isDiagnostics) {
+    process.env['GHOSTWRITER_DIAGNOSTICS'] = 'true';
+  }
+
   const positionalArgs = args.filter((a) => !a.startsWith('-'));
   const statement =
     positionalArgs.length > 0
@@ -97,7 +101,7 @@ async function main() {
       '     $env:TAVILY_API_KEY="your-tavily-key" (or BRAVE_SEARCH_API_KEY / SERPER_API_KEY)',
     );
     console.log(
-      '     $env:GEMINI_MODEL="gemini-2.5-flash" (optional, defaults to supported flash)',
+      '     $env:GEMINI_MODEL="gemini-3.1-flash-lite" (optional, defaults to supported flash-lite)',
     );
     console.log('  4. Re-run:');
     console.log('     pnpm smoke:live\n');
@@ -112,7 +116,7 @@ async function main() {
   else if (braveKey) activeSearchName = 'brave';
   else if (serperKey) activeSearchName = 'serper';
 
-  const configuredModel = process.env['GEMINI_MODEL'] ?? 'gemini-2.5-flash';
+  const configuredModel = process.env['GEMINI_MODEL'] ?? 'gemini-3.1-flash-lite';
 
   console.log('\n[ACTIVE REAL PROVIDERS]');
   console.log(`  - LLM Provider:        Google Gemini (Model: ${configuredModel})`);
@@ -167,7 +171,11 @@ async function main() {
   ];
 
   const pipeline = new InvestigationPipeline({
-    llmProvider: new GeminiLLMProvider({ apiKey: geminiKey, model: configuredModel }),
+    llmProvider: new GeminiLLMProvider({
+      apiKey: geminiKey,
+      model: configuredModel,
+      defaultTimeoutMs: 60000,
+    }),
     searchProvider: createSearchProvider(),
     fetchProvider: new SafeContentFetchProvider({ maxBytes: 1024 * 1024 }),
   });

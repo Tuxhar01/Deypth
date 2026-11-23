@@ -256,10 +256,32 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
     const comparisons: ClaimSourceComparison[] = [];
     this.diagnostics = [];
 
+    if (process.env['GHOSTWRITER_DIAGNOSTICS'] === 'true') {
+      console.log(
+        `[CLAIM_SOURCE_COMPARISON:START] Claims: ${input.claims.length}, Sources: ${input.sources.length}, Snapshots in map: ${this.snapshotsBySourceId.size}`,
+      );
+    }
+
     for (const claim of input.claims) {
       for (const source of input.sources) {
         const snapshotText = this.snapshotsBySourceId.get(source.id);
-        if (!snapshotText) continue;
+        if (!snapshotText) {
+          if (process.env['GHOSTWRITER_DIAGNOSTICS'] === 'true') {
+            console.warn(
+              `[CLAIM_SOURCE_COMPARISON:NO_SNAPSHOT] No snapshot found for sourceId: ${source.id} (URL: ${source.url})`,
+            );
+          }
+          this.diagnostics.push({
+            sourceId: source.id,
+            sourceUrl: source.url,
+            snapshotLength: 0,
+            hasRelevantKeywords: false,
+            llmCandidateQuotationCount: 0,
+            matchResult: 'NO_QUOTE_PROPOSED',
+            divergenceNotesSnippet: 'Snapshot missing from snapshotsBySourceId map',
+          });
+          continue;
+        }
 
         // Use smart excerpt selection: full text for <= 60k chars, keyword windows for larger
         const excerpt = extractRelevantExcerpt(snapshotText, claim.claimText, 60000);
@@ -307,12 +329,37 @@ Instructions:
 
         let response: ComparisonModelResponse;
         try {
+          if (process.env['GHOSTWRITER_DIAGNOSTICS'] === 'true') {
+            console.log(
+              `[CLAIM_SOURCE_COMPARISON:CALLING_LLM] Source: ${source.url} | PromptLen: ${prompt.length} | ExcerptLen: ${excerpt.length}`,
+            );
+          }
           response = await this.llmProvider.generateStructured<ComparisonModelResponse>(
             prompt,
             schemaDescription,
             { temperature: 0 },
           );
-        } catch {
+          if (process.env['GHOSTWRITER_DIAGNOSTICS'] === 'true') {
+            console.log(
+              `[CLAIM_SOURCE_COMPARISON:LLM_SUCCESS] Source: ${source.url} | ProposedQuote: ${response.proposedQuote ?? '(none)'}`,
+            );
+          }
+        } catch (err: unknown) {
+          const errMsg = err instanceof Error ? err.message : String(err);
+          if (process.env['GHOSTWRITER_DIAGNOSTICS'] === 'true') {
+            console.error(
+              `[CLAIM_SOURCE_COMPARISON:LLM_ERROR] Source: ${source.url} | Error: ${errMsg}`,
+            );
+          }
+          this.diagnostics.push({
+            sourceId: source.id,
+            sourceUrl: source.url,
+            snapshotLength: snapshotText.length,
+            hasRelevantKeywords,
+            llmCandidateQuotationCount: 0,
+            matchResult: 'NO_QUOTE_PROPOSED',
+            divergenceNotesSnippet: `LLM Error: ${errMsg.slice(0, 100)}`,
+          });
           continue;
         }
 
