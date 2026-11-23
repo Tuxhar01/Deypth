@@ -1,12 +1,12 @@
 import { z } from 'zod';
 
 export const ProviderModelConfigSchema = z.object({
-  model: z.string(),
-  temperature: z.number().min(0).max(1).default(0),
-  timeoutMs: z.number().int().positive().default(15000),
+  model: z.string().optional(),
+  temperature: z.number().min(0).max(1).optional(),
+  timeoutMs: z.number().int().positive().optional(),
   maxTokens: z.number().int().positive().optional(),
 });
-export type ProviderModelConfig = z.infer<typeof ProviderModelConfigSchema>;
+export type ProviderModelConfig = z.input<typeof ProviderModelConfigSchema>;
 
 export interface ILLMProvider {
   name: string;

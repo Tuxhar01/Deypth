@@ -11,17 +11,29 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json,md}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,json,md}\"",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:postgres": "pnpm --filter @ghostwriter/db test",
+    "investigate": "tsx scripts/investigate.ts"
+  },
+  "dependencies": {
+    "@ghostwriter/core": "workspace:*",
+    "@ghostwriter/db": "workspace:*",
+    "@ghostwriter/pipeline": "workspace:*",
+    "@ghostwriter/providers": "workspace:*",
+    "@ghostwriter/verification": "workspace:*",
+    "pg": "^8.23.1",
+    "zod": "^3.24.2"
   },
   "devDependencies": {
     "@eslint/js": "^9.21.0",
     "@types/node": "^22.13.5",
+    "@types/pg": "^8.23.1",
     "eslint": "^9.21.0",
     "eslint-config-prettier": "^10.0.1",
     "prettier": "^3.5.2",
+    "tsx": "^4.23.15",
     "typescript": "^5.7.3",
     "typescript-eslint": "^8.25.0",
-    "vitest": "^3.0.7",
-    "zod": "^3.24.2"
+    "vitest": "^3.0.7"
   }
 }

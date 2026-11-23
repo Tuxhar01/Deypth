@@ -128,14 +128,14 @@ The persistence tier (`packages/db`) implements Supabase-compatible PostgreSQL p
 
 ## 6. Architectural Implementation Status
 
-| Component                         | Status      | Location                | Notes                                                                                            |
-| :-------------------------------- | :---------- | :---------------------- | :----------------------------------------------------------------------------------------------- |
-| Workspace Infrastructure          | Implemented | Monorepo root           | pnpm workspaces, TS strict, ESLint 9, Prettier                                                   |
-| Domain Models & Contracts         | Implemented | `packages/core`         | Full Zod schemas, 10 stage contracts, integrity engine                                           |
-| Deterministic Verification Engine | Implemented | `packages/verification` | UTF-16 offset indexing, Unicode normalization, citation verification, comparison & gap enforcers |
-| Provider Interfaces & SSRF Guard  | Implemented | `packages/providers`    | LLM/Search/Fetch contracts, RFC1918/SSRF validator                                               |
-| Database Persistence & Migrations | Implemented | `packages/db`           | PostgreSQL DDL migrations, composite foreign keys, immutability, typed repositories, pg-mem env  |
-| Evaluation Dataset Schema         | Implemented | `packages/evaluation`   | Benchmark schemas & metrics contract                                                             |
-| Web Application Shell             | Implemented | `apps/web`              | Next.js App Router placeholder page & env validation                                             |
-| AI Pipeline Orchestration         | Pending     | Later Milestone         | Scheduled for implementation in subsequent steps                                                 |
-| Investigation Web UI              | Pending     | Later Milestone         | Scheduled for implementation in subsequent steps                                                 |
+| Component                          | Status      | Location                | Notes                                                                                            |
+| :--------------------------------- | :---------- | :---------------------- | :----------------------------------------------------------------------------------------------- |
+| Workspace Infrastructure           | Implemented | Monorepo root           | pnpm workspaces, TS strict, ESLint 9, Prettier                                                   |
+| Domain Models & Contracts          | Implemented | `packages/core`         | Full Zod schemas, 10 stage contracts, integrity engine                                           |
+| Deterministic Verification Engine  | Implemented | `packages/verification` | UTF-16 offset indexing, Unicode normalization, citation verification, comparison & gap enforcers |
+| Provider Adapters & Safe Retrieval | Implemented | `packages/providers`    | Gemini LLM, Brave/Tavily/Serper search, Safe Fetch with SSRF & anti-rebinding DNS                |
+| Database Persistence & Migrations  | Implemented | `packages/db`           | PostgreSQL DDL migrations, composite foreign keys, immutability, typed repositories, pg-mem env  |
+| Evaluation Dataset Schema          | Implemented | `packages/evaluation`   | Benchmark schemas & metrics contract                                                             |
+| AI Pipeline Orchestration          | Implemented | `packages/pipeline`     | 10-stage text investigation pipeline, deterministic evidence integration, CLI entry point        |
+| Web Application Shell              | Implemented | `apps/web`              | Next.js App Router placeholder page & env validation                                             |
+| Investigation Web UI               | Pending     | Later Milestone         | Scheduled for implementation in subsequent steps                                                 |

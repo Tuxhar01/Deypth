@@ -1,0 +1,107 @@
+import type {
+  AtomicClaim,
+  ClaimExtractionInput,
+  ClaimExtractionOutput,
+  IClaimExtractor,
+  InvestigationInput,
+} from '@ghostwriter/core';
+import type { ILLMProvider } from '@ghostwriter/providers';
+import { findAllExactOccurrences, findAllNormalizedOccurrences } from '@ghostwriter/verification';
+
+interface ExtractedClaimItem {
+  claimText: string;
+  quoteInInput?: string;
+}
+
+interface ExtractionResponse {
+  claims: ExtractedClaimItem[];
+}
+
+export class ClaimExtractionStage implements IClaimExtractor {
+  constructor(private llmProvider: ILLMProvider) {}
+
+  async executeStage(input: ClaimExtractionInput): Promise<ClaimExtractionOutput> {
+    const prompt = `You are a forensic claims extraction analyst for an investigation platform.
+Your task is to extract atomic, verifiable factual claims from the text below.
+Rules:
+1. Isolate distinct, falsifiable factual claims (e.g. dates, locations, event occurrences, statistics).
+2. Do not combine multiple independent assertions into a single claim.
+3. If the claim is stated verbatim or near-verbatim in the input text, provide "quoteInInput".
+4. Do not summarize subjective opinions or rhetorical questions as factual claims.
+
+Text:
+"${input.rawContent}"`;
+
+    const schemaDescription = `{
+  "claims": [
+    {
+      "claimText": "string (atomic, falsifiable factual assertion)",
+      "quoteInInput": "string (verbatim substring from original text if applicable)"
+    }
+  ]
+}`;
+
+    let extractionResult: ExtractionResponse;
+    try {
+      extractionResult = await this.llmProvider.generateStructured<ExtractionResponse>(
+        prompt,
+        schemaDescription,
+        { temperature: 0 },
+      );
+    } catch {
+      // Fallback: If structured generation fails, use the raw text as a single claim
+      extractionResult = {
+        claims: [{ claimText: input.rawContent.trim() }],
+      };
+    }
+
+    const items =
+      extractionResult.claims && extractionResult.claims.length > 0
+        ? extractionResult.claims
+        : [{ claimText: input.rawContent.trim() }];
+
+    const now = new Date().toISOString();
+    const claims: AtomicClaim[] = items.map((item) => {
+      const claimId = crypto.randomUUID();
+      let spanOffset: { startOffset: number; endOffset: number } | undefined;
+
+      if (item.quoteInInput && item.quoteInInput.trim().length > 0) {
+        const exactMatches = findAllExactOccurrences(input.rawContent, item.quoteInInput);
+        if (exactMatches.length > 0) {
+          const match = exactMatches[0]!;
+          spanOffset = { startOffset: match.startOffset, endOffset: match.endOffset };
+        } else {
+          const normMatches = findAllNormalizedOccurrences(input.rawContent, item.quoteInInput);
+          if (normMatches.length > 0) {
+            const match = normMatches[0]!;
+            spanOffset = { startOffset: match.startOffset, endOffset: match.endOffset };
+          }
+        }
+      }
+
+      return {
+        id: claimId,
+        documentId: input.documentId,
+        claimText: item.claimText.trim(),
+        span: spanOffset,
+        factualStatus: 'UNVERIFIABLE',
+        framingStatus: 'UNDETERMINED',
+        origin: 'MODEL_GENERATED',
+        extractedAt: now,
+      };
+    });
+
+    return {
+      documentId: input.documentId,
+      claims,
+    };
+  }
+
+  async extractClaims(input: InvestigationInput): Promise<AtomicClaim[]> {
+    const res = await this.executeStage({
+      documentId: crypto.randomUUID(),
+      rawContent: input.rawContent,
+    });
+    return res.claims;
+  }
+}

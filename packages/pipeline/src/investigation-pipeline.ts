@@ -1,0 +1,299 @@
+import type {
+  EvidenceSpan,
+  InvestigationInput,
+  InvestigationReport,
+  PipelineError,
+  PipelineRun,
+  PipelineStageName,
+  StageExecutionRecord,
+} from '@ghostwriter/core';
+import type { IDatabaseClient } from '@ghostwriter/db';
+import {
+  createSearchProvider,
+  GeminiLLMProvider,
+  type IContentFetchProvider,
+  type ILLMProvider,
+  type ISearchProvider,
+  SafeContentFetchProvider,
+} from '@ghostwriter/providers';
+import { ClaimExtractionStage } from './stages/claim-extraction';
+import { ClaimRelationshipAnalysisStage } from './stages/claim-relationship-analysis';
+import { ClaimSourceComparisonStage } from './stages/claim-source-comparison';
+import { DeterministicVerificationStage } from './stages/deterministic-verification';
+import { EvidenceCollectionStage } from './stages/evidence-collection';
+import { InputIngestionStage } from './stages/input-ingestion';
+import { MissingContextDetectionStage } from './stages/missing-context-detection';
+import { ReportReconstructionStage } from './stages/report-reconstruction';
+import { SourceDiscoveryStage } from './stages/source-discovery';
+import { SourceQualityAnalysisStage } from './stages/source-quality-analysis';
+import { persistInvestigation } from './persistence';
+
+export interface InvestigationPipelineOptions {
+  llmProvider?: ILLMProvider;
+  searchProvider?: ISearchProvider;
+  fetchProvider?: IContentFetchProvider;
+  dbClient?: IDatabaseClient;
+  maxCandidatesPerClaim?: number;
+  fetchTimeoutMs?: number;
+}
+
+export interface InvestigationExecutionResult {
+  investigationId: string;
+  statement: string;
+  report: InvestigationReport;
+  persisted: boolean;
+  persistenceStatus: 'PERSISTED' | 'TRANSIENT_NON_PERSISTED' | 'PERSISTENCE_FAILED';
+  pipelineRun: PipelineRun;
+}
+
+export class InvestigationPipeline {
+  private llmProvider: ILLMProvider;
+  private searchProvider: ISearchProvider;
+  private fetchProvider: IContentFetchProvider;
+  private dbClient?: IDatabaseClient;
+  private maxCandidatesPerClaim: number;
+  private fetchTimeoutMs: number;
+
+  constructor(options: InvestigationPipelineOptions = {}) {
+    this.llmProvider = options.llmProvider ?? new GeminiLLMProvider();
+    this.searchProvider = options.searchProvider ?? createSearchProvider();
+    this.fetchProvider = options.fetchProvider ?? new SafeContentFetchProvider();
+    this.dbClient = options.dbClient;
+    this.maxCandidatesPerClaim = options.maxCandidatesPerClaim ?? 5;
+    this.fetchTimeoutMs = options.fetchTimeoutMs ?? 15000;
+  }
+
+  async runInvestigation(
+    inputOrStatement: string | InvestigationInput,
+  ): Promise<InvestigationExecutionResult> {
+    const investigationId = crypto.randomUUID();
+    const runId = crypto.randomUUID();
+    const startTime = new Date().toISOString();
+
+    let input: InvestigationInput;
+    if (typeof inputOrStatement === 'string') {
+      input = {
+        id: crypto.randomUUID(),
+        type: 'text',
+        rawContent: inputOrStatement,
+        origin: 'USER_INPUT',
+        receivedAt: startTime,
+      };
+    } else {
+      input = inputOrStatement;
+    }
+
+    const stageHistory: StageExecutionRecord[] = [];
+    const pipelineRun: PipelineRun = {
+      id: runId,
+      investigationId,
+      stageHistory,
+      isCompleted: false,
+      hasFailed: false,
+      createdAt: startTime,
+      updatedAt: startTime,
+    };
+
+    const recordStage = async <T>(
+      stageName: PipelineStageName,
+      fn: () => Promise<T>,
+    ): Promise<T> => {
+      pipelineRun.currentStage = stageName;
+      pipelineRun.updatedAt = new Date().toISOString();
+      const stageStart = new Date().toISOString();
+
+      const stageRecord: StageExecutionRecord = {
+        stage: stageName,
+        status: 'RUNNING',
+        startedAt: stageStart,
+      };
+      stageHistory.push(stageRecord);
+
+      try {
+        const result = await fn();
+        stageRecord.status = 'COMPLETED';
+        stageRecord.completedAt = new Date().toISOString();
+        return result;
+      } catch (err: unknown) {
+        stageRecord.status = 'FAILED';
+        stageRecord.completedAt = new Date().toISOString();
+        const pipelineError: PipelineError = {
+          stage: stageName,
+          errorCode: 'STAGE_EXECUTION_FAILED',
+          errorMessage: err instanceof Error ? err.message : String(err),
+          isRetryable: false,
+          occurredAt: new Date().toISOString(),
+        };
+        stageRecord.error = pipelineError;
+        pipelineRun.hasFailed = true;
+        pipelineRun.fatalError = pipelineError;
+        throw err;
+      }
+    };
+
+    // Stage 1: Input Ingestion
+    const inputStage = new InputIngestionStage();
+    const { document } = await recordStage('INPUT_INGESTION', async () =>
+      inputStage.execute({ input }),
+    );
+
+    // Stage 2: Claim Extraction
+    const claimStage = new ClaimExtractionStage(this.llmProvider);
+    const { claims } = await recordStage('CLAIM_EXTRACTION', async () =>
+      claimStage.executeStage({
+        documentId: document.id,
+        rawContent: document.rawContent,
+      }),
+    );
+
+    // Stage 3: Claim Relationship Analysis
+    const relationshipStage = new ClaimRelationshipAnalysisStage(this.llmProvider);
+    const { relationships } = await recordStage('CLAIM_RELATIONSHIP_ANALYSIS', async () =>
+      relationshipStage.executeStage({
+        documentId: document.id,
+        claims,
+      }),
+    );
+
+    // Stage 4: Source Discovery
+    const discoveryStage = new SourceDiscoveryStage(this.llmProvider, this.searchProvider);
+    const { candidates } = await recordStage('SOURCE_DISCOVERY', async () =>
+      discoveryStage.executeStage({
+        claimIds: claims.map((c) => c.id),
+        claims,
+        maxCandidatesPerClaim: this.maxCandidatesPerClaim,
+      }),
+    );
+
+    // Stage 5: Evidence Collection
+    const collectionStage = new EvidenceCollectionStage(this.fetchProvider);
+    const candidateUrls = candidates.map((c) => c.candidateUrl);
+    const { sources } = await recordStage('EVIDENCE_COLLECTION', async () =>
+      collectionStage.executeStage({
+        candidateUrls,
+        timeoutMs: this.fetchTimeoutMs,
+      }),
+    );
+
+    // Stage 6: Source Quality & Lineage Analysis
+    const qualityStage = new SourceQualityAnalysisStage();
+    await recordStage('SOURCE_QUALITY_ANALYSIS', async () =>
+      qualityStage.executeStage({ sources }),
+    );
+
+    // Stage 7: Claim-Source Comparison
+    const comparisonStage = new ClaimSourceComparisonStage(
+      this.llmProvider,
+      collectionStage.snapshotsBySourceId,
+    );
+    const { comparisons } = await recordStage('CLAIM_SOURCE_COMPARISON', async () =>
+      comparisonStage.executeStage({
+        claims,
+        sources,
+      }),
+    );
+
+    // Stage 8: Missing Context Detection
+    const gapStage = new MissingContextDetectionStage();
+    const { contextGaps } = await recordStage('MISSING_CONTEXT_DETECTION', async () =>
+      gapStage.executeStage({
+        claims,
+        comparisons,
+        sources,
+      }),
+    );
+
+    // Collect all candidate spans from comparisons
+    const candidateSpans: EvidenceSpan[] = [];
+    for (const comp of comparisons) {
+      candidateSpans.push(...comp.matchedSpans);
+      candidateSpans.push(...comp.omittedOriginalSpans);
+    }
+
+    // Convert snapshots map to plain record
+    const snapshotsRecord: Record<string, string> = {};
+    for (const [k, v] of collectionStage.snapshotsBySourceId.entries()) {
+      snapshotsRecord[k] = v;
+    }
+
+    // Stage 9: Deterministic Verification
+    const verificationStage = new DeterministicVerificationStage();
+    const verificationResult = await recordStage('DETERMINISTIC_VERIFICATION', async () =>
+      verificationStage.executeExtendedStage({
+        spans: candidateSpans,
+        snapshotsBySourceId: snapshotsRecord,
+        comparisons,
+        claims,
+        sources,
+      }),
+    );
+
+    const verifiedSpans = candidateSpans.filter((s) =>
+      verificationResult.verifications.some(
+        (v) =>
+          v.spanId === s.id &&
+          (v.status === 'EXACT_MATCH_VERIFIED' || v.status === 'NORMALIZED_MATCH_VERIFIED'),
+      ),
+    );
+
+    const hasSufficientEvidence = verificationResult.citations.length > 0;
+    let uncertaintyNotes: string | undefined;
+    if (!hasSufficientEvidence) {
+      uncertaintyNotes =
+        sources.length === 0
+          ? 'No accessible, relevant evidence sources could be discovered or retrieved.'
+          : 'Retrieved sources did not contain exact verifiable quotations confirming or refuting the claim(s).';
+    }
+
+    // Stage 10: Report Reconstruction
+    const reportStage = new ReportReconstructionStage();
+    const { report } = await recordStage('REPORT_RECONSTRUCTION', async () =>
+      reportStage.executeStage({
+        inputId: input.id,
+        documentId: document.id,
+        claims: verificationResult.updatedClaims,
+        relationships,
+        sources,
+        evidenceSpans: verifiedSpans,
+        contextGaps,
+        verifications: verificationResult.verifications,
+        citations: verificationResult.citations,
+        timelineEvents: [],
+        hasSufficientEvidence,
+        uncertaintyNotes,
+      }),
+    );
+
+    pipelineRun.isCompleted = true;
+    pipelineRun.updatedAt = new Date().toISOString();
+
+    // Stage 11: Persistence
+    const persistenceResult = await persistInvestigation(
+      {
+        investigationId,
+        statement: input.rawContent,
+        document,
+        claims: verificationResult.updatedClaims,
+        relationships,
+        sources,
+        snapshotsBySourceId: collectionStage.snapshotsBySourceId,
+        evidenceSpans: verifiedSpans,
+        verifications: verificationResult.verifications,
+        citations: verificationResult.citations,
+        comparisons: verificationResult.enforcedComparisons,
+        contextGaps,
+        pipelineRun,
+      },
+      this.dbClient,
+    );
+
+    return {
+      investigationId,
+      statement: input.rawContent,
+      report,
+      persisted: persistenceResult.persisted,
+      persistenceStatus: persistenceResult.persistenceStatus,
+      pipelineRun,
+    };
+  }
+}

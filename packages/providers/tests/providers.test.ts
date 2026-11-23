@@ -1,0 +1,419 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BraveSearchProvider,
+  createSearchProvider,
+  extractTextFromHtml,
+  FetchError,
+  GeminiAuthError,
+  GeminiLLMProvider,
+  GeminiRateLimitError,
+  isPrivateOrReservedIp,
+  MalformedModelOutputError,
+  MockContentFetchProvider,
+  MockLLMProvider,
+  MockSearchProvider,
+  SafeContentFetchProvider,
+  SearchAuthError,
+  SerperSearchProvider,
+  SsrfSecurityError,
+  TavilySearchProvider,
+} from '../src';
+
+type DnsLookupFn = (
+  hostname: string,
+  options: { all: boolean },
+) => Promise<Array<{ address: string; family: number }>>;
+
+describe('GeminiLLMProvider', () => {
+  it('throws GeminiAuthError when API key is missing', async () => {
+    const originalEnv = process.env['GEMINI_API_KEY'];
+    delete process.env['GEMINI_API_KEY'];
+    try {
+      const provider = new GeminiLLMProvider();
+      await expect(provider.generateText('hello')).rejects.toThrow(GeminiAuthError);
+    } finally {
+      if (originalEnv) process.env['GEMINI_API_KEY'] = originalEnv;
+    }
+  });
+
+  it('generates text successfully using mock fetch', async () => {
+    const mockFetch = async () => {
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [{ text: 'Paris is the capital of France.' }],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    };
+
+    const provider = new GeminiLLMProvider({
+      apiKey: 'test-api-key',
+      fetchFn: mockFetch as unknown as typeof fetch,
+    });
+
+    const result = await provider.generateText('What is the capital of France?');
+    expect(result).toBe('Paris is the capital of France.');
+  });
+
+  it('generates structured output and strips markdown codeblock fences', async () => {
+    const mockFetch = async () => {
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [{ text: '```json\n{"claims": ["Claim 1", "Claim 2"]}\n```' }],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    };
+
+    const provider = new GeminiLLMProvider({
+      apiKey: 'test-api-key',
+      fetchFn: mockFetch as unknown as typeof fetch,
+    });
+
+    const result = await provider.generateStructured<{ claims: string[] }>(
+      'Extract claims',
+      '{"claims": string[]}',
+    );
+
+    expect(result).toEqual({ claims: ['Claim 1', 'Claim 2'] });
+  });
+
+  it('handles HTTP 429 rate limit with GeminiRateLimitError', async () => {
+    const mockFetch = async () => {
+      return new Response('Rate limit reached', { status: 429 });
+    };
+
+    const provider = new GeminiLLMProvider({
+      apiKey: 'test-api-key',
+      fetchFn: mockFetch as unknown as typeof fetch,
+    });
+
+    await expect(provider.generateText('test')).rejects.toThrow(GeminiRateLimitError);
+  });
+
+  it('throws MalformedModelOutputError on invalid JSON in structured generation', async () => {
+    const mockFetch = async () => {
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [{ text: 'This is not JSON at all' }],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    };
+
+    const provider = new GeminiLLMProvider({
+      apiKey: 'test-api-key',
+      fetchFn: mockFetch as unknown as typeof fetch,
+    });
+
+    await expect(provider.generateStructured('Extract claims', 'schema')).rejects.toThrow(
+      MalformedModelOutputError,
+    );
+  });
+});
+
+describe('Search Providers', () => {
+  it('BraveSearchProvider correctly parses search results', async () => {
+    const mockFetch = async () => {
+      return new Response(
+        JSON.stringify({
+          web: {
+            results: [
+              {
+                title: 'Eiffel Tower History',
+                url: 'https://example.com/eiffel',
+                description: 'The Eiffel Tower remains in Paris.',
+                page_age: '2024-01-01',
+              },
+            ],
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    };
+
+    const provider = new BraveSearchProvider({
+      apiKey: 'test-brave-key',
+      fetchFn: mockFetch as unknown as typeof fetch,
+    });
+
+    const results = await provider.search('Eiffel Tower Paris');
+    expect(results).toHaveLength(1);
+    expect(results[0]?.title).toBe('Eiffel Tower History');
+    expect(results[0]?.url).toBe('https://example.com/eiffel');
+    expect(results[0]?.snippet).toContain('Paris');
+  });
+
+  it('TavilySearchProvider correctly parses search results', async () => {
+    const mockFetch = async () => {
+      return new Response(
+        JSON.stringify({
+          results: [
+            {
+              title: 'Tavily Result',
+              url: 'https://example.com/tavily',
+              content: 'Tavily snippet text',
+              published_date: '2024-02-01',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    };
+
+    const provider = new TavilySearchProvider({
+      apiKey: 'test-tavily-key',
+      fetchFn: mockFetch as unknown as typeof fetch,
+    });
+
+    const results = await provider.search('query');
+    expect(results).toHaveLength(1);
+    expect(results[0]?.snippet).toBe('Tavily snippet text');
+  });
+
+  it('SerperSearchProvider correctly parses search results', async () => {
+    const mockFetch = async () => {
+      return new Response(
+        JSON.stringify({
+          organic: [
+            {
+              title: 'Serper Result',
+              link: 'https://example.com/serper',
+              snippet: 'Serper snippet text',
+              date: '2024-03-01',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    };
+
+    const provider = new SerperSearchProvider({
+      apiKey: 'test-serper-key',
+      fetchFn: mockFetch as unknown as typeof fetch,
+    });
+
+    const results = await provider.search('query');
+    expect(results).toHaveLength(1);
+    expect(results[0]?.url).toBe('https://example.com/serper');
+  });
+
+  it('createSearchProvider throws SearchAuthError if key is absent', async () => {
+    const originalBrave = process.env['BRAVE_SEARCH_API_KEY'];
+    delete process.env['BRAVE_SEARCH_API_KEY'];
+    try {
+      const provider = createSearchProvider({ provider: 'brave' });
+      await expect(provider.search('test')).rejects.toThrow(SearchAuthError);
+    } finally {
+      if (originalBrave) process.env['BRAVE_SEARCH_API_KEY'] = originalBrave;
+    }
+  });
+});
+
+describe('SafeContentFetchProvider & SSRF Protection', () => {
+  it('correctly identifies private or reserved IP ranges', () => {
+    expect(isPrivateOrReservedIp('127.0.0.1')).toBe(true);
+    expect(isPrivateOrReservedIp('10.0.1.5')).toBe(true);
+    expect(isPrivateOrReservedIp('172.20.0.1')).toBe(true);
+    expect(isPrivateOrReservedIp('192.168.1.1')).toBe(true);
+    expect(isPrivateOrReservedIp('169.254.169.254')).toBe(true); // Cloud metadata
+    expect(isPrivateOrReservedIp('100.64.0.1')).toBe(true); // CGNAT
+    expect(isPrivateOrReservedIp('0.0.0.0')).toBe(true);
+    expect(isPrivateOrReservedIp('::1')).toBe(true);
+    expect(isPrivateOrReservedIp('fe80::1')).toBe(true);
+    expect(isPrivateOrReservedIp('fc00::1')).toBe(true);
+    expect(isPrivateOrReservedIp('8.8.8.8')).toBe(false);
+    expect(isPrivateOrReservedIp('93.184.216.34')).toBe(false);
+  });
+
+  it('extracts readable text from HTML cleanly', () => {
+    const html = `
+      <html>
+        <head><title>Test Page</title><style>.hidden { display: none; }</style></head>
+        <body>
+          <script>console.log("ignore me");</script>
+          <h1>Headline Title</h1>
+          <p>Paragraph one with &amp; entity.</p>
+          <noscript>Please enable JS</noscript>
+          <div>Paragraph two with <strong>bold</strong> words.</div>
+        </body>
+      </html>
+    `;
+
+    const text = extractTextFromHtml(html);
+    expect(text).toContain('Headline Title');
+    expect(text).toContain('Paragraph one with & entity.');
+    expect(text).toContain('Paragraph two with bold words.');
+    expect(text).not.toContain('console.log');
+    expect(text).not.toContain('.hidden');
+    expect(text).not.toContain('Please enable JS');
+  });
+
+  it('rejects SSRF attempts directly in URL', async () => {
+    const fetcher = new SafeContentFetchProvider();
+    await expect(fetcher.fetchUrl('http://127.0.0.1/admin')).rejects.toThrow(SsrfSecurityError);
+    await expect(fetcher.fetchUrl('http://169.254.169.254/latest/meta-data')).rejects.toThrow(
+      SsrfSecurityError,
+    );
+    await expect(fetcher.fetchUrl('http://localhost:8080/secret')).rejects.toThrow(
+      SsrfSecurityError,
+    );
+  });
+
+  it('rejects hostnames that resolve to private IPs via DNS', async () => {
+    const fakeDns: DnsLookupFn = async () => [{ address: '10.0.0.1', family: 4 }];
+    const fetcher = new SafeContentFetchProvider({
+      dnsLookupFn: fakeDns,
+    });
+
+    await expect(fetcher.fetchUrl('https://evil-internal-rebinding.com/')).rejects.toThrow(
+      SsrfSecurityError,
+    );
+  });
+
+  it('rejects redirects that point to private IPs', async () => {
+    const fakeDns: DnsLookupFn = async () => [{ address: '93.184.216.34', family: 4 }];
+    const mockFetch = async (url: string) => {
+      if (url === 'https://public-site.com/redirect') {
+        return new Response(null, {
+          status: 302,
+          headers: { Location: 'http://169.254.169.254/meta-data' },
+        });
+      }
+      return new Response('OK', { status: 200, headers: { 'Content-Type': 'text/plain' } });
+    };
+
+    const fetcher = new SafeContentFetchProvider({
+      dnsLookupFn: fakeDns,
+      fetchFn: mockFetch as unknown as typeof fetch,
+    });
+
+    await expect(fetcher.fetchUrl('https://public-site.com/redirect')).rejects.toThrow(
+      SsrfSecurityError,
+    );
+  });
+
+  it('rejects responses exceeding max bytes', async () => {
+    const fakeDns: DnsLookupFn = async () => [{ address: '93.184.216.34', family: 4 }];
+    const largeBody = 'A'.repeat(500);
+    const mockFetch = async () => {
+      return new Response(largeBody, {
+        status: 200,
+        headers: { 'Content-Type': 'text/plain', 'Content-Length': '500' },
+      });
+    };
+
+    const fetcher = new SafeContentFetchProvider({
+      maxBytes: 100, // Small limit for test
+      dnsLookupFn: fakeDns,
+      fetchFn: mockFetch as unknown as typeof fetch,
+    });
+
+    await expect(fetcher.fetchUrl('https://public-site.com/file')).rejects.toThrow(FetchError);
+  });
+
+  it('rejects disallowed binary content types', async () => {
+    const fakeDns: DnsLookupFn = async () => [{ address: '93.184.216.34', family: 4 }];
+    const mockFetch = async () => {
+      return new Response('binary-data', {
+        status: 200,
+        headers: { 'Content-Type': 'application/zip' },
+      });
+    };
+
+    const fetcher = new SafeContentFetchProvider({
+      dnsLookupFn: fakeDns,
+      fetchFn: mockFetch as unknown as typeof fetch,
+    });
+
+    await expect(fetcher.fetchUrl('https://public-site.com/archive.zip')).rejects.toThrow(
+      FetchError,
+    );
+  });
+
+  it('fetches valid public text and computes accurate SHA-256 hash', async () => {
+    const fakeDns: DnsLookupFn = async () => [{ address: '93.184.216.34', family: 4 }];
+    const expectedText = 'Official report: The Eiffel Tower was designed by Gustave Eiffel.';
+    const mockFetch = async () => {
+      return new Response(expectedText, {
+        status: 200,
+        headers: { 'Content-Type': 'text/plain' },
+      });
+    };
+
+    const fetcher = new SafeContentFetchProvider({
+      dnsLookupFn: fakeDns,
+      fetchFn: mockFetch as unknown as typeof fetch,
+    });
+
+    const result = await fetcher.fetchUrl('https://example.com/report.txt');
+    expect(result.status).toBe(200);
+    expect(result.body).toBe(expectedText);
+    expect(result.sha256).toMatch(/^[a-f0-9]{64}$/);
+  });
+});
+
+describe('Mock Providers', () => {
+  it('MockLLMProvider records calls and yields configured responses', async () => {
+    const mock = new MockLLMProvider({
+      textResponses: ['Response 1', 'Response 2'],
+      structuredResponses: [{ key: 'val' }],
+    });
+
+    const t1 = await mock.generateText('Prompt 1');
+    const t2 = await mock.generateText('Prompt 2');
+    const s1 = await mock.generateStructured('Prompt 3', 'schema');
+
+    expect(t1).toBe('Response 1');
+    expect(t2).toBe('Response 2');
+    expect(s1).toEqual({ key: 'val' });
+    expect(mock.recordedCalls).toHaveLength(3);
+  });
+
+  it('MockSearchProvider records queries and yields query matches', async () => {
+    const mock = new MockSearchProvider({
+      queryMap: {
+        'eiffel tower': [{ title: 'Eiffel', url: 'https://example.com', snippet: 'paris' }],
+      },
+      defaultResults: [{ title: 'Default', url: 'https://default.com', snippet: 'none' }],
+    });
+
+    const r1 = await mock.search('where is eiffel tower?');
+    const r2 = await mock.search('random unknown topic');
+
+    expect(r1[0]?.title).toBe('Eiffel');
+    expect(r2[0]?.title).toBe('Default');
+    expect(mock.recordedQueries).toHaveLength(2);
+  });
+
+  it('MockContentFetchProvider returns mocked body and computed hash', async () => {
+    const mock = new MockContentFetchProvider({
+      urlMap: {
+        'https://example.com/data': { body: 'sample text content' },
+      },
+    });
+
+    const res = await mock.fetchUrl('https://example.com/data');
+    expect(res.body).toBe('sample text content');
+    expect(res.sha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(mock.recordedFetches).toHaveLength(1);
+  });
+});
