@@ -122,7 +122,7 @@ export const VERIFICATION_STATUS_META: Record<
 > = {
   EXACT_MATCH_VERIFIED: {
     label: 'Exact Match Verified',
-    description: 'Byte-for-byte exact character match against the immutable source snapshot.',
+    description: 'Byte-for-byte exact character match against the preserved source snapshot.',
     isVerified: true,
   },
   NORMALIZED_MATCH_VERIFIED: {

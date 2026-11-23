@@ -69,7 +69,7 @@ export function EvidenceCitationCard({ citation, index }: EvidenceCitationCardPr
 
       <div className="citation-verification-note">
         <p className="verification-explanation-text">
-          <strong>Deterministic Guarantee:</strong> {verificationMeta.description}
+          <strong>Deterministic Verification:</strong> {verificationMeta.description}
         </p>
       </div>
 

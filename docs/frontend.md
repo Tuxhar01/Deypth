@@ -1,8 +1,8 @@
-# Ghostwriter v2 — Premium SaaS Frontend & Motion System (Step 6C)
+# Ghostwriter v2 — Premium SaaS Frontend & Motion System (Step 6C & 6C.1)
 
-_Document version: 2.1.0 — Step 6C: Premium SaaS Visual Redesign + Motion System_
+_Document version: 2.2.0 — Step 6C.1: Scroll-Linked Storytelling, Credibility Corrections & Premium UX Refinement_
 
-This document specifies the user interface, motion system, and component architecture for Ghostwriter v2, implemented using Next.js 15 App Router (`apps/web`).
+This document specifies the user interface, motion system, storytelling architecture, and component hierarchy for Ghostwriter v2, implemented using Next.js 15 App Router (`apps/web`).
 
 ---
 
@@ -13,8 +13,9 @@ Ghostwriter v2 is designed as a serious evidence investigation terminal, enginee
 Rather than presenting a chatbot or generic AI dashboard, the platform fuses:
 
 - **High-End Intelligence Software**: Precision crosshairs, telemetry readouts, cryptographic hashes, and radar scanning.
-- **Investigative Journalism Rigor**: Dual-axis assessment separating factual truth from framing fidelity.
+- **Investigative Journalism Rigor**: Dual-axis assessment separating atomic factual veracity from framing fidelity.
 - **Modern Premium SaaS Aesthetics**: Influenced by the restrained polish of Linear, Raycast, and Stripe.
+- **Scientific Humility & Honest Credibility**: Avoids inflated claims like "zero hallucinations" or "absolute truth guarantees". Accurately represents deterministic span matching, SHA-256 snapshot fingerprinting, and explicit uncertainty reporting.
 
 ---
 
@@ -44,6 +45,7 @@ Rather than presenting a chatbot or generic AI dashboard, the platform fuses:
 
 - **Headings**: Editorial display typography with tight tracking (`-0.035em`), high contrast, and smooth gradient text fills (`linear-gradient(135deg, #FFFFFF, #E0E7FF 60%, #8B8CFF 100%)`).
 - **Body Text**: High-contrast, legible sans-serif (`1.05rem`, `line-height: 1.65`).
+- **Citation Quotations**: Prominent blockquotes (`font-size: 1.05rem`, `line-height: 1.7`, soft white on deep graphite background with emerald accent borders).
 - **Technical Provenance**: Monospace formatting (`ui-monospace`, SFMono, Consolas) for SHA-256 hashes, byte offset ranges (`[startOffset – endOffset]`), and duration timers.
 
 ---
@@ -60,17 +62,17 @@ apps/web/src/
 ├── components/
 │   ├── SiteHeader.tsx                # Glassmorphism navigation with crosshair brand mark
 │   ├── HeroSection.tsx               # Editorial headline, proposition, CTAs, trust strip
-│   ├── HeroSignalVisual.tsx          # "The Signal Lab" SVG/CSS terminal visualizer
+│   ├── HeroSignalVisual.tsx          # "The Signal Lab" SVG/CSS terminal visualizer (illustrative simulation)
 │   ├── InvestigationWorkspace.tsx    # State coordinator & network lifecycle orchestrator
-│   ├── ClaimInput.tsx                # Refined textarea, character counter, sample claim chips
+│   ├── ClaimInput.tsx                # Refined textarea, character counter, sample claim chips, boundary notice
 │   ├── InvestigationProgress.tsx     # Monospace digital timer, radar sweep, pipeline phase pills
-│   ├── InvestigationSummary.tsx      # 2-column wide desktop report with telemetry sidebar
+│   ├── InvestigationSummary.tsx      # 2-column wide desktop report with telemetry sidebar & hierarchy strip
 │   ├── ClaimAssessmentCard.tsx       # Extracted claim veracity & framing cards
-│   ├── EvidenceCitationCard.tsx      # Blockquote quotation, exact match badge, SHA-256 disclosure
+│   ├── EvidenceCitationCard.tsx      # Blockquote quotation, exact match badge, SHA-256 disclosure in details
 │   ├── SourceCard.tsx                # Retrieved HTTPS source cards, trust tier, snapshot hash
 │   ├── InvestigationError.tsx        # Structured error handler (503, 504, 400, network error)
-│   ├── ScrollStorytelling.tsx        # "From Claim to Evidence" 5-stage interactive journey
-│   ├── DifferentiationMatrix.tsx     # Architecture table contrasting Ghostwriter vs chatbots
+│   ├── ScrollStorytelling.tsx        # "From Claim to Evidence" scroll-linked 5-stage interactive journey
+│   ├── DifferentiationMatrix.tsx     # Objective workflow comparison table (heuristics vs Signal Lab)
 │   ├── ContextGapsSection.tsx        # The 5 structural context-gap categories
 │   └── SiteFooter.tsx                # Silicon Valley Buildathon 2026 footer & guarantees
 └── lib/
@@ -82,29 +84,61 @@ apps/web/src/
 
 ---
 
-## 4. Motion System & Micro-Interactions
+## 4. Scroll-Linked Storytelling ("From Claim to Evidence")
 
-Built with hardware-accelerated CSS keyframes and React state hooks, ensuring 60fps performance and zero bundle bloat:
+The storytelling section (`ScrollStorytelling.tsx`) illustrates Ghostwriter's 5-stage investigation pipeline through a synchronized scroll-and-tab interaction model:
 
-1. **The Signal Radar Sweep**: An animated circular radar pulse in `HeroSignalVisual` and `InvestigationProgress`.
-2. **Signal Flow Tracks**: Dashed SVG coordinate paths with flowing periwinkle and cyan dash arrays representing real-time evidence streaming into the verification core.
-3. **Interactive Storytelling Timeline**: Step-synced tab navigation (`01` through `05`) transitioning between narrative explanations and live code telemetry.
-4. **Precision Focus Treatment**: Textarea and input controls feature periwinkle ring glows (`box-shadow: 0 0 0 3px var(--accent-periwinkle-glow)`).
-5. **Reduced-Motion Preference**: Fully complies with `prefers-reduced-motion: reduce`, dropping animation durations to `0.01ms` while preserving layout and readability.
+### 4.1 Architecture & Synchronization Logic
+
+- **IntersectionObserver Driven**: Step cards are tracked via `IntersectionObserver` with root margin `-25% 0px -40% 0px` for smooth, GPU-friendly progress updates without layout thrashing.
+- **Bidirectional Support**: Supports forward scrolling, reverse scrolling, and direct tab clicks.
+- **Jitter Prevention**: Programmatic tab click scrolling sets a transient flag (`isTabClickScrollingRef`) to prevent observer race conditions during `scrollIntoView`.
+- **Desktop Sticky Terminal**: On viewports $\ge 900\text{px}$, the explanatory cards scroll in the left column (`storytelling-steps-col`) while the right column (`storytelling-sticky-col`) remains pinned at `position: sticky; top: 96px;`.
+- **Mobile Responsive Fallback**: On viewports $< 900\text{px}$, the sticky column is hidden and each card renders an inline data preview card (`mobile-step-visual`), preventing awkward horizontal overflows.
+
+### 4.2 Dynamic Stage Visuals
+
+Each pipeline phase renders a dedicated visual graphic on the illustration surface:
+
+1. **01 Ingestion & Decomposition**: Raw input banner flowing into atomic cards (`SUBJECT`, `EVENT / ACTION`, `TARGET DATE`).
+2. **02 Source Discovery**: Autonomous search bar querying Tavily, flowing into discovered outlet authority badges with trust tiers.
+3. **03 HTTPS Snapshot Hashing**: SSRF-guarded fetch card with cryptographic SHA-256 fingerprinting stamp.
+4. **04 Contextual Comparison**: Dual-panel comparison showing candidate quote alignment against context gap detectors.
+5. **05 Deterministic Verification**: Verified span bracket `[startOffset – endOffset]` with SHA-256 hash match indicator.
 
 ---
 
-## 5. Premium Investigation Workspace (2-Column Desktop Layout)
+## 5. Credibility Corrections & Marketing Disciplines
+
+In Step 6C.1, all marketing copy and product representations were rigorously audited to align with true technical boundaries:
+
+| Old / Overconfident Claim              | Corrected Implementation Copy                               | Rationale                                                                                                          |
+| :------------------------------------- | :---------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------- |
+| "Zero hallucinations"                  | "Deterministically verified quotations"                     | Ghostwriter deterministically verifies quote spans; it does not claim external sources are universally infallible. |
+| "Immutable snapshots"                  | "SHA-256 fingerprinted snapshots"                           | Correctly describes cryptographic content hashing rather than making absolute immutability claims.                 |
+| "Mathematical verification guarantees" | "Byte-exact quotation matching & traceable provenance"      | Accurately describes string span matching and hash comparison without mathematical overstatement.                  |
+| "From Claim to Verifiable Truth"       | "From Claim to Evidence: The Traceable Investigation Trail" | Emphasizes evidence traceability and auditability rather than claiming absolute universal truth.                   |
+| "LIVE INSTRUMENT"                      | "ILLUSTRATIVE SIMULATION"                                   | Clarifies that the hero visualizer is an architectural model, not live pipeline telemetry.                         |
+| Competitor bashing in matrix           | Objective workflow characteristics comparison               | Compares heuristic methods with deterministic verification objectively.                                            |
+
+---
+
+## 6. Premium Investigation Workspace (2-Column Desktop Layout)
 
 Once an investigation concludes, results are presented in a wide (`max-width: 1320px`), responsive 2-column grid:
 
 - **Left Primary Column (~65% width)**:
-  - **Verdict Header**: High-level verdict badge (`COMPLETED`, `PARTIAL_FAILURE`, `INSUFFICIENT_EVIDENCE`).
+  - **Verdict Header**: High-level verdict banner (`COMPLETED`, `PARTIAL_FAILURE`, `INSUFFICIENT_EVIDENCE`).
+  - **Assessment Hierarchy Strip**: Immediate visual synthesis displaying:
+    1. The submitted claim quote.
+    2. Human-readable Factual Veracity badge (`Factually Accurate`, `Partially Accurate`, etc.).
+    3. Human-readable Framing Fidelity badge (`Accurately Framed`, `Misleading Omission`, etc.).
+    4. Verified Evidence counts ($N$ citations / $M$ sources).
   - **Executive Summary**: Clear analytical synthesis of the investigation findings.
   - **Extracted Claims**: Atomic claims breaking down factual accuracy vs framing distortions.
-  - **Verified Evidence Citations**: Emerald-bordered blockquotes, exact match verification badges, verified outlet links, and collapsible cryptographic provenance disclosures (`startOffset`, `endOffset`, span SHA-256).
+  - **Verified Evidence Citations**: Emerald-bordered blockquotes (`1.05rem`), exact match verification badges, verified outlet links, and collapsible cryptographic provenance disclosures in `<details>` (`startOffset`, `endOffset`, span SHA-256, verification boundary disclaimer).
 - **Right Telemetry Sidebar (~35% width)**:
-  - **Investigation Metrics**: Factual status, framing status, duration in seconds, model provenance (`gemini-3.1-flash-lite`), persistence status.
+  - **Investigation Metrics**: Human-readable factual status, human-readable framing status, duration in seconds, model provenance (`gemini-3.1-flash-lite`), persistence status.
   - **Partial Failure Warning**: Alert for transient provider errors on secondary sources while highlighting preserved evidence.
   - **Uncertainty Notes**: Calibrated ambiguity and limitation disclosures.
   - **Retrieved Web Sources**: HTTPS source documents, editorial authority tiers, and snapshot SHA-256 hashes.
@@ -112,9 +146,9 @@ Once an investigation concludes, results are presented in a wide (`max-width: 13
 
 ---
 
-## 6. Local Development & Verification
+## 7. Local Development & Verification
 
-### 6.1 Prerequisites & Keys
+### 7.1 Prerequisites & Keys
 
 Ensure credentials exist in `apps/web/.env.local`:
 
@@ -124,7 +158,7 @@ TAVILY_API_KEY=your_tavily_api_key_here
 SEARCH_PROVIDER=tavily
 ```
 
-### 6.2 Quality Verification Commands
+### 7.2 Quality Verification Commands
 
 ```bash
 # Typecheck all packages
@@ -145,10 +179,11 @@ pnpm build
 
 ---
 
-## 7. Accessibility & Security Guarantees
+## 8. Accessibility & Security Guarantees
 
 1. **Semantic Landmarks**: `<main id="main-content">`, `<header role="banner">`, `<footer role="contentinfo">`, `<section>`, `<article>`, `<aside>`, and `<blockquote>`.
 2. **Keyboard Navigation**: Form inputs support `⌘ + Enter` / `Ctrl + Enter` submission. Full focus rings are enabled on all interactive elements.
 3. **Safe Outbound Links**: All external source links strictly enforce `target="_blank"` and `rel="noopener noreferrer"`.
 4. **Deterministic Integrity**: The frontend never invents or renders citations client-side. Only quotes validated with `EXACT_MATCH_VERIFIED` or `NORMALIZED_MATCH_VERIFIED` by the backend are displayed.
-5. **Zero Client Secrets**: No API keys are exposed to the client bundle.
+5. **Reduced-Motion Preference**: Supports `prefers-reduced-motion: reduce` across all animated components, disabling transitions and GPU rotations.
+6. **Zero Client Secrets**: No API keys are exposed to the client bundle.

@@ -80,25 +80,25 @@ export function SiteFooter() {
               <span className="check-bullet" aria-hidden="true">
                 ✓
               </span>
-              <span>Byte-Exact Quotations</span>
+              <span>Exact Quotation Matching</span>
             </li>
             <li className="footer-guarantee-item">
               <span className="check-bullet" aria-hidden="true">
                 ✓
               </span>
-              <span>SHA-256 Immutable Snapshots</span>
+              <span>SHA-256 Snapshot Fingerprinting</span>
             </li>
             <li className="footer-guarantee-item">
               <span className="check-bullet" aria-hidden="true">
                 ✓
               </span>
-              <span>SSRF-Guarded Fetch Engine</span>
+              <span>SSRF-Aware HTTPS Retrieval</span>
             </li>
             <li className="footer-guarantee-item">
               <span className="check-bullet" aria-hidden="true">
                 ✓
               </span>
-              <span>Zero Hallucinated Citations</span>
+              <span>Explicit Uncertainty Reporting</span>
             </li>
           </ul>
         </div>

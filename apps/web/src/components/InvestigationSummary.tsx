@@ -2,7 +2,11 @@
 
 import React, { useState } from 'react';
 import type { InvestigationResponse } from '../lib/api-types';
-import { INVESTIGATION_STATUS_META } from '../lib/status-labels';
+import {
+  INVESTIGATION_STATUS_META,
+  FACTUAL_STATUS_META,
+  FRAMING_STATUS_META,
+} from '../lib/status-labels';
 import { ClaimAssessmentCard } from './ClaimAssessmentCard';
 import { EvidenceCitationCard } from './EvidenceCitationCard';
 import { SourceCard } from './SourceCard';
@@ -23,6 +27,8 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
 
   const durationSec = (response.durationMs / 1000).toFixed(1);
   const primaryClaim = response.claims[0];
+  const factualMeta = primaryClaim ? FACTUAL_STATUS_META[primaryClaim.factualStatus] : undefined;
+  const framingMeta = primaryClaim ? FRAMING_STATUS_META[primaryClaim.framingStatus] : undefined;
 
   const handleCopySummary = async () => {
     try {
@@ -31,8 +37,8 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
         `Generated: ${response.generatedAt}`,
         `Submitted Claim: "${response.submittedText}"`,
         `Status: ${response.status}`,
-        `Factual Assessment: ${primaryClaim?.factualStatus ?? 'N/A'}`,
-        `Framing Assessment: ${primaryClaim?.framingStatus ?? 'N/A'}`,
+        `Factual Assessment: ${factualMeta?.label ?? primaryClaim?.factualStatus ?? 'N/A'} (${primaryClaim?.factualStatus ?? 'N/A'})`,
+        `Framing Assessment: ${framingMeta?.label ?? primaryClaim?.framingStatus ?? 'N/A'} (${primaryClaim?.framingStatus ?? 'N/A'})`,
         `Sources Retrieved: ${response.sources.length}`,
         `Verified Citations: ${response.citations.length}`,
         `Evidence Sufficient: ${response.hasSufficientEvidence ? 'Yes' : 'No'}`,
@@ -99,9 +105,40 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
           {/* Executive Summary Card */}
           <div className="executive-summary-card">
             <div className="card-header-clean">
-              <span className="eyebrow-mini">SYNTHESIS</span>
+              <span className="eyebrow-mini">SYNTHESIS &amp; VERDICT</span>
               <h3 className="section-title">Investigation Summary</h3>
             </div>
+
+            {/* Assessment Hierarchy Highlights */}
+            {primaryClaim && (
+              <div className="assessment-hierarchy-strip">
+                <div className="hierarchy-claim-preview">
+                  <span className="hierarchy-label">Investigated Claim:</span>
+                  <p className="hierarchy-claim-text">&ldquo;{primaryClaim.claimText}&rdquo;</p>
+                </div>
+                <div className="hierarchy-verdict-badges">
+                  <div className="hierarchy-badge-item">
+                    <span className="hierarchy-sublabel">Factual Accuracy:</span>
+                    <span className={`badge-status badge-${factualMeta?.variant ?? 'neutral'}`}>
+                      {factualMeta?.label ?? primaryClaim.factualStatus}
+                    </span>
+                  </div>
+                  <div className="hierarchy-badge-item">
+                    <span className="hierarchy-sublabel">Context &amp; Framing:</span>
+                    <span className={`badge-status badge-${framingMeta?.variant ?? 'neutral'}`}>
+                      {framingMeta?.label ?? primaryClaim.framingStatus}
+                    </span>
+                  </div>
+                  <div className="hierarchy-badge-item">
+                    <span className="hierarchy-sublabel">Evidence Verified:</span>
+                    <span className="badge-status badge-info">
+                      {`${response.citations.length} Citation${response.citations.length === 1 ? '' : 's'} / ${response.sources.length} Source${response.sources.length === 1 ? '' : 's'}`}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
             <p className="summary-paragraph">{response.summary}</p>
           </div>
 
@@ -124,13 +161,13 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
           {/* Verified Citations Section */}
           <div className="citations-section">
             <div className="section-header-clean">
-              <span className="eyebrow-mini">CRYPTOGRAPHIC PROOF</span>
+              <span className="eyebrow-mini">DETERMINISTIC VERIFICATION</span>
               <h3 className="section-title">
                 {`Verified Evidence Citations (${response.citations.length})`}
               </h3>
               <p className="section-subtitle">
                 Every quotation below is deterministically verified byte-by-byte against its
-                immutable snapshot:
+                preserved snapshot:
               </p>
             </div>
 
@@ -165,14 +202,26 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
             <div className="metrics-grid" aria-label="Investigation summary metrics">
               <div className="metric-card">
                 <span className="metric-label">Factual Status</span>
-                <span className="metric-value-text">{primaryClaim?.factualStatus ?? 'N/A'}</span>
-                <span className="metric-caption">Atomic claim assessment</span>
+                <span className="metric-value-text">
+                  {factualMeta?.label ?? primaryClaim?.factualStatus ?? 'N/A'}
+                </span>
+                <span className="metric-caption">
+                  {primaryClaim?.factualStatus
+                    ? `Code: ${primaryClaim.factualStatus}`
+                    : 'Atomic claim assessment'}
+                </span>
               </div>
 
               <div className="metric-card">
                 <span className="metric-label">Framing Status</span>
-                <span className="metric-value-text">{primaryClaim?.framingStatus ?? 'N/A'}</span>
-                <span className="metric-caption">Context &amp; omission check</span>
+                <span className="metric-value-text">
+                  {framingMeta?.label ?? primaryClaim?.framingStatus ?? 'N/A'}
+                </span>
+                <span className="metric-caption">
+                  {primaryClaim?.framingStatus
+                    ? `Code: ${primaryClaim.framingStatus}`
+                    : 'Context & omission check'}
+                </span>
               </div>
 
               <div className="metric-card">

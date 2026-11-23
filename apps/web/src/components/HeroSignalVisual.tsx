@@ -18,7 +18,12 @@ export function HeroSignalVisual() {
             <span className="dot dot-emerald" />
           </div>
           <span className="terminal-title">THE SIGNAL LAB · EVIDENCE SYNTHESIZER 2.0</span>
-          <span className="terminal-badge">LIVE INSTRUMENT</span>
+          <span
+            className="terminal-badge"
+            title="Illustrative Architecture Model · Not Live Investigation Telemetry"
+          >
+            ILLUSTRATIVE SIMULATION
+          </span>
         </div>
 
         {/* Interior Visualization Surface */}
@@ -164,7 +169,7 @@ export function HeroSignalVisual() {
               <span className="coord-label">SECURITY:</span> SSRF-GUARDED HTTPS
             </span>
             <span className="status-item">
-              <span className="coord-label">CITATIONS:</span> ZERO HALLUCINATED
+              <span className="coord-label">QUOTATIONS:</span> EXACT BYTE-OFFSET VERIFIED
             </span>
           </div>
         </div>

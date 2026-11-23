@@ -11,36 +11,42 @@ interface MatrixRow {
 
 const COMPARISON_ROWS: MatrixRow[] = [
   {
-    dimension: 'Investigation Output',
-    traditional: 'Reduces statements to flattened binary "True / False" verdicts.',
-    ghostwriter: 'Dual-axis assessment: Atomic Factual Veracity separate from Framing Fidelity.',
-    impactBadge: 'Structural Integrity',
+    dimension: 'Investigation Scope',
+    traditional:
+      'Often collapses complex claims into a single binary verdict without separating factual accuracy from framing.',
+    ghostwriter:
+      'Dual-axis assessment: Atomic Factual Veracity evaluated separately from Framing Fidelity.',
+    impactBadge: 'Dual-Axis Separation',
   },
   {
-    dimension: 'Quotation Citations',
-    traditional: 'LLM generates plausible quotes from training memory, prone to hallucination.',
-    ghostwriter: 'Deterministic byte-offset verification against immutable source snapshots.',
-    impactBadge: 'Zero Hallucinations',
+    dimension: 'Quotation Verification',
+    traditional:
+      'Generative paraphrasing or unverified citations that may diverge from the underlying source text.',
+    ghostwriter: 'Deterministic byte-offset verification against preserved source snapshot text.',
+    impactBadge: 'Byte-Exact Verification',
   },
   {
-    dimension: 'Evidence Provenance',
-    traditional: 'Vulnerable to link rot, content updates, and source retraction.',
-    ghostwriter: 'SSRF-guarded HTTPS snapshots with cryptographic SHA-256 fingerprinting.',
-    impactBadge: 'Audit Proof',
+    dimension: 'Snapshot Provenance',
+    traditional:
+      'Live hyperlinks without cryptographic content freezing, vulnerable to drift or silent retraction.',
+    ghostwriter: 'SSRF-guarded HTTPS retrieval with SHA-256 fingerprinting of raw extracted text.',
+    impactBadge: 'SHA-256 Provenance',
   },
   {
     dimension: 'Contextual Framing',
-    traditional: 'Considers accurate facts presented out of context as simply "True".',
+    traditional:
+      'Evaluates statements in isolation without systematically flagging omitted baselines or time horizons.',
     ghostwriter:
-      'Systematically detects 5 structural context-gap categories (denominators, periods, etc.).',
-    impactBadge: 'Context Reconstructed',
+      'Isolates 5 structural context-gap categories (denominators, temporal baselines, selective subsets, definitions, missing conditions).',
+    impactBadge: 'Structural Gap Analysis',
   },
   {
-    dimension: 'Technical Failure Mode',
-    traditional: 'Silently falls back or hallucinates answers when APIs time out or fail.',
+    dimension: 'Failure & Uncertainty',
+    traditional:
+      'May attempt best-guess answers or fail silently when sources are inaccessible or rate limits are hit.',
     ghostwriter:
-      'Strict fault isolation: explicit PARTIAL_FAILURE and INSUFFICIENT_EVIDENCE reporting.',
-    impactBadge: 'Honest Telemetry',
+      'Explicit fault isolation: surfaces PARTIAL_FAILURE, INSUFFICIENT_EVIDENCE, and uncertainty disclosures.',
+    impactBadge: 'Explicit Failure States',
   },
 ];
 
@@ -60,9 +66,9 @@ export function DifferentiationMatrix() {
           Engineered for Verification, Not Opinion
         </h2>
         <p className="matrix-description">
-          Traditional fact-checking and generic chatbots reduce nuanced narratives to subjective
-          labels. Ghostwriter operates as an evidence terminal with mathematical verification
-          guarantees.
+          Traditional workflows often reduce nuanced narratives to subjective labels. Ghostwriter
+          operates as an evidence terminal with deterministic quotation matching and explicit
+          provenance.
         </p>
       </div>
 
@@ -74,7 +80,7 @@ export function DifferentiationMatrix() {
                 Architecture Dimension
               </th>
               <th scope="col" className="col-traditional">
-                Standard Fact-Checkers &amp; Chatbots
+                Conventional Heuristic Workflows
               </th>
               <th scope="col" className="col-ghostwriter">
                 <span className="ghostwriter-th-badge">Ghostwriter Signal Lab</span>

@@ -126,10 +126,11 @@ export function ClaimInput({ initialValue = '', isLoading, onSubmit }: ClaimInpu
 
       <div className="input-discipline-notice">
         <p>
-          <strong>Deterministic Guarantee:</strong> Ghostwriter retrieves independent HTTPS sources,
-          records immutable SHA-256 snapshots, and deterministically verifies byte-exact quotation
-          spans before arriving at factual and framing assessments. No unverified text is ever
-          cited.
+          <strong>Verification Boundary:</strong> Ghostwriter retrieves independent HTTPS sources,
+          fingerprints raw text with SHA-256, and deterministically checks candidate quotation spans
+          against retrieved snapshots. Quotation verification confirms that cited passages match
+          retrieved source text exactly; it does not prove the external source is universally
+          infallible.
         </p>
       </div>
     </section>

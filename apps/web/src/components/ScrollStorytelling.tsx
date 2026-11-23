@@ -1,19 +1,20 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
-interface StoryStep {
+export interface StoryStep {
   stepNumber: string;
   phaseTitle: string;
   heading: string;
   explanation: string;
   telemetryTag: string;
   badgeVariant: 'cyan' | 'periwinkle' | 'emerald' | 'amber' | 'coral';
+  visualType: 'decomposition' | 'discovery' | 'snapshot' | 'comparison' | 'verification';
   snippetTitle: string;
   snippetCode: string;
 }
 
-const STORY_STEPS: StoryStep[] = [
+export const STORY_STEPS: StoryStep[] = [
   {
     stepNumber: '01',
     phaseTitle: 'INGESTION & DECOMPOSITION',
@@ -22,6 +23,7 @@ const STORY_STEPS: StoryStep[] = [
       'Circulating viral statements frequently blend fact with distortion. Ghostwriter extracts individual verifiable claims, stripping away rhetorical flourish and isolating dates, figures, and actor actions for independent evaluation.',
     telemetryTag: 'STAGE 1: CLAIM EXTRACTION',
     badgeVariant: 'periwinkle',
+    visualType: 'decomposition',
     snippetTitle: 'ATOMIC EXTRACTION RECORD',
     snippetCode: `{
   "rawInput": "The James Webb Space Telescope launched on December 25, 2021.",
@@ -38,9 +40,10 @@ const STORY_STEPS: StoryStep[] = [
     phaseTitle: 'SOURCE DISCOVERY',
     heading: 'Autonomous search retrieves independent public authorities',
     explanation:
-      'Rather than relying on model training data, Ghostwriter generates targeted keyword queries to query live web search. It discovers primary official domains (.gov, .edu), reputable news agencies, and academic repositories.',
+      'Rather than relying on model training data, Ghostwriter generates targeted search queries to locate candidate public sources. It discovers primary official domains (.gov, .edu), reputable news agencies, and academic repositories.',
     telemetryTag: 'STAGE 2: DISCOVERY VIA TAVILY',
     badgeVariant: 'cyan',
+    visualType: 'discovery',
     snippetTitle: 'DISCOVERED CANDIDATE AUTHORITIES',
     snippetCode: `[
   { "outlet": "science.nasa.gov", "tier": "PRIMARY_OFFICIAL" },
@@ -51,11 +54,12 @@ const STORY_STEPS: StoryStep[] = [
   {
     stepNumber: '03',
     phaseTitle: 'HTTPS SNAPSHOT HASHING',
-    heading: 'Immutable snapshots protect against link rot and revision',
+    heading: 'SHA-256 fingerprinted snapshots protect against link rot and revision',
     explanation:
       'Sources are retrieved using our SSRF-guarded fetch engine with pre-connection IP validation and strict HTTPS enforcement. The retrieved HTML/text is immediately fingerprinted with an immutable SHA-256 cryptographic hash.',
-    telemetryTag: 'STAGE 3: IMMUTABLE EVIDENCE PERSISTENCE',
+    telemetryTag: 'STAGE 3: CRYPTOGRAPHIC EVIDENCE FINGERPRINTING',
     badgeVariant: 'emerald',
+    visualType: 'snapshot',
     snippetTitle: 'SNAPSHOT PROVENANCE RECORD',
     snippetCode: `{
   "sourceUrl": "https://science.nasa.gov/mission/webb/launch/",
@@ -69,9 +73,10 @@ const STORY_STEPS: StoryStep[] = [
     phaseTitle: 'CONTEXTUAL COMPARISON',
     heading: 'AI evaluates framing, omissions, and altered denominators',
     explanation:
-      'Gemini compares the atomic claim against the verified snapshot text. It determines whether the viral narrative selectively cropped qualifying clauses, omitted baseline denominators, or flattened nuanced timelines.',
+      'Gemini compares the atomic claim against the verified snapshot text. It determines whether the circulating narrative selectively cropped qualifying clauses, omitted baseline denominators, or flattened nuanced timelines.',
     telemetryTag: 'STAGE 4: CONTEXT GAP EVALUATION',
     badgeVariant: 'amber',
+    visualType: 'comparison',
     snippetTitle: 'COMPARISON EVALUATION MATRIX',
     snippetCode: `{
   "claimSupport": "STRONGLY_SUPPORTED",
@@ -83,24 +88,73 @@ const STORY_STEPS: StoryStep[] = [
   {
     stepNumber: '05',
     phaseTitle: 'DETERMINISTIC VERIFICATION',
-    heading: 'Exact byte-span verification prevents AI hallucination',
+    heading: 'Exact byte-span verification guarantees quotation authenticity',
     explanation:
       'Before a quotation is accepted into the final report, Ghostwriter’s deterministic verification engine independently verifies that the candidate text exists byte-for-byte in the stored snapshot at the calculated character offsets. Unmatched quotes are discarded.',
     telemetryTag: 'STAGE 5: DETERMINISTIC PROOF',
     badgeVariant: 'emerald',
+    visualType: 'verification',
     snippetTitle: 'CRYPTOGRAPHIC VERIFICATION OUTCOME',
     snippetCode: `{
   "verificationStatus": "EXACT_MATCH_VERIFIED",
   "startOffset": 120,
   "endOffset": 235,
   "spanHashSha256": "f1e2d3c4b5a6...e8f90",
-  "isHallucinationSafe": true
+  "quotationExactMatch": true
 }`,
   },
 ];
 
 export function ScrollStorytelling() {
   const [activeStepIndex, setActiveStepIndex] = useState(0);
+  const stepRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const isTabClickScrollingRef = useRef(false);
+
+  // Set up IntersectionObserver to update active phase as user scrolls through steps
+  useEffect(() => {
+    const handleIntersection = (entries: IntersectionObserverEntry[]) => {
+      if (isTabClickScrollingRef.current) return;
+
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          const indexAttr = entry.target.getAttribute('data-step-index');
+          if (indexAttr !== null) {
+            const idx = parseInt(indexAttr, 10);
+            if (!isNaN(idx) && idx >= 0 && idx < STORY_STEPS.length) {
+              setActiveStepIndex(idx);
+            }
+          }
+        }
+      });
+    };
+
+    const observer = new IntersectionObserver(handleIntersection, {
+      root: null,
+      rootMargin: '-25% 0px -40% 0px', // Active zone in upper-middle viewport
+      threshold: 0.1,
+    });
+
+    stepRefs.current.forEach((el) => {
+      if (el) observer.observe(el);
+    });
+
+    return () => observer.disconnect();
+  }, []);
+
+  const handleTabClick = (index: number) => {
+    setActiveStepIndex(index);
+    isTabClickScrollingRef.current = true;
+
+    const targetEl = stepRefs.current[index];
+    if (targetEl) {
+      targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    setTimeout(() => {
+      isTabClickScrollingRef.current = false;
+    }, 600);
+  };
+
   const activeStep = STORY_STEPS[activeStepIndex] ?? STORY_STEPS[0]!;
 
   return (
@@ -112,19 +166,19 @@ export function ScrollStorytelling() {
       <div className="section-header-center">
         <div className="section-eyebrow">
           <span className="eyebrow-pulse" aria-hidden="true" />
-          <span>METHODOLOGY · THE DETERMINISTIC VERIFICATION TRAIL</span>
+          <span>METHODOLOGY · THE TRACEABLE INVESTIGATION TRAIL</span>
         </div>
         <h2 id="storytelling-heading" className="storytelling-title">
-          From Circulating Claim to Verifiable Truth
+          From Claim to Evidence: The Traceable Investigation Trail
         </h2>
         <p className="storytelling-description">
           Step inside Ghostwriter&apos;s 5-stage pipeline. Every assertion is deconstructed,
-          cross-referenced against independent web authorities, and cryptographically verified
-          before reaching a conclusion.
+          cross-referenced against discovered web authorities, and cryptographically verified before
+          reaching an evidence-grounded conclusion.
         </p>
       </div>
 
-      {/* Interactive Step Timeline Controls */}
+      {/* Synchronized Phase Tabs */}
       <div className="step-timeline-nav" role="tablist" aria-label="Investigation Pipeline Phases">
         {STORY_STEPS.map((step, idx) => (
           <button
@@ -132,10 +186,10 @@ export function ScrollStorytelling() {
             type="button"
             role="tab"
             aria-selected={activeStepIndex === idx}
-            aria-controls={`step-panel-${idx}`}
+            aria-controls={`step-content-${idx}`}
             id={`step-tab-${idx}`}
             className={`step-tab-btn ${activeStepIndex === idx ? 'step-tab-active' : ''}`}
-            onClick={() => setActiveStepIndex(idx)}
+            onClick={() => handleTabClick(idx)}
           >
             <span className="step-tab-num">{step.stepNumber}</span>
             <span className="step-tab-label">{step.phaseTitle}</span>
@@ -143,52 +197,67 @@ export function ScrollStorytelling() {
         ))}
       </div>
 
-      {/* Active Step Story Panel */}
-      <div
-        id={`step-panel-${activeStepIndex}`}
-        role="tabpanel"
-        aria-labelledby={`step-tab-${activeStepIndex}`}
-        className="story-panel-card"
-      >
-        <div className="story-panel-grid">
-          {/* Left Column: Narrative Explanation */}
-          <div className="story-narrative-col">
-            <div className="story-step-header">
-              <span className={`story-phase-badge badge-${activeStep.badgeVariant}`}>
-                {activeStep.telemetryTag}
-              </span>
-              <span className="story-step-counter">Phase {activeStep.stepNumber} of 05</span>
+      {/* Main Storytelling Two-Column Layout */}
+      <div className="storytelling-scroll-container">
+        {/* Left Column: Vertically Scrollable Step Explanations */}
+        <div
+          className="storytelling-steps-col"
+          role="region"
+          aria-label="Investigation Step Details"
+        >
+          {STORY_STEPS.map((step, idx) => (
+            <div
+              key={step.stepNumber}
+              id={`step-content-${idx}`}
+              data-step-index={idx}
+              ref={(el) => {
+                stepRefs.current[idx] = el;
+              }}
+              className={`story-step-card ${activeStepIndex === idx ? 'step-card-active' : ''}`}
+            >
+              <div className="story-step-header">
+                <span className={`story-phase-badge badge-${step.badgeVariant}`}>
+                  {step.telemetryTag}
+                </span>
+                <span className="story-step-counter">Phase {step.stepNumber} of 05</span>
+              </div>
+
+              <h3 className="story-heading">{step.heading}</h3>
+              <p className="story-body-text">{step.explanation}</p>
+
+              {/* Inline visualization for mobile screens */}
+              <div className="mobile-step-visual" aria-hidden="true">
+                <div className="code-window-frame">
+                  <div className="code-window-header">
+                    <span className="code-window-title">{step.snippetTitle}</span>
+                    <span className="code-status-pill">ILLUSTRATIVE DATA</span>
+                  </div>
+                  <pre className="code-window-body">
+                    <code>{step.snippetCode}</code>
+                  </pre>
+                </div>
+              </div>
+
+              <div className="step-card-footer">
+                <button
+                  type="button"
+                  onClick={() => handleTabClick(Math.min(STORY_STEPS.length - 1, idx + 1))}
+                  disabled={idx === STORY_STEPS.length - 1}
+                  className="btn btn-secondary btn-step-nav"
+                >
+                  {idx === STORY_STEPS.length - 1 ? 'Final Phase' : 'Next Phase ↓'}
+                </button>
+              </div>
             </div>
+          ))}
+        </div>
 
-            <h3 className="story-heading">{activeStep.heading}</h3>
-            <p className="story-body-text">{activeStep.explanation}</p>
-
-            <div className="story-nav-buttons">
-              <button
-                type="button"
-                disabled={activeStepIndex === 0}
-                onClick={() => setActiveStepIndex(Math.max(0, activeStepIndex - 1))}
-                className="btn btn-secondary btn-step-nav"
-                aria-label="Previous pipeline phase"
-              >
-                ← Previous Phase
-              </button>
-              <button
-                type="button"
-                disabled={activeStepIndex === STORY_STEPS.length - 1}
-                onClick={() =>
-                  setActiveStepIndex(Math.min(STORY_STEPS.length - 1, activeStepIndex + 1))
-                }
-                className="btn btn-primary btn-step-nav"
-                aria-label="Next pipeline phase"
-              >
-                Next Phase →
-              </button>
-            </div>
-          </div>
-
-          {/* Right Column: Technical Telemetry & Code Snapshot */}
-          <div className="story-telemetry-col">
+        {/* Right Column: Sticky Evolving Visual Terminal (Desktop) */}
+        <aside
+          className="storytelling-sticky-col"
+          aria-label="Active Stage Architecture Simulation"
+        >
+          <div className="sticky-terminal-wrapper">
             <div className="code-window-frame">
               <div className="code-window-header">
                 <div className="window-dots">
@@ -196,15 +265,134 @@ export function ScrollStorytelling() {
                   <span className="dot dot-amber" />
                   <span className="dot dot-emerald" />
                 </div>
-                <span className="code-window-title">{activeStep.snippetTitle}</span>
-                <span className="code-status-pill">VERIFIED DATA</span>
+                <span className="code-window-title">
+                  {activeStep.snippetTitle} · PHASE {activeStep.stepNumber}
+                </span>
+                <span className="code-status-pill">ILLUSTRATIVE DATA</span>
               </div>
+
+              {/* Dynamic Interactive Stage Illustration Graphic */}
+              <div className="stage-illustration-surface" aria-hidden="true">
+                {activeStep.visualType === 'decomposition' && (
+                  <div className="stage-graphic-decomposition">
+                    <div className="claim-box-raw">
+                      <span className="pill-mini">RAW INPUT</span>
+                      <p className="claim-quote">
+                        &ldquo;The James Webb Space Telescope launched on December 25, 2021.&rdquo;
+                      </p>
+                    </div>
+                    <div className="flow-down-arrow">↓ ATOMIC EXTRACTION</div>
+                    <div className="claim-atoms-row">
+                      <div className="atom-card">
+                        <span className="atom-label">SUBJECT</span>
+                        <span className="atom-val">James Webb Space Telescope</span>
+                      </div>
+                      <div className="atom-card">
+                        <span className="atom-label">EVENT / ACTION</span>
+                        <span className="atom-val">Launch Event</span>
+                      </div>
+                      <div className="atom-card">
+                        <span className="atom-label">TARGET DATE</span>
+                        <span className="atom-val">2021-12-25</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {activeStep.visualType === 'discovery' && (
+                  <div className="stage-graphic-discovery">
+                    <div className="query-box">
+                      <span className="pill-mini">AUTONOMOUS SEARCH QUERY</span>
+                      <code>webb space telescope launch date official</code>
+                    </div>
+                    <div className="sources-tree">
+                      <div className="discovered-node node-nasa">
+                        <span className="node-status-dot dot-emerald" />
+                        <span className="node-name">science.nasa.gov</span>
+                        <span className="badge-tier">PRIMARY_OFFICIAL</span>
+                      </div>
+                      <div className="discovered-node node-stsci">
+                        <span className="node-status-dot dot-emerald" />
+                        <span className="node-name">stsci.edu</span>
+                        <span className="badge-tier">PRIMARY_OFFICIAL</span>
+                      </div>
+                      <div className="discovered-node node-reuters">
+                        <span className="node-status-dot dot-cyan" />
+                        <span className="node-name">reuters.com</span>
+                        <span className="badge-tier">REPUTABLE_NEWS</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {activeStep.visualType === 'snapshot' && (
+                  <div className="stage-graphic-snapshot">
+                    <div className="snapshot-card">
+                      <div className="snapshot-header-row">
+                        <span className="pill-mini">SSRF-GUARDED HTTPS RETRIEVAL</span>
+                        <span className="hash-status">VERIFIED IP</span>
+                      </div>
+                      <div className="hash-display">
+                        <span className="hash-label">SHA-256 HASH:</span>
+                        <code className="hash-code">4a713b10b37...e8f90</code>
+                      </div>
+                      <div className="snapshot-metadata">
+                        <span>Status: 200 OK</span>
+                        <span>Protocol: TLS 1.3</span>
+                        <span>Size: 18.4 KB</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {activeStep.visualType === 'comparison' && (
+                  <div className="stage-graphic-comparison">
+                    <div className="comparison-card">
+                      <div className="comparison-row">
+                        <span className="comp-label">ASSERTION:</span>
+                        <span className="comp-val">Launched December 25, 2021</span>
+                      </div>
+                      <div className="comparison-row">
+                        <span className="comp-label">SNAPSHOT EVIDENCE:</span>
+                        <span className="comp-val-match">
+                          &ldquo;successfully launched on Dec. 25, 2021&rdquo;
+                        </span>
+                      </div>
+                      <div className="context-gap-check">
+                        <span className="gap-check-label">CONTEXT GAP CHECK:</span>
+                        <span className="gap-check-result">✓ NO QUALIFIERS OMITTED</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {activeStep.visualType === 'verification' && (
+                  <div className="stage-graphic-verification">
+                    <div className="verification-proof-box">
+                      <div className="proof-header">
+                        <span className="proof-status-badge">EXACT_MATCH_VERIFIED</span>
+                        <span className="proof-offsets">Offsets: [120..235]</span>
+                      </div>
+                      <p className="proof-quotation">
+                        &ldquo;NASA and Arianespace successfully launched the James Webb Space
+                        Telescope... on Dec. 25, 2021.&rdquo;
+                      </p>
+                      <div className="proof-hash-row">
+                        <span className="proof-hash-label">SPAN HASH:</span>
+                        <code className="proof-hash-val">f1e2d3c4b5a6...e8f90</code>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Code Snippet Below Graphic */}
               <pre className="code-window-body">
                 <code>{activeStep.snippetCode}</code>
               </pre>
             </div>
           </div>
-        </div>
+        </aside>
       </div>
     </section>
   );

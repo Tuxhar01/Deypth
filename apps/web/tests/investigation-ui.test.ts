@@ -9,6 +9,7 @@ import { ClaimAssessmentCard } from '../src/components/ClaimAssessmentCard';
 import { EvidenceCitationCard } from '../src/components/EvidenceCitationCard';
 import { SourceCard } from '../src/components/SourceCard';
 import { InvestigationError } from '../src/components/InvestigationError';
+import { ScrollStorytelling } from '../src/components/ScrollStorytelling';
 import {
   InvestigationResponseSchema,
   type InvestigationResponse,
@@ -169,7 +170,7 @@ describe('Ghostwriter v2 Frontend UI Suite (Step 6B)', () => {
     expect(html).toContain('Start Investigation');
     expect(html).toContain('Use NASA sample claim');
     expect(html).toContain('Tip: Press Ctrl+Enter to investigate');
-    expect(html).toContain('Deterministic Guarantee');
+    expect(html).toContain('Verification Boundary');
   });
 
   // 3. Input validation constraints
@@ -235,6 +236,8 @@ describe('Ghostwriter v2 Frontend UI Suite (Step 6B)', () => {
     expect(html).toContain('Investigation Complete');
     expect(html).toContain('FACTUALLY_ACCURATE');
     expect(html).toContain('ACCURATELY_FRAMED');
+    expect(html).toContain('Factually Accurate');
+    expect(html).toContain('Accurately Framed');
     expect(html).toContain('24.5s');
     expect(html).toContain('gemini-3.1-flash-lite');
     expect(html).toContain('TRANSIENT_NON_PERSISTED');
@@ -265,9 +268,9 @@ describe('Ghostwriter v2 Frontend UI Suite (Step 6B)', () => {
     expect(html).toContain('Cryptographic Provenance &amp; Offsets');
     expect(html).toContain('120 – 235');
     expect(html).toContain(mockCitation.spanHashSha256);
-    expect(html).toContain('Deterministic Guarantee:');
+    expect(html).toContain('Deterministic Verification:');
     expect(html).toContain(
-      'Byte-for-byte exact character match against the immutable source snapshot.',
+      'Byte-for-byte exact character match against the preserved source snapshot.',
     );
   });
 
@@ -454,17 +457,18 @@ describe('Ghostwriter v2 Frontend UI Suite (Step 6B)', () => {
     expect(html).toContain('Ghostwriter reconstructs the context behind online claims');
     expect(html).toContain('Investigate a Claim');
     expect(html).toContain('See How It Works');
-    expect(html).toContain('Byte-Exact Quotation Proof');
-    expect(html).toContain('Immutable SHA-256 Snapshots');
+    expect(html).toContain('Byte-Exact Quotation Verification');
+    expect(html).toContain('SHA-256 Fingerprinted Evidence Snapshots');
     expect(html).toContain('THE SIGNAL LAB · EVIDENCE SYNTHESIZER 2.0');
-    expect(html).toContain('BYTE-EXACT SPAN MATCH');
+    expect(html).toContain('ILLUSTRATIVE SIMULATION');
+    expect(html).toContain('EXACT BYTE-OFFSET VERIFIED');
   });
 
   // 16. Scroll Storytelling ("From Claim to Evidence")
   it('16. Scroll Storytelling: renders 5-stage interactive verification trail with code window and phase tabs', () => {
     const html = renderToString(React.createElement(HomePage));
 
-    expect(html).toContain('From Circulating Claim to Verifiable Truth');
+    expect(html).toContain('From Claim to Evidence: The Traceable Investigation Trail');
     expect(html).toContain('01');
     expect(html).toContain('INGESTION &amp; DECOMPOSITION');
     expect(html).toContain('02');
@@ -476,20 +480,24 @@ describe('Ghostwriter v2 Frontend UI Suite (Step 6B)', () => {
     expect(html).toContain('05');
     expect(html).toContain('DETERMINISTIC VERIFICATION');
     expect(html).toContain('ATOMIC EXTRACTION RECORD');
+    expect(html).toContain('storytelling-scroll-container');
+    expect(html).toContain('storytelling-steps-col');
+    expect(html).toContain('storytelling-sticky-col');
+    expect(html).toContain('stage-illustration-surface');
   });
 
   // 17. Architecture Differentiation Matrix
-  it('17. Differentiation Matrix: renders comparison table contrasting Ghostwriter against standard chatbots', () => {
+  it('17. Differentiation Matrix: renders comparison table contrasting Ghostwriter against conventional heuristic workflows', () => {
     const html = renderToString(React.createElement(HomePage));
 
     expect(html).toContain('Engineered for Verification, Not Opinion');
-    expect(html).toContain('Standard Fact-Checkers &amp; Chatbots');
+    expect(html).toContain('Conventional Heuristic Workflows');
     expect(html).toContain('Ghostwriter Signal Lab');
     expect(html).toContain(
-      'Dual-axis assessment: Atomic Factual Veracity separate from Framing Fidelity.',
+      'Dual-axis assessment: Atomic Factual Veracity evaluated separately from Framing Fidelity.',
     );
     expect(html).toContain(
-      'Deterministic byte-offset verification against immutable source snapshots.',
+      'Deterministic byte-offset verification against preserved source snapshot text.',
     );
   });
 
@@ -507,6 +515,7 @@ describe('Ghostwriter v2 Frontend UI Suite (Step 6B)', () => {
     expect(html).toContain('results-sidebar-col');
     expect(html).toContain('telemetry-card');
     expect(html).toContain('Investigation Metrics');
+    expect(html).toContain('assessment-hierarchy-strip');
   });
 
   // 19. Site Header & Footer Landmarks
@@ -519,5 +528,24 @@ describe('Ghostwriter v2 Frontend UI Suite (Step 6B)', () => {
     expect(html).toContain('Signal Architecture');
     expect(html).toContain('Target Submission: December 15, 2026');
     expect(html).toContain('Deterministic Evidence Verification Architecture');
+    expect(html).toContain('Exact Quotation Matching');
+    expect(html).toContain('SHA-256 Snapshot Fingerprinting');
+    expect(html).toContain('SSRF-Aware HTTPS Retrieval');
+    expect(html).toContain('Explicit Uncertainty Reporting');
+  });
+
+  // 20. Scroll Storytelling Interactive Verification Trail
+  it('20. Scroll Storytelling Component: renders accessible tabs, scroll step targets, and evolving simulation', () => {
+    const html = renderToString(React.createElement(ScrollStorytelling));
+
+    expect(html).toContain('role="tablist"');
+    expect(html).toContain('aria-label="Investigation Pipeline Phases"');
+    expect(html).toContain('aria-selected="true"');
+    expect(html).toContain('id="step-tab-0"');
+    expect(html).toContain('data-step-index="0"');
+    expect(html).toContain('data-step-index="4"');
+    expect(html).toContain('stage-illustration-surface');
+    expect(html).toContain('stage-graphic-decomposition');
+    expect(html).toContain('Next Phase ↓');
   });
 });
