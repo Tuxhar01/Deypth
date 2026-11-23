@@ -301,7 +301,15 @@ export class InvestigationPipeline {
         c.factualStatus === 'FACTUALLY_INACCURATE' ||
         c.factualStatus === 'PARTIALLY_ACCURATE',
     );
-    const hasSufficientEvidence = verificationResult.citations.length > 0 && hasResolvableVerdict;
+    const allClaimsUnverifiable =
+      verificationResult.updatedClaims.length === 0 ||
+      verificationResult.updatedClaims.every((c) => c.factualStatus === 'UNVERIFIABLE');
+
+    // Evidence sufficiency reflects whether evidence actually available to the final verdict
+    // is adequate to substantiate conclusions, not merely raw source count or verified quotation count.
+    const hasSufficientEvidence =
+      verificationResult.citations.length > 0 && hasResolvableVerdict && !allClaimsUnverifiable;
+
     const uncertaintyList: string[] = [];
     if (!hasSufficientEvidence) {
       if (sources.length === 0) {
@@ -312,7 +320,7 @@ export class InvestigationPipeline {
         uncertaintyList.push(
           'Retrieved sources did not contain exact verifiable quotations confirming or refuting the claim(s).',
         );
-      } else if (!hasResolvableVerdict) {
+      } else if (!hasResolvableVerdict || allClaimsUnverifiable) {
         uncertaintyList.push(
           'Retrieved citations are inconclusive, disputed, or from unverified sources; insufficient to substantiate a definitive factual determination.',
         );
@@ -325,6 +333,11 @@ export class InvestigationPipeline {
       uncertaintyList.push(
         `Technical notice: ${comparisonStage.metrics.failedComparisons} of ${comparisonStage.metrics.totalSources} evidence source(s) could not be evaluated due to temporary AI provider unavailability.`,
       );
+      if (allClaimsUnverifiable) {
+        uncertaintyList.push(
+          'Due to upstream provider errors during evidence evaluation, available evidence remained insufficient to verify the claim(s).',
+        );
+      }
     }
     if (verificationResult.uncertaintyNotes && verificationResult.uncertaintyNotes.length > 0) {
       uncertaintyList.push(...verificationResult.uncertaintyNotes);

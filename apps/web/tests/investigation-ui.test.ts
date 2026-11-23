@@ -370,6 +370,35 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
     expect(abortHtml).toContain('Waiting for this investigation was cancelled in your browser.');
   });
 
+  // 11b. Error-state rendering: visually consistent layout, badges, actions, and accessibility
+  it('11b. Error-state rendering: renders error-card with accessible classes, details, and action buttons', () => {
+    const errorHtml = renderToString(
+      React.createElement(InvestigationError, {
+        error: 'UPSTREAM_PROVIDER_UNAVAILABLE',
+        message: '503 Service Unavailable: High demand',
+        requestId: 'req-trace-999',
+        details: { provider: 'gemini', status: 503 },
+        onRetry: () => {},
+        onReset: () => {},
+      }),
+    );
+
+    expect(errorHtml).toContain('class="error-card"');
+    expect(errorHtml).toContain('class="error-header"');
+    expect(errorHtml).toContain('class="error-badge"');
+    expect(errorHtml).toContain('class="error-title"');
+    expect(errorHtml).toContain('class="error-explanation"');
+    expect(errorHtml).toContain('class="error-details-box"');
+    expect(errorHtml).toContain('class="request-id-row"');
+    expect(errorHtml).toContain('req-trace-999');
+    expect(errorHtml).toContain('class="technical-error-details"');
+    expect(errorHtml).toContain('class="error-actions"');
+    expect(errorHtml).toContain('btn-retry');
+    expect(errorHtml).toContain('btn-new');
+    expect(errorHtml).toContain('aria-label="Retry this investigation"');
+    expect(errorHtml).toContain('aria-label="Return to input and enter a new claim"');
+  });
+
   // 12. Repeated investigation submissions & Reset flow
   it('12. Repeated submissions: Reset returns user to input form with retained or clean state', () => {
     let resetCalled = false;

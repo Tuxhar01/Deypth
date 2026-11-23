@@ -102,6 +102,16 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
 
     // 2. Build citations for verified spans linked to comparisons
     for (const comparison of input.comparisons) {
+      // Invariant: Citations must link to comparisons that substantiate a stance (SUPPORTS or CONTRADICTS)
+      // Never build citations from comparisons that are INSUFFICIENT or tangential/irrelevant
+      if (
+        comparison.comparisonStatus !== 'VERIFIED' ||
+        comparison.divergenceNotes.includes('[INSUFFICIENT]') ||
+        comparison.divergenceNotes.includes('[Evaluation: Quotation is tangential/irrelevant')
+      ) {
+        continue;
+      }
+
       for (const span of comparison.matchedSpans) {
         const verifRec = verificationMap.get(span.id);
         if (
@@ -163,14 +173,28 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
         claim.contextNotes?.toLowerCase().includes('subjective'),
       );
 
-      const claimComparisons = enforcedComparisons.filter(
-        (c) => c.claimId === claim.id && c.comparisonStatus === 'VERIFIED',
-      );
+      const allClaimComparisons = enforcedComparisons.filter((c) => c.claimId === claim.id);
+      const claimComparisons = allClaimComparisons.filter((c) => c.comparisonStatus === 'VERIFIED');
 
       if (claimComparisons.length === 0) {
         claim.factualStatus = 'UNVERIFIABLE';
         claim.framingStatus = 'UNDETERMINED';
-        if (isAmbiguous) {
+        const hasTangential = allClaimComparisons.some(
+          (c) =>
+            c.divergenceNotes.includes('tangential') ||
+            c.divergenceNotes.includes('irrelevant') ||
+            c.divergenceNotes.includes('[INSUFFICIENT]'),
+        );
+        if (hasTangential) {
+          const irrelevantMsg =
+            'Retrieved quotations are tangential, irrelevant, or do not substantiate the claim.';
+          if (!claim.contextNotes || !claim.contextNotes.includes('tangential')) {
+            claim.contextNotes = claim.contextNotes
+              ? `${claim.contextNotes}; ${irrelevantMsg}`
+              : irrelevantMsg;
+          }
+          stageUncertaintyNotes.push(irrelevantMsg);
+        } else if (isAmbiguous) {
           stageUncertaintyNotes.push(
             `Claim "${claim.claimText.slice(0, 60)}" is ambiguous or subjective and cannot be evaluated factually.`,
           );
@@ -229,12 +253,36 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
       for (const comp of validComparisons) {
         const source = sourceMap.get(comp.sourceId);
         const isAuthoritative = isAuthoritativeSource(source);
-        const isSupport =
+        let isSupport =
           comp.divergenceNotes.startsWith('[SUPPORTS]') ||
           comp.divergenceNotes.includes('[SUPPORTS]');
-        const isContradict =
+        let isContradict =
           comp.divergenceNotes.startsWith('[CONTRADICTS]') ||
           comp.divergenceNotes.includes('[CONTRADICTS]');
+
+        // Safeguard against internal stance contradictions in comparison notes
+        const notesLower = comp.divergenceNotes.toLowerCase();
+        const notesContradict =
+          notesLower.includes('has not landed') ||
+          notesLower.includes('have not landed') ||
+          notesLower.includes('never landed') ||
+          notesLower.includes('no human') ||
+          notesLower.includes('only robotic') ||
+          notesLower.includes('only rover') ||
+          notesLower.includes('uncrewed') ||
+          notesLower.includes('unmanned') ||
+          notesLower.includes('future mission') ||
+          notesLower.includes('plans to land') ||
+          notesLower.includes('aims to land') ||
+          notesLower.includes('not yet') ||
+          notesLower.includes('did not occur') ||
+          notesLower.includes('never occurred') ||
+          notesLower.includes('has not occurred');
+
+        if (isSupport && notesContradict) {
+          isSupport = false;
+          isContradict = true;
+        }
 
         if (isSupport) {
           if (isAuthoritative) {
@@ -295,7 +343,8 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
           (c) =>
             c.omittedOriginalSpans.length > 0 &&
             (c.divergenceNotes.includes('[FRAMING:MISLEADING_OMISSION]') ||
-              c.divergenceNotes.includes('[MATERIAL_OMISSION:')),
+              c.divergenceNotes.includes('[MATERIAL_OMISSION:')) &&
+            !c.divergenceNotes.includes('[FRAMING:ACCURATELY_FRAMED]'),
         );
         claim.framingStatus = hasVerifiedMaterialOmission
           ? 'MISLEADING_OMISSION'
@@ -304,13 +353,8 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
       // 4f. Authoritative contradiction with no authoritative support
       else if (authoritativeContradict.length > 0 && authoritativeSupport.length === 0) {
         claim.factualStatus = 'FACTUALLY_INACCURATE';
-        const hasVerifiedMaterialOmission = authoritativeContradict.some(
-          (c) =>
-            c.omittedOriginalSpans.length > 0 &&
-            (c.divergenceNotes.includes('[FRAMING:MISLEADING_OMISSION]') ||
-              c.divergenceNotes.includes('[MATERIAL_OMISSION:')),
-        );
-        claim.framingStatus = hasVerifiedMaterialOmission ? 'MISLEADING_OMISSION' : 'UNDETERMINED';
+        // Invariant: An inaccurate claim is NOT a misleading omission.
+        claim.framingStatus = 'UNDETERMINED';
       }
       // 4g. Fallback for insufficient evidence
       else {

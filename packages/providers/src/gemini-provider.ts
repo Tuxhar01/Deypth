@@ -133,11 +133,9 @@ export class GeminiLLMProvider implements ILLMProvider {
           continue;
         }
 
-        // If experiencing a temporary 503 demand spike, try gemini-flash-lite-latest fallback if on gemini-3.1-flash-lite
-        if (response.status === 503 && attempt === 0 && resolvedModel === 'gemini-3.1-flash-lite') {
-          resolvedModel = 'gemini-flash-lite-latest';
-          this.lastActualModel = resolvedModel;
-          await new Promise((r) => setTimeout(r, 500));
+        // If experiencing a temporary 503 demand spike or server error, retry on the same model within retry budget
+        if (response.status === 503 && attempt < maxRetries) {
+          await new Promise((r) => setTimeout(r, 800));
           continue;
         }
 

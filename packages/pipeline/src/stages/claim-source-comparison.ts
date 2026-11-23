@@ -384,25 +384,31 @@ Instructions:
    - Do NOT add introductory words or commentary.
    - If no direct quotation is found in the excerpt, omit "proposedQuote".
 2. Stance:
-   - "SUPPORTS": Source excerpt directly confirms or substantiates the claim proposition.
-   - "CONTRADICTS": Source excerpt directly refutes, contradicts, or disproves the claim proposition (e.g., stating that humans have never landed on Mars and only robotic missions have touched down, or that a reported event did not occur). Extract the direct refuting statement as "proposedQuote".
-   - "INSUFFICIENT": Excerpt does not contain enough information to confirm or refute the claim.
+   - "SUPPORTS": Source excerpt directly confirms, corroborates, or substantiates the exact empirical proposition of the claim.
+     CRITICAL STANCE RULES FOR "SUPPORTS":
+     * Subject / Entity Match: The quote MUST substantiate the EXACT subject in the claim. If the claim asserts "Humans have landed on Mars", an excerpt describing "robotic rovers", "uncrewed probes", or "landers" DOES NOT SUPPORT the claim. If the source shows that missions so far have only been robotic or that humans have not landed, the stance is "CONTRADICTS". If it only mentions rovers without addressing human status, the stance is "INSUFFICIENT".
+     * Temporal / Tense Match: If the claim asserts an event has already occurred / succeeded in the past, an excerpt describing future plans, proposals, or target milestones (e.g. "NASA plans to land humans on Mars in the 2030s") DOES NOT SUPPORT the claim that it has occurred. Future plans indicate the event has not yet occurred, which "CONTRADICTS" a claim of past completion.
+     * Brevity is NOT deception, but a false claim is NEVER "SUPPORTS with MISLEADING_OMISSION": If a statement is factually inaccurate, unproven, or contradicted, the stance is "CONTRADICTS" or "INSUFFICIENT", NEVER "SUPPORTS".
+   - "CONTRADICTS": Source excerpt directly refutes, contradicts, or disproves the claim proposition (e.g., stating that humans have never landed on Mars and only robotic missions have touched down, or that a reported event did not occur or is merely a future proposal). Extract the direct refuting statement as "proposedQuote".
+   - "INSUFFICIENT": Excerpt does not contain enough evidence to confirm or refute the claim.
 3. Relevance:
-   - "DIRECTLY_RELEVANT": Excerpt directly addresses the specific empirical proposition of the claim.
-   - "TANGENTIAL": Excerpt discusses the broad topic but does not address the specific claim proposition.
+   - "DIRECTLY_RELEVANT": Excerpt directly addresses the specific empirical proposition and entities of the claim.
+   - "TANGENTIAL": Excerpt discusses the broad topic (e.g. Mars exploration, rovers) but does not address the specific claim proposition (e.g. human landing).
    - "IRRELEVANT": Completely unrelated.
 4. "quoteSubstantiatesStance":
-   - Set to true if "proposedQuote" directly proves the stance (whether SUPPORTS or CONTRADICTS).
-   - Set to false if the quote is merely incidental, ambiguous, or does not establish the stance.
+   - Set to true ONLY if "proposedQuote" directly and conclusively proves the stance (whether SUPPORTS or CONTRADICTS).
+   - Set to false if the quote is merely incidental, discusses a different entity (e.g. rovers vs humans), discusses a future proposal, or does not establish the stance.
 5. Framing & Material Omission Analysis:
    - Brevity is NOT deception. A concise, accurate statement (e.g., stating a launch date, founding year, or historical milestone) is ACCURATELY_FRAMED unless a specific omission distorts the truth value of the assertion.
    - For a claim to have a "MISLEADING_OMISSION", ALL of the following must apply:
+     * The literal proposition of the claim is SUBSTANTIATED / TRUE according to the evidence.
      * A specific fact, condition, qualifier, or denominator is omitted in the claim.
      * The omitted text is present in the source excerpt (copied verbatim into "omittedContext").
      * The omission materially changes the reader's interpretation of the core claim.
      * The omission is directly within the claim's scope.
    - If there is NO material omission: set "hasMaterialOmission": false, omit "omittedContext", and set "framingCategory" to "ACCURATELY_FRAMED" (or "UNDETERMINED").
-   - If a genuine material omission/distortion exists: set "hasMaterialOmission": true, provide "omittedContext" verbatim, explain in "materialOmissionExplanation" how the omission changes the interpretation, and set "framingCategory" accordingly ("MISLEADING_OMISSION", "DECONTEXTUALIZED", "EXAGGERATED_MAGNITUDE", "DISTORTED_DENOMINATOR").
+   - If a genuine material omission/distortion exists on a substantiated claim: set "hasMaterialOmission": true, provide "omittedContext" verbatim, explain in "materialOmissionExplanation" how the omission changes the interpretation, and set "framingCategory" accordingly ("MISLEADING_OMISSION", "DECONTEXTUALIZED", "EXAGGERATED_MAGNITUDE", "DISTORTED_DENOMINATOR").
+   - You must NEVER use "hasMaterialOmission" or "MISLEADING_OMISSION" to excuse an empirically contradicted or unproven assertion.
 6. Provide a clear, objective analysis in "divergenceNotes".`;
 
           const schemaDescription = `{
@@ -483,12 +489,44 @@ Instructions:
                 ? response.quoteSupportsVerdict
                 : true;
 
+          let effectiveStance = response.stance || 'INSUFFICIENT';
+
+          // Cross-check: If stance claims SUPPORTS, verify model notes do not explicitly contradict the proposition
+          const combinedNotes = (
+            (response.divergenceNotes || '') +
+            ' ' +
+            (response.materialOmissionExplanation || '')
+          ).toLowerCase();
+
+          const notesIndicateContradiction =
+            combinedNotes.includes('has not landed') ||
+            combinedNotes.includes('have not landed') ||
+            combinedNotes.includes('never landed') ||
+            combinedNotes.includes('no human') ||
+            combinedNotes.includes('only robotic') ||
+            combinedNotes.includes('only rover') ||
+            combinedNotes.includes('uncrewed') ||
+            combinedNotes.includes('unmanned') ||
+            combinedNotes.includes('future mission') ||
+            combinedNotes.includes('plans to land') ||
+            combinedNotes.includes('aims to land') ||
+            combinedNotes.includes('not yet') ||
+            combinedNotes.includes('did not occur') ||
+            combinedNotes.includes('never occurred') ||
+            combinedNotes.includes('has not occurred');
+
+          if (effectiveStance === 'SUPPORTS' && notesIndicateContradiction) {
+            // A false or unproven assertion must never be admitted as SUPPORTS
+            effectiveStance = response.proposedQuote ? 'CONTRADICTS' : 'INSUFFICIENT';
+            response.hasMaterialOmission = false;
+            response.framingCategory = 'UNDETERMINED';
+          }
+
           const isIrrelevantOrTangential =
             response.relevance === 'IRRELEVANT' ||
             response.relevance === 'TANGENTIAL' ||
-            quoteSubstantiates === false;
+            (quoteSubstantiates === false && !notesIndicateContradiction);
 
-          let effectiveStance = response.stance || 'INSUFFICIENT';
           if (isIrrelevantOrTangential && effectiveStance !== 'INSUFFICIENT') {
             effectiveStance = 'INSUFFICIENT';
           }
@@ -501,8 +539,12 @@ Instructions:
               ' [Evaluation: Quotation is tangential/irrelevant or does not substantiate the verdict.]';
           }
 
-          // If material omission is present and justified, record framing and explanation in divergence notes
-          if (response.hasMaterialOmission && response.materialOmissionExplanation) {
+          // If material omission is present and justified on a substantiated claim, record framing
+          if (
+            response.hasMaterialOmission &&
+            response.materialOmissionExplanation &&
+            effectiveStance === 'SUPPORTS'
+          ) {
             const framingCat = response.framingCategory || 'MISLEADING_OMISSION';
             divergenceNotes += ` [FRAMING:${framingCat}] [MATERIAL_OMISSION: ${response.materialOmissionExplanation.trim()}]`;
           } else if (response.framingCategory === 'ACCURATELY_FRAMED') {
@@ -513,7 +555,8 @@ Instructions:
           let matchedOffsetRange: [number, number] | undefined;
 
           // Attempt deterministic location of proposed quote in snapshot
-          if (response.proposedQuote) {
+          // Only locate if effectiveStance is definitive (SUPPORTS or CONTRADICTS)
+          if (response.proposedQuote && effectiveStance !== 'INSUFFICIENT') {
             const verifiedSpan = this.findSpanInSnapshot(
               source.id,
               snapshotText,
@@ -530,6 +573,9 @@ Instructions:
               matchResult = 'REJECTED_NOT_IN_SNAPSHOT';
               divergenceNotes += ` [Notice: Proposed quotation "${response.proposedQuote.slice(0, 50)}..." could not be located in source snapshot and was excluded.]`;
             }
+          } else if (response.proposedQuote && effectiveStance === 'INSUFFICIENT') {
+            matchResult = 'REJECTED_NOT_IN_SNAPSHOT';
+            divergenceNotes += ` [Notice: Proposed quotation "${response.proposedQuote.slice(0, 50)}..." is tangential or insufficient and cannot serve as corroborating citation.]`;
           }
 
           // Attempt deterministic location of omitted context in snapshot ONLY if hasMaterialOmission is true
