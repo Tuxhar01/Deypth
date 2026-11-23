@@ -19,6 +19,7 @@ export default function HomePage() {
 
         {/* Primary Investigation Workspace Surface */}
         <section
+          id="workspace"
           aria-label="Interactive Claim Investigation Workspace"
           className="workspace-section"
         >

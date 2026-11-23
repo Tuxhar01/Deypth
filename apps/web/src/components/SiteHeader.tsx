@@ -10,7 +10,10 @@ export function SiteHeader() {
     setMobileMenuOpen(false);
     const element = document.getElementById(id);
     if (element) {
-      element.scrollIntoView({ behavior: 'smooth' });
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      element.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth' });
     }
   };
 
@@ -41,6 +44,9 @@ export function SiteHeader() {
             className="nav-link"
           >
             Methodology
+          </button>
+          <button type="button" onClick={() => handleScrollTo('context-gaps')} className="nav-link">
+            Context Gaps
           </button>
         </nav>
 
@@ -98,6 +104,13 @@ export function SiteHeader() {
             className="mobile-nav-link"
           >
             Methodology
+          </button>
+          <button
+            type="button"
+            onClick={() => handleScrollTo('context-gaps')}
+            className="mobile-nav-link"
+          >
+            Context Gaps
           </button>
         </nav>
       )}

@@ -525,6 +525,7 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
     expect(html).toContain('Investigation');
     expect(html).toContain('How It Works');
     expect(html).toContain('Methodology');
+    expect(html).toContain('Context Gaps');
     expect(html).toContain('Investigate a Claim');
     expect(html).toContain('Go beyond the surface.');
     expect(html).toContain('© 2026 Deypth');
@@ -548,5 +549,41 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
     expect(html).toContain('stage-illustration-surface');
     expect(html).toContain('stage-graphic-decomposition');
     expect(html).toContain('Next Phase ↓');
+  });
+
+  // 21. Header Navigation: 4 links in exact order, anchor targets & section headings
+  it('21. Header Navigation: renders all 4 desktop navigation links in order, resolving to correct sections with headings', () => {
+    const html = renderToString(React.createElement(HomePage));
+
+    // Verify desktop-nav container and links in exact order
+    const desktopNavMatch = html.match(
+      /<nav class="desktop-nav" aria-label="Main Navigation">([\s\S]*?)<\/nav>/,
+    );
+    expect(desktopNavMatch).toBeTruthy();
+    const navContent: string = desktopNavMatch?.[1] ?? '';
+
+    const idxInvestigation = navContent.indexOf('Investigation');
+    const idxHowItWorks = navContent.indexOf('How It Works');
+    const idxMethodology = navContent.indexOf('Methodology');
+    const idxContextGaps = navContent.indexOf('Context Gaps');
+
+    expect(idxInvestigation).toBeGreaterThanOrEqual(0);
+    expect(idxHowItWorks).toBeGreaterThan(idxInvestigation);
+    expect(idxMethodology).toBeGreaterThan(idxHowItWorks);
+    expect(idxContextGaps).toBeGreaterThan(idxMethodology);
+
+    // Verify all 4 target section IDs exist in the document
+    expect(html).toContain('id="workspace"');
+    expect(html).toContain('id="storytelling"');
+    expect(html).toContain('id="differentiation"');
+    expect(html).toContain('id="context-gaps"');
+
+    // Verify Context Gaps section contains the required headings
+    expect(html).toContain('Signature Capability: Structural Context Gaps');
+    expect(html).toContain('The Anatomy of Misleading Framing');
+
+    // Verify Deypth branding and CTA presence
+    expect(html).toContain('Deypth');
+    expect(html).toContain('btn-header-cta');
   });
 });
