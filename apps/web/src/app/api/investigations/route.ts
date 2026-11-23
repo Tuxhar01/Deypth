@@ -39,7 +39,9 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const result = await executeInvestigationRequest(rawBody, contentType, requestId);
+  const result = await executeInvestigationRequest(rawBody, contentType, requestId, {
+    signal: req.signal,
+  });
 
   return NextResponse.json(result.body, {
     status: result.status,

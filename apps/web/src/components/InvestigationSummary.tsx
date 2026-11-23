@@ -227,7 +227,7 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
               <div className="metric-card">
                 <span className="metric-label">Verified Citations</span>
                 <span className="metric-value-number">{response.citations.length}</span>
-                <span className="metric-caption">Byte-level verified</span>
+                <span className="metric-caption">Exact character-offset verified</span>
               </div>
 
               <div className="metric-card">

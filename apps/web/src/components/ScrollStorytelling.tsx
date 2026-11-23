@@ -56,7 +56,7 @@ export const STORY_STEPS: StoryStep[] = [
     phaseTitle: 'HTTPS SNAPSHOT HASHING',
     heading: 'SHA-256 fingerprinted snapshots protect against link rot and revision',
     explanation:
-      'Sources are retrieved using our SSRF-guarded fetch engine with pre-connection IP validation and strict HTTPS enforcement. The retrieved HTML/text is immediately fingerprinted with an immutable SHA-256 cryptographic hash.',
+      'Sources are retrieved using our SSRF-guarded fetch engine with pre-connection IP validation and strict HTTPS enforcement. The retrieved HTML/text is immediately fingerprinted with a SHA-256 cryptographic hash.',
     telemetryTag: 'STAGE 3: CRYPTOGRAPHIC EVIDENCE FINGERPRINTING',
     badgeVariant: 'emerald',
     visualType: 'snapshot',
@@ -88,9 +88,9 @@ export const STORY_STEPS: StoryStep[] = [
   {
     stepNumber: '05',
     phaseTitle: 'DETERMINISTIC VERIFICATION',
-    heading: 'Exact byte-span verification guarantees quotation authenticity',
+    heading: 'Exact character-span verification guarantees quotation authenticity',
     explanation:
-      'Before a quotation is accepted into the final report, Deypth’s deterministic verification engine independently verifies that the candidate text exists byte-for-byte in the stored snapshot at the calculated character offsets. Unmatched quotes are discarded.',
+      'Before a quotation is accepted into the final report, Deypth’s deterministic verification engine independently verifies that the candidate text exists verbatim in the stored snapshot at the calculated character offsets. Unmatched quotes are discarded.',
     telemetryTag: 'STAGE 5: DETERMINISTIC PROOF',
     badgeVariant: 'emerald',
     visualType: 'verification',

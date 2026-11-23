@@ -456,11 +456,11 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
     expect(html).toContain('Deypth reconstructs the context behind online claims');
     expect(html).toContain('Investigate a Claim');
     expect(html).toContain('See How It Works');
-    expect(html).toContain('Byte-Exact Quotation Verification');
+    expect(html).toContain('Exact Quotation Span Verification');
     expect(html).toContain('SHA-256 Fingerprinted Evidence Snapshots');
     expect(html).toContain('DEYPTH · CONTEXTUAL EVIDENCE SYNTHESIZER');
     expect(html).toContain('ILLUSTRATIVE SIMULATION');
-    expect(html).toContain('EXACT BYTE-OFFSET VERIFIED');
+    expect(html).toContain('EXACT SPAN-OFFSET VERIFIED');
   });
 
   // 16. Scroll Storytelling ("From Claim to Evidence")
@@ -496,7 +496,7 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
       'Dual-axis assessment: Atomic Factual Veracity evaluated separately from Framing Fidelity.',
     );
     expect(html).toContain(
-      'Deterministic byte-offset verification against preserved source snapshot text.',
+      'Deterministic character-offset span verification against preserved source snapshot text.',
     );
   });
 

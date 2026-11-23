@@ -52,6 +52,11 @@ export interface InvestigationExecutionResult {
   comparisonMetrics?: ClaimSourceComparisonMetrics;
 }
 
+export interface InvestigationRunOptions {
+  signal?: AbortSignal;
+  deadlineMs?: number;
+}
+
 export class InvestigationPipeline {
   private llmProvider: ILLMProvider;
   private searchProvider: ISearchProvider;
@@ -71,10 +76,32 @@ export class InvestigationPipeline {
 
   async runInvestigation(
     inputOrStatement: string | InvestigationInput,
+    runOptions: InvestigationRunOptions = {},
   ): Promise<InvestigationExecutionResult> {
     const investigationId = crypto.randomUUID();
     const runId = crypto.randomUUID();
-    const startTime = new Date().toISOString();
+    const startEpoch = Date.now();
+    const startTime = new Date(startEpoch).toISOString();
+
+    const assertWithinDeadlineBudget = () => {
+      if (runOptions.signal?.aborted) {
+        const deadlineErr = new Error(
+          'Investigation execution was aborted due to deadline or cancellation.',
+        );
+        deadlineErr.name = 'InvestigationDeadlineExceededError';
+        throw deadlineErr;
+      }
+      if (runOptions.deadlineMs) {
+        const elapsed = Date.now() - startEpoch;
+        if (elapsed >= runOptions.deadlineMs) {
+          const deadlineErr = new Error(
+            `Investigation exceeded allocated deadline of ${runOptions.deadlineMs}ms.`,
+          );
+          deadlineErr.name = 'InvestigationDeadlineExceededError';
+          throw deadlineErr;
+        }
+      }
+    };
 
     let input: InvestigationInput;
     if (typeof inputOrStatement === 'string') {
@@ -104,6 +131,7 @@ export class InvestigationPipeline {
       stageName: PipelineStageName,
       fn: () => Promise<T>,
     ): Promise<T> => {
+      assertWithinDeadlineBudget();
       pipelineRun.currentStage = stageName;
       pipelineRun.updatedAt = new Date().toISOString();
       const stageStart = new Date().toISOString();
@@ -117,6 +145,7 @@ export class InvestigationPipeline {
 
       try {
         const result = await fn();
+        assertWithinDeadlineBudget();
         stageRecord.status = 'COMPLETED';
         stageRecord.completedAt = new Date().toISOString();
         return result;
@@ -174,10 +203,16 @@ export class InvestigationPipeline {
     // Stage 5: Evidence Collection
     const collectionStage = new EvidenceCollectionStage(this.fetchProvider);
     const candidateUrls = candidates.map((c) => c.candidateUrl);
+    const remainingBeforeFetch = runOptions.deadlineMs
+      ? Math.max(0, runOptions.deadlineMs - (Date.now() - startEpoch))
+      : undefined;
+    const fetchTimeout = remainingBeforeFetch
+      ? Math.max(500, Math.min(this.fetchTimeoutMs, remainingBeforeFetch - 2000))
+      : this.fetchTimeoutMs;
     const { sources } = await recordStage('EVIDENCE_COLLECTION', async () =>
       collectionStage.executeStage({
         candidateUrls,
-        timeoutMs: this.fetchTimeoutMs,
+        timeoutMs: fetchTimeout,
       }),
     );
 
@@ -260,14 +295,28 @@ export class InvestigationPipeline {
       ),
     );
 
-    const hasSufficientEvidence = verificationResult.citations.length > 0;
+    const hasResolvableVerdict = verificationResult.updatedClaims.some(
+      (c) =>
+        c.factualStatus === 'FACTUALLY_ACCURATE' ||
+        c.factualStatus === 'FACTUALLY_INACCURATE' ||
+        c.factualStatus === 'PARTIALLY_ACCURATE',
+    );
+    const hasSufficientEvidence = verificationResult.citations.length > 0 && hasResolvableVerdict;
     const uncertaintyList: string[] = [];
     if (!hasSufficientEvidence) {
-      uncertaintyList.push(
-        sources.length === 0
-          ? 'No accessible, relevant evidence sources could be discovered or retrieved.'
-          : 'Retrieved sources did not contain exact verifiable quotations confirming or refuting the claim(s).',
-      );
+      if (sources.length === 0) {
+        uncertaintyList.push(
+          'No accessible, relevant evidence sources could be discovered or retrieved.',
+        );
+      } else if (verificationResult.citations.length === 0) {
+        uncertaintyList.push(
+          'Retrieved sources did not contain exact verifiable quotations confirming or refuting the claim(s).',
+        );
+      } else if (!hasResolvableVerdict) {
+        uncertaintyList.push(
+          'Retrieved citations are inconclusive, disputed, or from unverified sources; insufficient to substantiate a definitive factual determination.',
+        );
+      }
     }
     if (
       comparisonStage.metrics.failedComparisons > 0 &&

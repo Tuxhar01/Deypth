@@ -23,7 +23,7 @@ export class SourceQualityAnalysisStage implements ISourceQualityAnalyzer {
         const parsed = new URL(source.url);
         const host = parsed.hostname.toLowerCase();
 
-        if (host.endsWith('.gov') || host.endsWith('.mil')) {
+        if (host.endsWith('.gov') || host.endsWith('.mil') || host.endsWith('.int')) {
           trustTier = 'PRIMARY_OFFICIAL';
           domainVerification = 'OFFICIAL_DOMAIN';
           hasEditorialProcess = true;

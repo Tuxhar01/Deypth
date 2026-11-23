@@ -93,6 +93,25 @@ export class SafeContentFetchProvider implements IContentFetchProvider {
       ((h: string, o: { all: boolean }) => dns.promises.lookup(h, o as { all: true }));
   }
 
+  private async safeDnsLookup(
+    hostname: string,
+    options: { all: boolean },
+    timeoutMs = 4000,
+  ): Promise<Array<{ address: string; family: number }>> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new FetchTimeoutError(`dns://${hostname}`, timeoutMs));
+      }, timeoutMs);
+    });
+
+    try {
+      return await Promise.race([this.dnsLookupFn(hostname, options), timeoutPromise]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
   private async assertSafeTarget(targetUrl: string): Promise<void> {
     const ssrfCheck = validateUrlForSsrf(targetUrl);
     if (!ssrfCheck.isSafe) {
@@ -113,7 +132,7 @@ export class SafeContentFetchProvider implements IContentFetchProvider {
 
     // Resolve DNS to verify that domain does not map to private IP (pre-check)
     try {
-      const addresses = await this.dnsLookupFn(hostname, { all: true });
+      const addresses = await this.safeDnsLookup(hostname, { all: true });
       if (Array.isArray(addresses)) {
         for (const addr of addresses) {
           if (isPrivateOrReservedIp(addr.address)) {
@@ -181,7 +200,7 @@ export class SafeContentFetchProvider implements IContentFetchProvider {
             type DnsCb = (err: Error | null, addr?: unknown, fam?: number) => void;
             const cb = callback as DnsCb;
 
-            this.dnsLookupFn(hostname, { all: true })
+            this.safeDnsLookup(hostname, { all: true })
               .then((addresses) => {
                 const list = Array.isArray(addresses) ? addresses : [addresses];
                 if (list.length === 0 || !list[0]?.address) {

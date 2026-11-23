@@ -31,7 +31,10 @@ Rules:
 2. Do not combine multiple independent assertions into a single claim.
 3. If the claim is stated verbatim or near-verbatim in the input text, provide "quoteInInput".
 4. Do not summarize subjective opinions or rhetorical questions as factual claims.
-5. If an assertion is subjective, ambiguous, or lacks clear falsifiable empirical criteria, mark "isAmbiguous": true and describe why in "ambiguityReason".
+5. Distinction between falsifiable assertions vs subjective/ambiguous statements:
+   - An empirical assertion is FALSIFIABLE if its truth value can be investigated and tested against empirical evidence — even if the claim is false, unproven, historical, or asserts an event that never occurred (e.g., "Humans have landed on Mars", "The Great Wall is visible from the Moon", "Drinking coffee always causes dehydration"). DO NOT mark such claims as isAmbiguous: true. They are testable factual claims.
+   - ONLY mark "isAmbiguous": true if an assertion is inherently subjective (e.g., "Mars is the most interesting planet"), an unquantifiable value judgment ("Product X is superior"), or so fundamentally vague that empirical verification is conceptually impossible (e.g., "Things will improve in due course").
+   - If an assertion is genuinely ambiguous or subjective, mark "isAmbiguous": true and describe why in "ambiguityReason".
 
 Text:
 "${input.rawContent}"`;
@@ -41,7 +44,7 @@ Text:
     {
       "claimText": "string (atomic factual assertion)",
       "quoteInInput": "string (verbatim substring from original text if applicable)",
-      "isAmbiguous": "boolean (true if ambiguous, subjective, or unfalsifiable)",
+      "isAmbiguous": "boolean (ONLY true if inherently subjective, value judgment, or unfalsifiable opinion; false for testable factual/historical assertions even if false)",
       "ambiguityReason": "string (explanation if isAmbiguous is true)"
     }
   ]

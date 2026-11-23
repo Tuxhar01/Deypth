@@ -60,7 +60,7 @@ export default function HomePage() {
           <p className="status-text">
             Connected to the investigation backend (<code>POST /api/investigations</code>).
             Integrates real search via Tavily, HTTPS source retrieval with SSRF protection, SHA-256
-            snapshot fingerprinting, and deterministic byte-exact verification before evaluating
+            snapshot fingerprinting, and deterministic exact span verification before evaluating
             factual status and framing fidelity.
           </p>
         </section>

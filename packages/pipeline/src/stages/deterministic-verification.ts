@@ -157,16 +157,11 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
           'Statistical confidence calibration has not been performed on live evidence.',
       };
 
-      // 4a. Check if the claim is marked ambiguous or unfalsifiable
-      const isAmbiguous = Boolean(claim.contextNotes?.toLowerCase().includes('ambiguous'));
-      if (isAmbiguous) {
-        claim.factualStatus = 'UNVERIFIABLE';
-        claim.framingStatus = 'UNDETERMINED';
-        stageUncertaintyNotes.push(
-          `Claim "${claim.claimText.slice(0, 60)}" is ambiguous or subjective and cannot be evaluated factually.`,
-        );
-        continue;
-      }
+      // 4a. Check if the claim was flagged as inherently ambiguous or subjective
+      const isAmbiguous = Boolean(
+        claim.contextNotes?.toLowerCase().startsWith('ambiguous claim:') ||
+        claim.contextNotes?.toLowerCase().includes('subjective'),
+      );
 
       const claimComparisons = enforcedComparisons.filter(
         (c) => c.claimId === claim.id && c.comparisonStatus === 'VERIFIED',
@@ -175,6 +170,11 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
       if (claimComparisons.length === 0) {
         claim.factualStatus = 'UNVERIFIABLE';
         claim.framingStatus = 'UNDETERMINED';
+        if (isAmbiguous) {
+          stageUncertaintyNotes.push(
+            `Claim "${claim.claimText.slice(0, 60)}" is ambiguous or subjective and cannot be evaluated factually.`,
+          );
+        }
         continue;
       }
 
@@ -251,7 +251,18 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
         }
       }
 
-      // 4b. Conflicting credible evidence: both authoritative support and authoritative contradiction exist
+      // 4b. If claim is inherently ambiguous/subjective and not objectively refuted, it cannot be certified accurate
+      if (isAmbiguous && authoritativeContradict.length === 0) {
+        claim.factualStatus = 'UNVERIFIABLE';
+        claim.framingStatus = 'UNDETERMINED';
+        const ambMsg = `Claim "${claim.claimText.slice(0, 60)}" is ambiguous or subjective and cannot be evaluated factually.`;
+        if (!claim.contextNotes || !claim.contextNotes.includes(ambMsg)) {
+          stageUncertaintyNotes.push(ambMsg);
+        }
+        continue;
+      }
+
+      // 4c. Conflicting credible evidence: both authoritative support and authoritative contradiction exist
       if (authoritativeSupport.length > 0 && authoritativeContradict.length > 0) {
         claim.factualStatus = 'UNVERIFIABLE';
         claim.framingStatus = 'UNDETERMINED';
@@ -262,7 +273,7 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
           : conflictMsg;
         stageUncertaintyNotes.push(conflictMsg);
       }
-      // 4c. Solely unverified/unreliable sources (reject unilateral factual verdicts from untrusted sources)
+      // 4d. Solely unverified/unreliable sources (reject unilateral factual verdicts from untrusted sources)
       else if (
         authoritativeSupport.length === 0 &&
         authoritativeContradict.length === 0 &&
@@ -277,23 +288,31 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
           : unverifiedMsg;
         stageUncertaintyNotes.push(unverifiedMsg);
       }
-      // 4d. Authoritative support with no authoritative contradiction
+      // 4e. Authoritative support with no authoritative contradiction
       else if (authoritativeSupport.length > 0 && authoritativeContradict.length === 0) {
         claim.factualStatus = 'FACTUALLY_ACCURATE';
-        const hasOmittedContext = authoritativeSupport.some(
-          (c) => c.omittedOriginalSpans.length > 0,
+        const hasVerifiedMaterialOmission = authoritativeSupport.some(
+          (c) =>
+            c.omittedOriginalSpans.length > 0 &&
+            (c.divergenceNotes.includes('[FRAMING:MISLEADING_OMISSION]') ||
+              c.divergenceNotes.includes('[MATERIAL_OMISSION:')),
         );
-        claim.framingStatus = hasOmittedContext ? 'MISLEADING_OMISSION' : 'ACCURATELY_FRAMED';
+        claim.framingStatus = hasVerifiedMaterialOmission
+          ? 'MISLEADING_OMISSION'
+          : 'ACCURATELY_FRAMED';
       }
-      // 4e. Authoritative contradiction with no authoritative support
+      // 4f. Authoritative contradiction with no authoritative support
       else if (authoritativeContradict.length > 0 && authoritativeSupport.length === 0) {
         claim.factualStatus = 'FACTUALLY_INACCURATE';
-        const hasOmittedContext = authoritativeContradict.some(
-          (c) => c.omittedOriginalSpans.length > 0,
+        const hasVerifiedMaterialOmission = authoritativeContradict.some(
+          (c) =>
+            c.omittedOriginalSpans.length > 0 &&
+            (c.divergenceNotes.includes('[FRAMING:MISLEADING_OMISSION]') ||
+              c.divergenceNotes.includes('[MATERIAL_OMISSION:')),
         );
-        claim.framingStatus = hasOmittedContext ? 'MISLEADING_OMISSION' : 'UNDETERMINED';
+        claim.framingStatus = hasVerifiedMaterialOmission ? 'MISLEADING_OMISSION' : 'UNDETERMINED';
       }
-      // 4f. Fallback for insufficient evidence
+      // 4g. Fallback for insufficient evidence
       else {
         claim.factualStatus = 'UNVERIFIABLE';
         claim.framingStatus = 'UNDETERMINED';

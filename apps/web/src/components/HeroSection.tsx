@@ -73,7 +73,7 @@ export function HeroSection() {
             <span className="trust-check" aria-hidden="true">
               ✓
             </span>
-            <span className="trust-label">Byte-Exact Quotation Verification</span>
+            <span className="trust-label">Exact Quotation Span Verification</span>
           </div>
           <div className="trust-divider" aria-hidden="true">
             /

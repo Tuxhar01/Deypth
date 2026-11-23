@@ -148,7 +148,7 @@ export function HeroSignalVisual() {
             <span className="tag-pulse dot-periwinkle" />
             <div className="tag-content">
               <span className="tag-meta">DETERMINISTIC VERIFICATION</span>
-              <span className="tag-value">BYTE-EXACT SPAN MATCH</span>
+              <span className="tag-value">EXACT SPAN MATCH</span>
             </div>
           </div>
 
@@ -169,7 +169,7 @@ export function HeroSignalVisual() {
               <span className="coord-label">SECURITY:</span> SSRF-GUARDED HTTPS
             </span>
             <span className="status-item">
-              <span className="coord-label">QUOTATIONS:</span> EXACT BYTE-OFFSET VERIFIED
+              <span className="coord-label">QUOTATIONS:</span> EXACT SPAN-OFFSET VERIFIED
             </span>
           </div>
         </div>

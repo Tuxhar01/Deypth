@@ -54,9 +54,18 @@ export function resetConcurrencyForTesting(): void {
   activeInvestigations = 0;
 }
 
+export class InvestigationDeadlineExceededError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'InvestigationDeadlineExceededError';
+  }
+}
+
 export interface InvestigationExecutionOptions {
   pipeline?: InvestigationPipeline;
   geminiModel?: string;
+  signal?: AbortSignal;
+  deadlineMs?: number;
 }
 
 /**
@@ -332,19 +341,39 @@ export async function executeInvestigationRequest(
 
   try {
     const { pipeline, modelProvenance } = createProductionPipeline(options);
-    const deadlineMs = Number(process.env['INVESTIGATION_DEADLINE_MS']) || 50000;
+    const deadlineMs =
+      options.deadlineMs ?? (Number(process.env['INVESTIGATION_DEADLINE_MS']) || 50000);
+    const abortController = new AbortController();
+
+    if (options.signal) {
+      if (options.signal.aborted) {
+        abortController.abort(options.signal.reason);
+      } else {
+        options.signal.addEventListener(
+          'abort',
+          () => abortController.abort(options.signal?.reason),
+          { once: true },
+        );
+      }
+    }
+
     let timerId: ReturnType<typeof setTimeout> | undefined;
     const deadlinePromise = new Promise<never>((_, reject) => {
       timerId = setTimeout(() => {
-        const deadlineErr = new Error(`Investigation exceeded deadline of ${deadlineMs}ms`);
-        deadlineErr.name = 'InvestigationDeadlineExceededError';
+        const deadlineErr = new InvestigationDeadlineExceededError(
+          `Investigation exceeded allocated execution deadline of ${deadlineMs}ms.`,
+        );
+        abortController.abort(deadlineErr);
         reject(deadlineErr);
       }, deadlineMs);
     });
 
     let result: InvestigationExecutionResult;
     try {
-      result = await Promise.race([pipeline.runInvestigation(text), deadlinePromise]);
+      result = await Promise.race([
+        pipeline.runInvestigation(text, { signal: abortController.signal, deadlineMs }),
+        deadlinePromise,
+      ]);
     } finally {
       if (timerId) clearTimeout(timerId);
     }
@@ -427,12 +456,16 @@ export async function executeInvestigationRequest(
       }),
     );
 
-    if (err instanceof Error && err.name === 'InvestigationDeadlineExceededError') {
+    if (
+      err instanceof InvestigationDeadlineExceededError ||
+      (err instanceof Error && err.name === 'InvestigationDeadlineExceededError')
+    ) {
       return {
         status: 504,
         body: {
           error: 'DEADLINE_EXCEEDED',
-          message: 'Investigation exceeded the maximum allocated time limit. Please retry shortly.',
+          message:
+            'Investigation exceeded the maximum allocated execution deadline of 50 seconds. Please retry shortly.',
           requestId,
         },
       };

@@ -19,6 +19,8 @@ export interface ActiveErrorInfo {
   isAborted?: boolean;
 }
 
+const CLIENT_TIMEOUT_MS = 55000; // 55-second client waiting budget (5s grace period over 50s server deadline)
+
 export function InvestigationWorkspace() {
   const [status, setStatus] = useState<WorkspaceStatus>('idle');
   const [submittedClaim, setSubmittedClaim] = useState<string>('');
@@ -48,7 +50,18 @@ export function InvestigationWorkspace() {
     setResponse(null);
     setErrorInfo(null);
 
+    let clientTimer: ReturnType<typeof setTimeout> | undefined;
+
     try {
+      clientTimer = setTimeout(() => {
+        if (
+          currentReqNum === requestCounterRef.current &&
+          activeAbortControllerRef.current === abortController
+        ) {
+          abortController.abort(new Error('CLIENT_TIMEOUT'));
+        }
+      }, CLIENT_TIMEOUT_MS);
+
       const res = await fetch('/api/investigations', {
         method: 'POST',
         headers: {
@@ -110,14 +123,27 @@ export function InvestigationWorkspace() {
         return;
       }
 
+      const isClientTimeout =
+        abortController.signal.reason instanceof Error &&
+        abortController.signal.reason.message === 'CLIENT_TIMEOUT';
+
       const isAbort =
         (err instanceof DOMException && err.name === 'AbortError') ||
         (err instanceof Error && err.name === 'AbortError');
 
-      if (isAbort) {
+      if (isClientTimeout) {
+        setErrorInfo({
+          error: 'DEADLINE_EXCEEDED',
+          message:
+            'Investigation waiting timed out in your browser after 55 seconds without a server response. The server-side execution deadline may have stalled or expired.',
+          isAborted: false,
+          isNetworkError: true,
+        });
+        setStatus('error');
+      } else if (isAbort) {
         setErrorInfo({
           error: 'ABORTED',
-          message: 'Investigation waiting was aborted by the user.',
+          message: 'Investigation waiting was cancelled in this browser session.',
           isAborted: true,
           isNetworkError: false,
         });
@@ -133,6 +159,7 @@ export function InvestigationWorkspace() {
         setStatus('error');
       }
     } finally {
+      if (clientTimer) clearTimeout(clientTimer);
       if (currentReqNum === requestCounterRef.current) {
         activeAbortControllerRef.current = null;
       }
@@ -146,7 +173,7 @@ export function InvestigationWorkspace() {
     }
     setErrorInfo({
       error: 'ABORTED',
-      message: 'Investigation waiting was aborted by the user.',
+      message: 'Investigation waiting was cancelled in this browser session.',
       isAborted: true,
       isNetworkError: false,
     });

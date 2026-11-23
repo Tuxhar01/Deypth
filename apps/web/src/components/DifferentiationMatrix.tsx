@@ -22,8 +22,9 @@ const COMPARISON_ROWS: MatrixRow[] = [
     dimension: 'Quotation Verification',
     traditional:
       'Generative paraphrasing or unverified citations that may diverge from the underlying source text.',
-    deypth: 'Deterministic byte-offset verification against preserved source snapshot text.',
-    impactBadge: 'Byte-Exact Verification',
+    deypth:
+      'Deterministic character-offset span verification against preserved source snapshot text.',
+    impactBadge: 'Exact Span Verification',
   },
   {
     dimension: 'Snapshot Provenance',

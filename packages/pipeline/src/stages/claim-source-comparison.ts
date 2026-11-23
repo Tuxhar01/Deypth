@@ -19,6 +19,16 @@ export interface ComparisonModelResponse {
   stance: 'SUPPORTS' | 'CONTRADICTS' | 'INSUFFICIENT';
   relevance?: 'DIRECTLY_RELEVANT' | 'TANGENTIAL' | 'IRRELEVANT';
   quoteSupportsVerdict?: boolean;
+  quoteSubstantiatesStance?: boolean;
+  hasMaterialOmission?: boolean;
+  materialOmissionExplanation?: string;
+  framingCategory?:
+    | 'ACCURATELY_FRAMED'
+    | 'MISLEADING_OMISSION'
+    | 'DECONTEXTUALIZED'
+    | 'EXAGGERATED_MAGNITUDE'
+    | 'DISTORTED_DENOMINATOR'
+    | 'UNDETERMINED';
   omittedContext?: string;
   divergenceNotes: string;
 }
@@ -365,25 +375,46 @@ ${excerpt}
 """
 
 Instructions:
-1. If the source provides direct evidence, extract a VERBATIM quotation from the excerpt into "proposedQuote".
+1. Direct Evidence Extraction:
+   - If the source provides direct evidence, extract a VERBATIM quotation from the excerpt into "proposedQuote".
    CRITICAL RULES FOR "proposedQuote":
    - The quote MUST be an exact, word-for-word substring copied directly from the excerpt above.
    - Do NOT paraphrase, rephrase, standardize dates, or edit any words.
    - If the excerpt uses abbreviations (e.g. "Dec. 25th 2021" or "Dec 25, 2021"), copy the exact characters as they appear in the excerpt. Do not change them to "December 25, 2021".
    - Do NOT add introductory words or commentary.
    - If no direct quotation is found in the excerpt, omit "proposedQuote".
-2. Indicate stance: "SUPPORTS", "CONTRADICTS", or "INSUFFICIENT".
-3. Indicate relevance: "DIRECTLY_RELEVANT", "TANGENTIAL", or "IRRELEVANT".
-4. Indicate whether the quotation actually substantiates the proposed stance in "quoteSupportsVerdict" (true/false).
-5. If the claim omits crucial context present in the source (e.g. conditions, time periods, denominators), extract the omitted text verbatim into "omittedContext".
+2. Stance:
+   - "SUPPORTS": Source excerpt directly confirms or substantiates the claim proposition.
+   - "CONTRADICTS": Source excerpt directly refutes, contradicts, or disproves the claim proposition (e.g., stating that humans have never landed on Mars and only robotic missions have touched down, or that a reported event did not occur). Extract the direct refuting statement as "proposedQuote".
+   - "INSUFFICIENT": Excerpt does not contain enough information to confirm or refute the claim.
+3. Relevance:
+   - "DIRECTLY_RELEVANT": Excerpt directly addresses the specific empirical proposition of the claim.
+   - "TANGENTIAL": Excerpt discusses the broad topic but does not address the specific claim proposition.
+   - "IRRELEVANT": Completely unrelated.
+4. "quoteSubstantiatesStance":
+   - Set to true if "proposedQuote" directly proves the stance (whether SUPPORTS or CONTRADICTS).
+   - Set to false if the quote is merely incidental, ambiguous, or does not establish the stance.
+5. Framing & Material Omission Analysis:
+   - Brevity is NOT deception. A concise, accurate statement (e.g., stating a launch date, founding year, or historical milestone) is ACCURATELY_FRAMED unless a specific omission distorts the truth value of the assertion.
+   - For a claim to have a "MISLEADING_OMISSION", ALL of the following must apply:
+     * A specific fact, condition, qualifier, or denominator is omitted in the claim.
+     * The omitted text is present in the source excerpt (copied verbatim into "omittedContext").
+     * The omission materially changes the reader's interpretation of the core claim.
+     * The omission is directly within the claim's scope.
+   - If there is NO material omission: set "hasMaterialOmission": false, omit "omittedContext", and set "framingCategory" to "ACCURATELY_FRAMED" (or "UNDETERMINED").
+   - If a genuine material omission/distortion exists: set "hasMaterialOmission": true, provide "omittedContext" verbatim, explain in "materialOmissionExplanation" how the omission changes the interpretation, and set "framingCategory" accordingly ("MISLEADING_OMISSION", "DECONTEXTUALIZED", "EXAGGERATED_MAGNITUDE", "DISTORTED_DENOMINATOR").
 6. Provide a clear, objective analysis in "divergenceNotes".`;
 
           const schemaDescription = `{
   "proposedQuote": "string (exact verbatim quotation copied from excerpt, or omit if none)",
   "stance": "SUPPORTS" | "CONTRADICTS" | "INSUFFICIENT",
   "relevance": "DIRECTLY_RELEVANT" | "TANGENTIAL" | "IRRELEVANT",
-  "quoteSupportsVerdict": "boolean (whether quote directly proves or disproves the claim)",
-  "omittedContext": "string (verbatim quotation of omitted context, or omit if none)",
+  "quoteSubstantiatesStance": "boolean (whether quote directly substantiates the stance)",
+  "quoteSupportsVerdict": "boolean (alias for quoteSubstantiatesStance)",
+  "hasMaterialOmission": "boolean (true ONLY if an omission materially misleads interpretation; false for concise accurate statements)",
+  "omittedContext": "string (verbatim quotation of omitted material if hasMaterialOmission is true, otherwise omit)",
+  "materialOmissionExplanation": "string (explanation of how the omission materially distorts meaning)",
+  "framingCategory": "ACCURATELY_FRAMED" | "MISLEADING_OMISSION" | "DECONTEXTUALIZED" | "EXAGGERATED_MAGNITUDE" | "DISTORTED_DENOMINATOR" | "UNDETERMINED",
   "divergenceNotes": "string (explanation of how source relates to claim)"
 }`;
 
@@ -445,10 +476,17 @@ Instructions:
           const omittedSpans: EvidenceSpan[] = [];
 
           // Check semantic relevance and quote alignment
+          const quoteSubstantiates =
+            response.quoteSubstantiatesStance !== undefined
+              ? response.quoteSubstantiatesStance
+              : response.quoteSupportsVerdict !== undefined
+                ? response.quoteSupportsVerdict
+                : true;
+
           const isIrrelevantOrTangential =
             response.relevance === 'IRRELEVANT' ||
             response.relevance === 'TANGENTIAL' ||
-            response.quoteSupportsVerdict === false;
+            quoteSubstantiates === false;
 
           let effectiveStance = response.stance || 'INSUFFICIENT';
           if (isIrrelevantOrTangential && effectiveStance !== 'INSUFFICIENT') {
@@ -461,6 +499,14 @@ Instructions:
           if (isIrrelevantOrTangential) {
             divergenceNotes +=
               ' [Evaluation: Quotation is tangential/irrelevant or does not substantiate the verdict.]';
+          }
+
+          // If material omission is present and justified, record framing and explanation in divergence notes
+          if (response.hasMaterialOmission && response.materialOmissionExplanation) {
+            const framingCat = response.framingCategory || 'MISLEADING_OMISSION';
+            divergenceNotes += ` [FRAMING:${framingCat}] [MATERIAL_OMISSION: ${response.materialOmissionExplanation.trim()}]`;
+          } else if (response.framingCategory === 'ACCURATELY_FRAMED') {
+            divergenceNotes += ' [FRAMING:ACCURATELY_FRAMED]';
           }
 
           let matchResult: SafeComparisonDiagnostic['matchResult'] = 'NO_QUOTE_PROPOSED';
@@ -486,8 +532,8 @@ Instructions:
             }
           }
 
-          // Attempt deterministic location of omitted context in snapshot
-          if (response.omittedContext) {
+          // Attempt deterministic location of omitted context in snapshot ONLY if hasMaterialOmission is true
+          if (response.hasMaterialOmission && response.omittedContext) {
             const omittedSpan = this.findSpanInSnapshot(
               source.id,
               snapshotText,
