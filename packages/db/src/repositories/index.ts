@@ -5,6 +5,7 @@ import { PgComparisonGapRepository, PgVerificationRepository } from './pg-verifi
 import { PgPipelineRunRepository } from './pg-pipeline-repo';
 
 export * from './interfaces';
+export * from './errors';
 export * from './pg-investigation-repo';
 export * from './pg-evidence-repo';
 export * from './pg-verification-repo';

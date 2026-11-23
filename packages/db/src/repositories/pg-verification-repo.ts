@@ -9,6 +9,11 @@ import {
   type MissingContextGap,
 } from '@ghostwriter/core';
 import type { IDatabaseSession } from '../client';
+import {
+  CitationVerificationMismatchError,
+  InvalidVerifiedGapError,
+  RecordCollisionError,
+} from './errors';
 import type { IComparisonGapRepository, IVerificationRepository } from './interfaces';
 
 export class PgVerificationRepository implements IVerificationRepository {
@@ -89,6 +94,86 @@ export class PgVerificationRepository implements IVerificationRepository {
   async saveCitations(citations: CitationRecord[], investigationId: string): Promise<void> {
     for (const citation of citations) {
       const validated = CitationRecordSchema.parse(citation);
+
+      // 1. Strict verification binding enforcement
+      const isVerifiedStatus =
+        validated.verificationStatus === 'EXACT_MATCH_VERIFIED' ||
+        validated.verificationStatus === 'NORMALIZED_MATCH_VERIFIED';
+
+      if (isVerifiedStatus) {
+        if (!validated.verificationRecordId) {
+          throw new CitationVerificationMismatchError(
+            validated.id,
+            'Verified citation must specify a verificationRecordId.',
+          );
+        }
+
+        const verifRes = await this.session.query<{
+          span_id: string;
+          source_id: string | null;
+          status: string;
+        }>(
+          'SELECT span_id, source_id, status FROM deterministic_verification_records WHERE id = $1;',
+          [validated.verificationRecordId],
+        );
+
+        if (verifRes.rows.length === 0) {
+          throw new CitationVerificationMismatchError(
+            validated.id,
+            `Referenced verification record ${validated.verificationRecordId} does not exist.`,
+          );
+        }
+
+        const verif = verifRes.rows[0]!;
+        if (verif.span_id !== validated.evidenceSpanId) {
+          throw new CitationVerificationMismatchError(
+            validated.id,
+            `Verification record belongs to span ${verif.span_id}, not citation span ${validated.evidenceSpanId}.`,
+          );
+        }
+
+        if (verif.source_id && verif.source_id !== validated.sourceId) {
+          throw new CitationVerificationMismatchError(
+            validated.id,
+            `Verification record belongs to source ${verif.source_id}, not citation source ${validated.sourceId}.`,
+          );
+        }
+
+        if (verif.status !== validated.verificationStatus) {
+          throw new CitationVerificationMismatchError(
+            validated.id,
+            `Verification record status (${verif.status}) does not match citation status (${validated.verificationStatus}).`,
+          );
+        }
+      }
+
+      // 2. Collision check
+      const existing = await this.session.query<{
+        investigation_id: string;
+        claim_id: string;
+        source_id: string;
+        evidence_span_id: string;
+      }>(
+        'SELECT investigation_id, claim_id, source_id, evidence_span_id FROM citations WHERE id = $1;',
+        [validated.id],
+      );
+
+      if (existing.rows.length > 0) {
+        const row = existing.rows[0]!;
+        if (
+          row.investigation_id !== investigationId ||
+          row.claim_id !== validated.claimId ||
+          row.source_id !== validated.sourceId ||
+          row.evidence_span_id !== validated.evidenceSpanId
+        ) {
+          throw new RecordCollisionError(
+            'citations',
+            validated.id,
+            'Existing citation has different investigation, claim, source, or span.',
+          );
+        }
+      }
+
       await this.session.query(
         `INSERT INTO citations (
            id, investigation_id, claim_id, source_id, evidence_span_id,
@@ -166,6 +251,32 @@ export class PgComparisonGapRepository implements IComparisonGapRepository {
   ): Promise<void> {
     for (const comp of comparisons) {
       const validated = ClaimSourceComparisonSchema.parse(comp);
+
+      // Collision check
+      const existing = await this.session.query<{
+        investigation_id: string;
+        claim_id: string;
+        source_id: string;
+      }>(
+        'SELECT investigation_id, claim_id, source_id FROM claim_source_comparisons WHERE id = $1;',
+        [validated.id],
+      );
+
+      if (existing.rows.length > 0) {
+        const row = existing.rows[0]!;
+        if (
+          row.investigation_id !== investigationId ||
+          row.claim_id !== validated.claimId ||
+          row.source_id !== validated.sourceId
+        ) {
+          throw new RecordCollisionError(
+            'claim_source_comparisons',
+            validated.id,
+            'Existing comparison has different investigation, claim, or source.',
+          );
+        }
+      }
+
       await this.session.query(
         `INSERT INTO claim_source_comparisons (
            id, investigation_id, claim_id, source_id, divergence_notes,
@@ -234,6 +345,105 @@ export class PgComparisonGapRepository implements IComparisonGapRepository {
   async saveContextGaps(gaps: MissingContextGap[], investigationId: string): Promise<void> {
     for (const gap of gaps) {
       const validated = MissingContextGapSchema.parse(gap);
+
+      // 1. Strict verification enforcement when gap is published as verified
+      if (validated.isVerified === true) {
+        if (!validated.comparisonId) {
+          throw new InvalidVerifiedGapError(
+            validated.id,
+            'A context gap cannot be marked verified without an authorizing comparisonId.',
+          );
+        }
+
+        const compRes = await this.session.query<{
+          claim_id: string;
+          comparison_status: string;
+        }>(
+          'SELECT claim_id, comparison_status FROM claim_source_comparisons WHERE id = $1 AND investigation_id = $2;',
+          [validated.comparisonId, investigationId],
+        );
+
+        if (compRes.rows.length === 0) {
+          throw new InvalidVerifiedGapError(
+            validated.id,
+            `Referenced comparison ${validated.comparisonId} does not exist in investigation ${investigationId}.`,
+          );
+        }
+
+        const comp = compRes.rows[0]!;
+        if (comp.claim_id !== validated.claimId) {
+          throw new InvalidVerifiedGapError(
+            validated.id,
+            `Referenced comparison belongs to claim ${comp.claim_id}, not gap claim ${validated.claimId}.`,
+          );
+        }
+
+        if (comp.comparison_status !== 'VERIFIED') {
+          throw new InvalidVerifiedGapError(
+            validated.id,
+            `Referenced comparison is not verified (status: ${comp.comparison_status}).`,
+          );
+        }
+
+        if (!validated.presentedSpanRef) {
+          throw new InvalidVerifiedGapError(
+            validated.id,
+            'A verified context gap must specify presentedSpanRef.',
+          );
+        }
+
+        const presVerif = await this.session.query<{ id: string }>(
+          "SELECT id FROM deterministic_verification_records WHERE span_id = $1 AND status IN ('EXACT_MATCH_VERIFIED', 'NORMALIZED_MATCH_VERIFIED');",
+          [validated.presentedSpanRef],
+        );
+
+        if (presVerif.rows.length === 0) {
+          throw new InvalidVerifiedGapError(
+            validated.id,
+            `Presented span ${validated.presentedSpanRef} has no successful deterministic verification record.`,
+          );
+        }
+
+        const origSpanId = validated.originalEvidenceSpanId ?? validated.omittedEvidenceSpanId;
+        if (!origSpanId) {
+          throw new InvalidVerifiedGapError(
+            validated.id,
+            'A verified context gap must specify originalEvidenceSpanId.',
+          );
+        }
+
+        const origVerif = await this.session.query<{ id: string }>(
+          "SELECT id FROM deterministic_verification_records WHERE span_id = $1 AND status IN ('EXACT_MATCH_VERIFIED', 'NORMALIZED_MATCH_VERIFIED');",
+          [origSpanId],
+        );
+
+        if (origVerif.rows.length === 0) {
+          throw new InvalidVerifiedGapError(
+            validated.id,
+            `Original evidence span ${origSpanId} has no successful deterministic verification record.`,
+          );
+        }
+      }
+
+      // 2. Collision check
+      const existing = await this.session.query<{
+        investigation_id: string;
+        claim_id: string;
+      }>('SELECT investigation_id, claim_id FROM missing_context_gaps WHERE id = $1;', [
+        validated.id,
+      ]);
+
+      if (existing.rows.length > 0) {
+        const row = existing.rows[0]!;
+        if (row.investigation_id !== investigationId || row.claim_id !== validated.claimId) {
+          throw new RecordCollisionError(
+            'missing_context_gaps',
+            validated.id,
+            'Existing context gap has different investigation or claim.',
+          );
+        }
+      }
+
       await this.session.query(
         `INSERT INTO missing_context_gaps (
            id, investigation_id, claim_id, comparison_id, category,

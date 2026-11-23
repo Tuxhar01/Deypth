@@ -113,7 +113,9 @@ Directed graph of relationships between atomic claims.
 - `rationale` (TEXT NOT NULL): Explanation of relationship.
 - **Constraints**:
   - `chk_no_self_reference`: `CHECK (source_claim_id <> target_claim_id)`. Prevents self-referencing loops.
-  - `UNIQUE (source_claim_id, target_claim_id, relationship_type)`.
+  - `fk_rel_source_claim`: `FOREIGN KEY (source_claim_id, investigation_id) REFERENCES atomic_claims(id, investigation_id) ON DELETE CASCADE`.
+  - `fk_rel_target_claim`: `FOREIGN KEY (target_claim_id, investigation_id) REFERENCES atomic_claims(id, investigation_id) ON DELETE CASCADE`.
+  - `UNIQUE (source_claim_id, target_claim_id, relationship_type)`. Prevents cross-investigation claims in relationship edges.
 
 ### 3.5 `evidence_sources`
 
@@ -165,6 +167,7 @@ Exact text substrings extracted from evidence snapshots.
 - `extracted_at` (TIMESTAMPTZ NOT NULL DEFAULT NOW()).
 - **Constraints**:
   - `CHECK (LENGTH(span_hash_sha256) = 64)`.
+  - `uq_evidence_span_source`: `UNIQUE (id, source_id)`.
 
 ### 3.8 `claim_source_comparisons`
 
@@ -185,6 +188,7 @@ Comparative analysis between a claim and an evidence source.
 - **Constraints**:
   - `FOREIGN KEY (claim_id, investigation_id) REFERENCES atomic_claims(id, investigation_id) ON DELETE CASCADE`.
   - `FOREIGN KEY (source_id, investigation_id) REFERENCES evidence_sources(id, investigation_id) ON DELETE CASCADE`.
+  - `uq_comparison_claim_investigation`: `UNIQUE (id, claim_id, investigation_id)`.
   - Enforces cross-investigation isolation at the relational foreign-key layer.
 
 ### 3.9 `deterministic_verification_records`
@@ -205,6 +209,7 @@ Cryptographic and byte-offset verification audit logs.
   - `CHECK (LENGTH(snapshot_hash_sha256) = 64)`.
   - `CHECK (LENGTH(calculated_hash_sha256) = 64)`.
   - `CHECK (LENGTH(expected_hash_sha256) = 64)`.
+  - `uq_verif_record_span_source`: `UNIQUE (id, span_id, source_id)`.
 
 ### 3.10 `citations`
 
@@ -221,6 +226,8 @@ Authoritative links connecting claims to evidence spans.
 - **Constraints**:
   - `FOREIGN KEY (claim_id, investigation_id) REFERENCES atomic_claims(id, investigation_id) ON DELETE CASCADE`.
   - `FOREIGN KEY (source_id, investigation_id) REFERENCES evidence_sources(id, investigation_id) ON DELETE CASCADE`.
+  - `fk_citation_span_source`: `FOREIGN KEY (evidence_span_id, source_id) REFERENCES evidence_spans(id, source_id) ON DELETE CASCADE`.
+  - `fk_citation_verif_record`: `FOREIGN KEY (verification_record_id, evidence_span_id, source_id) REFERENCES deterministic_verification_records(id, span_id, source_id) ON DELETE SET NULL`.
   - `chk_citation_verified_requirements`: `CHECK ((verification_status NOT IN ('EXACT_MATCH_VERIFIED', 'NORMALIZED_MATCH_VERIFIED')) OR (verification_record_id IS NOT NULL))`. A citation cannot claim verified status without an explicit verification record.
 
 ### 3.11 `missing_context_gaps`
@@ -243,6 +250,7 @@ Detected omissions and contextual distortion findings.
 - `detected_at` (TIMESTAMPTZ NOT NULL DEFAULT NOW()).
 - **Constraints**:
   - `FOREIGN KEY (claim_id, investigation_id) REFERENCES atomic_claims(id, investigation_id) ON DELETE CASCADE`.
+  - `fk_gap_comparison`: `FOREIGN KEY (comparison_id, claim_id, investigation_id) REFERENCES claim_source_comparisons(id, claim_id, investigation_id) ON DELETE SET NULL`.
   - `chk_gap_category`: Validates that `category` matches one of the five approved taxonomies.
   - `chk_gap_verified_requirements`: `CHECK ((is_verified = FALSE) OR (original_evidence_span_id IS NOT NULL AND presented_span_id IS NOT NULL AND comparison_id IS NOT NULL))`. A missing-context gap cannot be persisted as verified without both original and presented spans and an authorizing comparison.
 

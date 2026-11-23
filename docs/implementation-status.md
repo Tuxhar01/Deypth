@@ -17,7 +17,7 @@ This document maintains an accurate, verifiable record of what has been implemen
 | **Monorepo**     | pnpm Workspaces               |   ●    | Configured with `apps/*` and `packages/*`                                                                  |
 | **Monorepo**     | TypeScript Strict Mode        |   ●    | Shared `tsconfig.base.json` with strict flags enabled                                                      |
 | **Monorepo**     | ESLint & Prettier             |   ●    | ESLint 9 flat config, Prettier with check/format scripts                                                   |
-| **Monorepo**     | Vitest Test Suite             |   ●    | Workspace-wide runner; 114 passing tests across 14 test suites                                             |
+| **Monorepo**     | Vitest Test Suite             |   ●    | Workspace-wide runner; 121 passing tests across 14 test suites                                             |
 | **Domain**       | Context-Gap Taxonomies        |   ●    | 5 signature categories modeled in Zod with descriptions                                                    |
 | **Domain**       | Document & OCR Models         |   ●    | `DocumentRecord`, `NormalizedBoundingBox`, `OcrRegion`, `ScreenshotCropLimitation`                         |
 | **Domain**       | Factual vs Framing Status     |   ●    | `FactualStatus` and `FramingStatus` rigorously separated                                                   |
@@ -98,7 +98,7 @@ This document maintains an accurate, verifiable record of what has been implemen
    - Dual-mode environment: connects to real PostgreSQL when `DATABASE_URL` is set, or runs seamlessly in an isolated `pg-mem` in-memory environment for zero-dependency CI and local test execution.
 
 4. **Verification Suite**:
-   - 114 automated unit, integration, and adversarial tests across 14 test suites.
+   - 121 automated unit, integration, and adversarial tests across 14 test suites.
 
 ---
 

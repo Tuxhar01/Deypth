@@ -71,6 +71,10 @@ CREATE TABLE IF NOT EXISTS claim_relationships (
     rationale TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT chk_no_self_reference CHECK (source_claim_id <> target_claim_id),
+    CONSTRAINT fk_rel_source_claim FOREIGN KEY (source_claim_id, investigation_id) 
+        REFERENCES atomic_claims(id, investigation_id) ON DELETE CASCADE,
+    CONSTRAINT fk_rel_target_claim FOREIGN KEY (target_claim_id, investigation_id) 
+        REFERENCES atomic_claims(id, investigation_id) ON DELETE CASCADE,
     CONSTRAINT uq_claim_relationship UNIQUE (source_claim_id, target_claim_id, relationship_type)
 );
 CREATE INDEX IF NOT EXISTS idx_claim_relationships_investigation ON claim_relationships(investigation_id);
@@ -120,7 +124,8 @@ CREATE TABLE IF NOT EXISTS evidence_spans (
     origin VARCHAR(50) NOT NULL DEFAULT 'EXTERNAL_UNTRUSTED',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT chk_span_offsets CHECK (start_offset < end_offset),
-    CONSTRAINT chk_span_hash CHECK (LENGTH(span_hash_sha256) = 64)
+    CONSTRAINT chk_span_hash CHECK (LENGTH(span_hash_sha256) = 64),
+    CONSTRAINT uq_evidence_span_source UNIQUE (id, source_id)
 );
 CREATE INDEX IF NOT EXISTS idx_evidence_spans_source ON evidence_spans(source_id);
 
@@ -142,6 +147,7 @@ CREATE TABLE IF NOT EXISTS claim_source_comparisons (
         REFERENCES atomic_claims(id, investigation_id) ON DELETE CASCADE,
     CONSTRAINT fk_comparison_source FOREIGN KEY (source_id, investigation_id) 
         REFERENCES evidence_sources(id, investigation_id) ON DELETE CASCADE,
+    CONSTRAINT uq_comparison_claim_investigation UNIQUE (id, claim_id, investigation_id),
     CONSTRAINT chk_comparison_status CHECK (
         comparison_status IN ('VERIFIED', 'UNVERIFIABLE', 'INSUFFICIENT_EVIDENCE', 'REJECTED')
     )
@@ -165,6 +171,7 @@ CREATE TABLE IF NOT EXISTS deterministic_verification_records (
         (status NOT IN ('EXACT_MATCH_VERIFIED', 'NORMALIZED_MATCH_VERIFIED')) OR 
         (source_id IS NOT NULL AND snapshot_hash_sha256 IS NOT NULL)
     ),
+    CONSTRAINT uq_verif_record_span_source UNIQUE (id, span_id, source_id),
     CONSTRAINT chk_verif_status_match_type CHECK (
         (status <> 'EXACT_MATCH_VERIFIED' OR match_type = 'EXACT') AND
         (status <> 'NORMALIZED_MATCH_VERIFIED' OR match_type = 'NORMALIZED')
@@ -188,6 +195,10 @@ CREATE TABLE IF NOT EXISTS citations (
         REFERENCES atomic_claims(id, investigation_id) ON DELETE CASCADE,
     CONSTRAINT fk_citation_source FOREIGN KEY (source_id, investigation_id) 
         REFERENCES evidence_sources(id, investigation_id) ON DELETE CASCADE,
+    CONSTRAINT fk_citation_span_source FOREIGN KEY (evidence_span_id, source_id) 
+        REFERENCES evidence_spans(id, source_id) ON DELETE CASCADE,
+    CONSTRAINT fk_citation_verif_record FOREIGN KEY (verification_record_id, evidence_span_id, source_id) 
+        REFERENCES deterministic_verification_records(id, span_id, source_id) ON DELETE SET NULL,
     CONSTRAINT chk_citation_verified_record_required CHECK (
         (verification_status NOT IN ('EXACT_MATCH_VERIFIED', 'NORMALIZED_MATCH_VERIFIED')) OR 
         (verification_record_id IS NOT NULL)
@@ -213,6 +224,8 @@ CREATE TABLE IF NOT EXISTS missing_context_gaps (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT fk_gap_claim FOREIGN KEY (claim_id, investigation_id) 
         REFERENCES atomic_claims(id, investigation_id) ON DELETE CASCADE,
+    CONSTRAINT fk_gap_comparison FOREIGN KEY (comparison_id, claim_id, investigation_id) 
+        REFERENCES claim_source_comparisons(id, claim_id, investigation_id) ON DELETE SET NULL,
     CONSTRAINT chk_gap_category CHECK (
         category IN ('MISSING_QUALIFIERS', 'OMITTED_TIME_PERIODS', 'CHANGED_DENOMINATORS', 'SELECTIVE_CROPPING', 'MISSING_SURROUNDING_TEXT')
     ),

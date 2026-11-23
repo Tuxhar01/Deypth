@@ -7,6 +7,7 @@ import {
   type DocumentRecord,
 } from '@ghostwriter/core';
 import type { IDatabaseSession } from '../client';
+import { RecordCollisionError } from './errors';
 import type {
   IDocumentClaimRepository,
   IInvestigationRepository,
@@ -105,6 +106,32 @@ export class PgDocumentClaimRepository implements IDocumentClaimRepository {
 
   async saveDocument(doc: DocumentRecord, investigationId: string): Promise<void> {
     const validated = DocumentRecordSchema.parse(doc);
+
+    // Collision check: verify if document with this ID already exists
+    const existing = await this.session.query<{
+      investigation_id: string;
+      raw_content: string;
+      content_hash_sha256: string;
+    }>(
+      'SELECT investigation_id, raw_content, content_hash_sha256 FROM input_documents WHERE id = $1;',
+      [validated.id],
+    );
+
+    if (existing.rows.length > 0) {
+      const row = existing.rows[0]!;
+      if (
+        row.investigation_id !== investigationId ||
+        row.raw_content !== validated.rawContent ||
+        row.content_hash_sha256.toLowerCase() !== validated.contentHashSha256.toLowerCase()
+      ) {
+        throw new RecordCollisionError(
+          'input_documents',
+          validated.id,
+          'Existing document has different investigation, content, or hash.',
+        );
+      }
+    }
+
     await this.session.query(
       `INSERT INTO input_documents (
          id, investigation_id, input_id, mime_type, raw_content, content_hash_sha256,
@@ -199,6 +226,24 @@ export class PgDocumentClaimRepository implements IDocumentClaimRepository {
   async saveClaims(claims: AtomicClaim[], investigationId: string): Promise<void> {
     for (const claim of claims) {
       const validated = AtomicClaimSchema.parse(claim);
+
+      // Collision check: verify if claim with this ID already exists
+      const existing = await this.session.query<{
+        investigation_id: string;
+        claim_text: string;
+      }>('SELECT investigation_id, claim_text FROM atomic_claims WHERE id = $1;', [validated.id]);
+
+      if (existing.rows.length > 0) {
+        const row = existing.rows[0]!;
+        if (row.investigation_id !== investigationId || row.claim_text !== validated.claimText) {
+          throw new RecordCollisionError(
+            'atomic_claims',
+            validated.id,
+            'Existing claim has different investigation or claim text.',
+          );
+        }
+      }
+
       await this.session.query(
         `INSERT INTO atomic_claims (
            id, investigation_id, document_id, claim_text,
@@ -310,6 +355,32 @@ export class PgDocumentClaimRepository implements IDocumentClaimRepository {
   ): Promise<void> {
     for (const rel of relationships) {
       const validated = ClaimRelationshipSchema.parse(rel);
+
+      // Collision check
+      const existing = await this.session.query<{
+        investigation_id: string;
+        source_claim_id: string;
+        target_claim_id: string;
+      }>(
+        'SELECT investigation_id, source_claim_id, target_claim_id FROM claim_relationships WHERE id = $1;',
+        [validated.id],
+      );
+
+      if (existing.rows.length > 0) {
+        const row = existing.rows[0]!;
+        if (
+          row.investigation_id !== investigationId ||
+          row.source_claim_id !== validated.sourceClaimId ||
+          row.target_claim_id !== validated.targetClaimId
+        ) {
+          throw new RecordCollisionError(
+            'claim_relationships',
+            validated.id,
+            'Existing relationship has different investigation, source, or target.',
+          );
+        }
+      }
+
       await this.session.query(
         `INSERT INTO claim_relationships (id, investigation_id, source_claim_id, target_claim_id, relationship_type, rationale, created_at)
          VALUES ($1, $2, $3, $4, $5, $6, NOW())

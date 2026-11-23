@@ -81,33 +81,73 @@ export class MigrationRunner {
    * Safe to run multiple times (idempotent).
    */
   async runMigrations(migrations?: MigrationFile[]): Promise<MigrationResult> {
-    const allMigrations = migrations ?? this.loadMigrationFiles();
-    allMigrations.sort((a, b) => a.version - b.version);
-
-    const appliedVersions = await this.getAppliedVersions();
-    const applied: string[] = [];
-    const alreadyApplied: string[] = [];
-
-    for (const mig of allMigrations) {
-      if (appliedVersions.has(mig.version)) {
-        alreadyApplied.push(`${mig.version}_${mig.name}`);
-        continue;
-      }
-
-      await this.client.transaction(async (session) => {
-        // Execute DDL
-        await session.query(mig.sql);
-
-        // Record migration
-        await session.query(
-          'INSERT INTO schema_migrations (version, name, applied_at) VALUES ($1, $2, NOW()) ON CONFLICT (version) DO NOTHING;',
-          [mig.version, mig.name],
-        );
-      });
-
-      applied.push(`${mig.version}_${mig.name}`);
+    // Acquire PostgreSQL advisory lock to serialize concurrent migration executions
+    let hasAdvisoryLock = false;
+    try {
+      await this.client.query('SELECT pg_advisory_lock(4281982);');
+      hasAdvisoryLock = true;
+    } catch {
+      // In-memory emulator (pg-mem) does not support advisory lock functions
     }
 
-    return { applied, alreadyApplied };
+    try {
+      const allMigrations = migrations ?? this.loadMigrationFiles();
+      allMigrations.sort((a, b) => a.version - b.version);
+
+      const appliedVersions = await this.getAppliedVersions();
+      const applied: string[] = [];
+      const alreadyApplied: string[] = [];
+
+      for (const mig of allMigrations) {
+        // Double-check applied status before execution
+        let isAlreadyApplied = appliedVersions.has(mig.version);
+        if (!isAlreadyApplied) {
+          const check = await this.client.query<{ version: number }>(
+            'SELECT version FROM schema_migrations WHERE version = $1;',
+            [mig.version],
+          );
+          if (check.rows.length > 0) {
+            isAlreadyApplied = true;
+          }
+        }
+
+        if (isAlreadyApplied) {
+          alreadyApplied.push(`${mig.version}_${mig.name}`);
+          continue;
+        }
+
+        await this.client.transaction(async (session) => {
+          // Re-verify inside transaction to prevent concurrent dual application
+          const innerCheck = await session.query<{ version: number }>(
+            'SELECT version FROM schema_migrations WHERE version = $1;',
+            [mig.version],
+          );
+          if (innerCheck.rows.length > 0) {
+            return;
+          }
+
+          // Execute DDL
+          await session.query(mig.sql);
+
+          // Record migration
+          await session.query(
+            'INSERT INTO schema_migrations (version, name, applied_at) VALUES ($1, $2, NOW()) ON CONFLICT (version) DO NOTHING;',
+            [mig.version, mig.name],
+          );
+        });
+
+        applied.push(`${mig.version}_${mig.name}`);
+      }
+
+      return { applied, alreadyApplied };
+    } finally {
+      if (hasAdvisoryLock) {
+        try {
+          await this.client.query('SELECT pg_advisory_unlock(4281982);');
+        } catch {
+          // preserve lock state
+        }
+      }
+    }
   }
 }

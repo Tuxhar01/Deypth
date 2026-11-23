@@ -5,16 +5,10 @@ import {
   type EvidenceSpan,
 } from '@ghostwriter/core';
 import type { IDatabaseSession } from '../client';
+import { RecordCollisionError, SnapshotImmutabilityError } from './errors';
 import type { IEvidenceRepository } from './interfaces';
 
-export class SnapshotImmutabilityError extends Error {
-  constructor(sourceId: string) {
-    super(
-      `Source snapshots are immutable once recorded. Attempted modification of snapshot for source ${sourceId} is rejected.`,
-    );
-    this.name = 'SnapshotImmutabilityError';
-  }
-}
+export { SnapshotImmutabilityError, RecordCollisionError };
 
 interface EvidenceSourceDbRow {
   id: string;
@@ -45,6 +39,31 @@ export class PgEvidenceRepository implements IEvidenceRepository {
 
   async saveSource(source: EvidenceSource, investigationId: string): Promise<void> {
     const validated = EvidenceSourceSchema.parse(source);
+
+    // Collision check: verify if record with this ID already exists
+    const existing = await this.session.query<{
+      investigation_id: string;
+      url: string;
+      snapshot_hash_sha256: string;
+    }>('SELECT investigation_id, url, snapshot_hash_sha256 FROM evidence_sources WHERE id = $1;', [
+      validated.id,
+    ]);
+
+    if (existing.rows.length > 0) {
+      const row = existing.rows[0]!;
+      if (
+        row.investigation_id !== investigationId ||
+        row.url !== validated.url ||
+        row.snapshot_hash_sha256.toLowerCase() !== validated.snapshotHashSha256.toLowerCase()
+      ) {
+        throw new RecordCollisionError(
+          'evidence_sources',
+          validated.id,
+          'Existing evidence source has a different investigation, URL, or snapshot hash.',
+        );
+      }
+    }
+
     await this.session.query(
       `INSERT INTO evidence_sources (
          id, investigation_id, url, title, published_at, retrieved_at,
@@ -177,11 +196,26 @@ export class PgEvidenceRepository implements IEvidenceRepository {
       return; // Idempotent no-op when exact same content and hash
     }
 
-    await this.session.query(
-      `INSERT INTO source_snapshots (source_id, raw_content, content_hash_sha256, stored_at)
-       VALUES ($1, $2, $3, NOW());`,
-      [sourceId, rawContent, contentHashSha256],
-    );
+    try {
+      await this.session.query(
+        `INSERT INTO source_snapshots (source_id, raw_content, content_hash_sha256, stored_at)
+         VALUES ($1, $2, $3, NOW());`,
+        [sourceId, rawContent, contentHashSha256],
+      );
+    } catch (err: unknown) {
+      // Defend against concurrent insert race: recheck if identical snapshot was committed
+      const concurrent = await this.findSnapshotBySourceId(sourceId);
+      if (concurrent) {
+        if (
+          concurrent.contentHashSha256.toLowerCase() !== contentHashSha256.toLowerCase() ||
+          concurrent.rawContent !== rawContent
+        ) {
+          throw new SnapshotImmutabilityError(sourceId);
+        }
+        return;
+      }
+      throw err;
+    }
   }
 
   async findSnapshotBySourceId(
@@ -206,6 +240,36 @@ export class PgEvidenceRepository implements IEvidenceRepository {
   async saveEvidenceSpans(spans: EvidenceSpan[]): Promise<void> {
     for (const span of spans) {
       const validated = EvidenceSpanSchema.parse(span);
+
+      // Collision check: verify if span with this ID already exists
+      const existing = await this.session.query<{
+        source_id: string;
+        exact_text: string;
+        start_offset: number;
+        end_offset: number;
+        span_hash_sha256: string;
+      }>(
+        'SELECT source_id, exact_text, start_offset, end_offset, span_hash_sha256 FROM evidence_spans WHERE id = $1;',
+        [validated.id],
+      );
+
+      if (existing.rows.length > 0) {
+        const row = existing.rows[0]!;
+        if (
+          row.source_id !== validated.sourceId ||
+          row.exact_text !== validated.exactText ||
+          row.start_offset !== validated.startOffset ||
+          row.end_offset !== validated.endOffset ||
+          row.span_hash_sha256.toLowerCase() !== validated.spanHashSha256.toLowerCase()
+        ) {
+          throw new RecordCollisionError(
+            'evidence_spans',
+            validated.id,
+            'Existing evidence span has different text, offsets, hash, or source.',
+          );
+        }
+      }
+
       await this.session.query(
         `INSERT INTO evidence_spans (id, source_id, exact_text, start_offset, end_offset, span_hash_sha256, origin, created_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())

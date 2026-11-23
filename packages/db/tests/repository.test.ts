@@ -279,7 +279,8 @@ describe('PostgreSQL Repositories Full Lifecycle & Integration', () => {
       },
     ]);
 
-    // Save verification record
+    // Save verification records
+    const verifId2 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab';
     await repos.verifications.saveVerificationRecords([
       {
         id: verifId,
@@ -292,6 +293,18 @@ describe('PostgreSQL Repositories Full Lifecycle & Integration', () => {
         expectedHashSha256: 'c'.repeat(64),
         verifiedAt: new Date().toISOString(),
         auditLog: 'Exact match verified',
+      },
+      {
+        id: verifId2,
+        spanId: spanId2,
+        sourceId,
+        snapshotHashSha256: 'b'.repeat(64),
+        status: 'EXACT_MATCH_VERIFIED',
+        matchType: 'EXACT',
+        calculatedHashSha256: 'd'.repeat(64),
+        expectedHashSha256: 'd'.repeat(64),
+        verifiedAt: new Date().toISOString(),
+        auditLog: 'Exact match verified for span 2',
       },
     ]);
 

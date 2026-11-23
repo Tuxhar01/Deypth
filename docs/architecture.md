@@ -117,6 +117,17 @@ The persistence tier (`packages/db`) implements Supabase-compatible PostgreSQL p
 
 ## 6. Architectural Implementation Status
 
+The persistence tier (`packages/db`) implements Supabase-compatible PostgreSQL persistence for investigations, documents, claims, sources, snapshots, spans, comparisons, verification records, citations, context gaps, and pipeline telemetry:
+
+- **Immutable Snapshots**: Source snapshots are immutable; tampering or overwrite attempts raise `SnapshotImmutabilityError`.
+- **Cross-Investigation Isolation**: Enforced by composite keys `UNIQUE (id, investigation_id)` and composite foreign keys on dependent tables.
+- **Layered Invariant Defense**: PostgreSQL check constraints forbid unverified citations from claiming verified status, enforce confidence calibration prerequisites, and require verified context gaps to link to authentic spans and comparisons.
+- See [docs/database.md](file:///c:/Users/Tushar%20Kumar/Desktop/GhostWriter/docs/database.md) for full relational schema details.
+
+---
+
+## 6. Architectural Implementation Status
+
 | Component                         | Status      | Location                | Notes                                                                                            |
 | :-------------------------------- | :---------- | :---------------------- | :----------------------------------------------------------------------------------------------- |
 | Workspace Infrastructure          | Implemented | Monorepo root           | pnpm workspaces, TS strict, ESLint 9, Prettier                                                   |
