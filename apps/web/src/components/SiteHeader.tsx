@@ -27,35 +27,28 @@ export function SiteHeader() {
             <span className="crosshair-v" />
             <span className="brand-dot" />
           </div>
-          <div className="brand-text-wrap">
-            <span className="brand-name">Ghostwriter</span>
-            <span className="brand-badge">SIGNAL LAB</span>
-          </div>
+          <span className="brand-name">Ghostwriter</span>
         </a>
 
         {/* Desktop Navigation Links */}
         <nav className="desktop-nav" aria-label="Main Navigation">
           <button type="button" onClick={() => handleScrollTo('workspace')} className="nav-link">
-            Investigation Workspace
+            Investigation
           </button>
           <button type="button" onClick={() => handleScrollTo('storytelling')} className="nav-link">
-            Verification Trail
+            How It Works
           </button>
           <button
             type="button"
             onClick={() => handleScrollTo('differentiation')}
             className="nav-link"
           >
-            Signal Architecture
-          </button>
-          <button type="button" onClick={() => handleScrollTo('context-gaps')} className="nav-link">
-            Context Gaps
+            Methodology
           </button>
         </nav>
 
         {/* Header Right Action */}
         <div className="header-actions">
-          <span className="buildathon-pill">SV Buildathon &apos;26</span>
           <button
             type="button"
             onClick={() => {
@@ -65,7 +58,7 @@ export function SiteHeader() {
             }}
             className="btn btn-header-cta"
           >
-            <span>Investigate Claim</span>
+            <span>Investigate a Claim</span>
             <span className="btn-arrow" aria-hidden="true">
               ↓
             </span>
@@ -93,28 +86,21 @@ export function SiteHeader() {
             onClick={() => handleScrollTo('workspace')}
             className="mobile-nav-link"
           >
-            Investigation Workspace
+            Investigation
           </button>
           <button
             type="button"
             onClick={() => handleScrollTo('storytelling')}
             className="mobile-nav-link"
           >
-            Verification Trail
+            How It Works
           </button>
           <button
             type="button"
             onClick={() => handleScrollTo('differentiation')}
             className="mobile-nav-link"
           >
-            Signal Architecture
-          </button>
-          <button
-            type="button"
-            onClick={() => handleScrollTo('context-gaps')}
-            className="mobile-nav-link"
-          >
-            Structural Context Gaps
+            Methodology
           </button>
         </nav>
       )}

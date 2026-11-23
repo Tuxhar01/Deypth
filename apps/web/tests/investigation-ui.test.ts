@@ -141,8 +141,7 @@ describe('Ghostwriter v2 Frontend UI Suite (Step 6B)', () => {
   it('1. Initial page rendering: renders landmark header, title, workspace, and context gap cards', () => {
     const html = renderToString(React.createElement(HomePage));
 
-    expect(html).toContain('Ghostwriter v2');
-    expect(html).toContain('Silicon Valley Buildathon 2026');
+    expect(html).toContain('Ghostwriter');
     expect(html).toContain('role="banner"');
     expect(html).toContain('role="contentinfo"');
     expect(html).toContain('Signature Capability: Structural Context Gaps');
@@ -519,19 +518,20 @@ describe('Ghostwriter v2 Frontend UI Suite (Step 6B)', () => {
   });
 
   // 19. Site Header & Footer Landmarks
-  it('19. Site Header & Footer: renders full navigation, brand crosshairs, and buildathon guarantees', () => {
+  it('19. Site Header & Footer: renders clean navigation, brand crosshairs, and minimal footer', () => {
     const html = renderToString(React.createElement(HomePage));
 
     expect(html).toContain('brand-mark');
-    expect(html).toContain('Investigation Workspace');
-    expect(html).toContain('Verification Trail');
-    expect(html).toContain('Signal Architecture');
-    expect(html).toContain('Target Submission: December 15, 2026');
-    expect(html).toContain('Deterministic Evidence Verification Architecture');
-    expect(html).toContain('Exact Quotation Matching');
-    expect(html).toContain('SHA-256 Snapshot Fingerprinting');
-    expect(html).toContain('SSRF-Aware HTTPS Retrieval');
-    expect(html).toContain('Explicit Uncertainty Reporting');
+    expect(html).toContain('Investigation');
+    expect(html).toContain('How It Works');
+    expect(html).toContain('Methodology');
+    expect(html).toContain('Investigate a Claim');
+    expect(html).toContain('Evidence over assumptions.');
+    expect(html).toContain('© 2026 Ghostwriter');
+    expect(html).toContain('Verification Methodology');
+    expect(html).not.toContain('Buildathon');
+    expect(html).not.toContain('December 15, 2026');
+    expect(html).not.toContain('Target Submission');
   });
 
   // 20. Scroll Storytelling Interactive Verification Trail

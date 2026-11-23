@@ -48,19 +48,19 @@ export default function HomePage() {
         {/* The 5 Structural Context Gaps Section */}
         <ContextGapsSection />
 
-        {/* Live Engine Provenance Notice Box */}
+        {/* Evidence Investigation Engine Notice Box */}
         <section aria-labelledby="foundation-heading" className="status-box">
           <div className="status-title">
             <span className="status-dot" aria-hidden="true" />
             <h2 id="foundation-heading" className="status-heading">
-              Live Investigation Engine (Step 6C SaaS Architecture)
+              Evidence Investigation Engine
             </h2>
           </div>
           <p className="status-text">
-            Connected to the Next.js App Router investigation backend (
-            <code>POST /api/investigations</code>). Integrates real search via Tavily, HTTPS source
-            retrieval with SSRF protection, immutable SHA-256 snapshot hashing, and deterministic
-            byte-exact verification before evaluating factual status and framing fidelity.
+            Connected to the investigation backend (<code>POST /api/investigations</code>).
+            Integrates real search via Tavily, HTTPS source retrieval with SSRF protection, SHA-256
+            snapshot fingerprinting, and deterministic byte-exact verification before evaluating
+            factual status and framing fidelity.
           </p>
         </section>
       </main>
