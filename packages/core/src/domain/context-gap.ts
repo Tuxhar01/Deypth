@@ -40,6 +40,7 @@ export const CONTEXT_GAP_DESCRIPTIONS: Record<ContextGapCategory, string> = {
 export const MissingContextGapSchema = z.object({
   id: z.string().uuid(),
   claimId: z.string().uuid(),
+  comparisonId: z.string().uuid().optional(),
   category: ContextGapCategorySchema,
   gapDescription: z.string().min(1),
   presentedContext: z.string().optional(),
@@ -52,6 +53,8 @@ export const MissingContextGapSchema = z.object({
   omittedEvidenceSpanId: z.string().uuid().optional(),
   severity: z.enum(['CRITICAL', 'HIGH', 'MODERATE', 'LOW']),
   confidence: ConfidenceAssessmentSchema.optional(),
+  isVerified: z.boolean().default(false).optional(),
+  enforcementReason: z.string().optional(),
   origin: ContentOriginSchema.default('MODEL_GENERATED').optional(),
 });
 

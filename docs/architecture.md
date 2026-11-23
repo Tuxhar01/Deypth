@@ -106,15 +106,15 @@ sequenceDiagram
 
 ## 5. Architectural Implementation Status
 
-| Component                        | Status      | Location                | Notes                                                    |
-| :------------------------------- | :---------- | :---------------------- | :------------------------------------------------------- |
-| Workspace Infrastructure         | Implemented | Monorepo root           | pnpm workspaces, TS strict, ESLint 9, Prettier           |
-| Domain Models & Contracts        | Implemented | `packages/core`         | Full Zod schemas, 10 stage contracts, integrity engine   |
-| Deterministic Verification       | Implemented | `packages/verification` | Exact offset matching, SHA-256 calculation & validation  |
-| Provider Interfaces & SSRF Guard | Implemented | `packages/providers`    | LLM/Search/Fetch contracts, RFC1918/SSRF validator       |
-| Database Contracts & Config      | Implemented | `packages/db`           | Zod configuration schema; table schemas staged for later |
-| Evaluation Dataset Schema        | Implemented | `packages/evaluation`   | Benchmark schemas & metrics contract                     |
-| Web Application Shell            | Implemented | `apps/web`              | Next.js App Router placeholder page & env validation     |
-| AI Pipeline Orchestration        | Pending     | Later Milestone         | Scheduled for implementation in subsequent steps         |
-| Full Database Migrations         | Pending     | Later Milestone         | Scheduled for implementation in subsequent steps         |
-| Investigation Web UI             | Pending     | Later Milestone         | Scheduled for implementation in subsequent steps         |
+| Component                         | Status      | Location                | Notes                                                                                            |
+| :-------------------------------- | :---------- | :---------------------- | :----------------------------------------------------------------------------------------------- |
+| Workspace Infrastructure          | Implemented | Monorepo root           | pnpm workspaces, TS strict, ESLint 9, Prettier                                                   |
+| Domain Models & Contracts         | Implemented | `packages/core`         | Full Zod schemas, 10 stage contracts, integrity engine                                           |
+| Deterministic Verification Engine | Implemented | `packages/verification` | UTF-16 offset indexing, Unicode normalization, citation verification, comparison & gap enforcers |
+| Provider Interfaces & SSRF Guard  | Implemented | `packages/providers`    | LLM/Search/Fetch contracts, RFC1918/SSRF validator                                               |
+| Database Contracts & Config       | Implemented | `packages/db`           | Zod configuration schema; table schemas staged for later                                         |
+| Evaluation Dataset Schema         | Implemented | `packages/evaluation`   | Benchmark schemas & metrics contract                                                             |
+| Web Application Shell             | Implemented | `apps/web`              | Next.js App Router placeholder page & env validation                                             |
+| AI Pipeline Orchestration         | Pending     | Later Milestone         | Scheduled for implementation in subsequent steps                                                 |
+| Full Database Migrations          | Pending     | Later Milestone         | Scheduled for implementation in subsequent steps                                                 |
+| Investigation Web UI              | Pending     | Later Milestone         | Scheduled for implementation in subsequent steps                                                 |

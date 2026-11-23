@@ -2,6 +2,14 @@ import { z } from 'zod';
 import { ContentOriginSchema } from './provenance';
 import { EvidenceSpanSchema } from './verification';
 
+export const ComparisonStatusSchema = z.enum([
+  'VERIFIED',
+  'UNVERIFIABLE',
+  'INSUFFICIENT_EVIDENCE',
+  'REJECTED',
+]);
+export type ComparisonStatus = z.infer<typeof ComparisonStatusSchema>;
+
 /**
  * Detailed comparison between an extracted claim and an evidence source document.
  */
@@ -12,6 +20,9 @@ export const ClaimSourceComparisonSchema = z.object({
   matchedSpans: z.array(EvidenceSpanSchema),
   omittedOriginalSpans: z.array(EvidenceSpanSchema),
   divergenceNotes: z.string().min(1),
+  comparisonStatus: ComparisonStatusSchema.default('VERIFIED').optional(),
+  isEnforced: z.boolean().default(false).optional(),
+  enforcementReason: z.string().optional(),
   origin: ContentOriginSchema.default('MODEL_GENERATED').optional(),
 });
 
