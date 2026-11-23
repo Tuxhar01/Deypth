@@ -252,8 +252,11 @@ describe('CitationVerifier', () => {
       id: verifRecordId1,
       spanId: spanId2,
       sourceId: sourceId1,
+      snapshotHashSha256: snapshotHash1,
       status: 'EXACT_MATCH_VERIFIED',
+      matchType: 'EXACT',
       expectedHashSha256: quoteHash,
+      calculatedHashSha256: quoteHash,
       verifiedAt: new Date().toISOString(),
       auditLog: 'Attempted reused record',
     });
@@ -277,6 +280,7 @@ describe('CitationVerifier', () => {
     // Verification record has status OFFSET_MISMATCH
     if (context.verificationRecords.get(verifRecordId1)) {
       context.verificationRecords.get(verifRecordId1)!.status = 'OFFSET_MISMATCH';
+      context.verificationRecords.get(verifRecordId1)!.matchType = 'NONE';
     }
 
     const citation: CitationRecord = {
@@ -292,5 +296,127 @@ describe('CitationVerifier', () => {
 
     expect(result.isVerified).toBe(false);
     expect(result.rejectionReason).toBe('VERIFICATION_FAILED');
+  });
+
+  it('rejects citation when verification record is missing source binding', () => {
+    const context = createValidContext();
+    const record = context.verificationRecords.get(verifRecordId1)!;
+    // Remove sourceId binding
+    delete record.sourceId;
+
+    const citation: CitationRecord = {
+      id: citationId,
+      claimId,
+      evidenceSpanId: spanId1,
+      sourceId: sourceId1,
+      verificationStatus: 'EXACT_MATCH_VERIFIED',
+      verificationRecordId: verifRecordId1,
+    };
+
+    const result = verifier.verifyCitation(citation, context);
+
+    expect(result.isVerified).toBe(false);
+    expect(result.rejectionReason).toBe('VERIFICATION_RECORD_SOURCE_MISSING');
+  });
+
+  it('rejects citation when verification record is missing snapshot binding', () => {
+    const context = createValidContext();
+    const record = context.verificationRecords.get(verifRecordId1)!;
+    // Remove snapshotHashSha256 binding
+    delete record.snapshotHashSha256;
+
+    const citation: CitationRecord = {
+      id: citationId,
+      claimId,
+      evidenceSpanId: spanId1,
+      sourceId: sourceId1,
+      verificationStatus: 'EXACT_MATCH_VERIFIED',
+      verificationRecordId: verifRecordId1,
+    };
+
+    const result = verifier.verifyCitation(citation, context);
+
+    expect(result.isVerified).toBe(false);
+    expect(result.rejectionReason).toBe('VERIFICATION_RECORD_SNAPSHOT_MISSING');
+  });
+
+  it('rejects citation when verification record status is inconsistent with matchType', () => {
+    const context = createValidContext();
+    const record = context.verificationRecords.get(verifRecordId1)!;
+    // Inconsistent: claims EXACT_MATCH_VERIFIED but matchType is NORMALIZED
+    record.matchType = 'NORMALIZED';
+
+    const citation: CitationRecord = {
+      id: citationId,
+      claimId,
+      evidenceSpanId: spanId1,
+      sourceId: sourceId1,
+      verificationStatus: 'EXACT_MATCH_VERIFIED',
+      verificationRecordId: verifRecordId1,
+    };
+
+    const result = verifier.verifyCitation(citation, context);
+
+    expect(result.isVerified).toBe(false);
+    expect(result.rejectionReason).toBe('VERIFICATION_RECORD_INCONSISTENT');
+  });
+
+  it('rejects citation when verification record claims success but independent revalidation detects forged evidence', () => {
+    const context = createValidContext();
+    const span = context.evidenceSpans.get(spanId1)!;
+    // Forged: verification record claims EXACT_MATCH_VERIFIED, but span exactText was altered
+    // to something that does NOT match the snapshot text at those offsets
+    span.exactText = 'completely fabricated non-matching quote text';
+    span.spanHashSha256 = computeSha256(span.exactText);
+    const record = context.verificationRecords.get(verifRecordId1)!;
+    record.expectedHashSha256 = span.spanHashSha256;
+
+    const citation: CitationRecord = {
+      id: citationId,
+      claimId,
+      evidenceSpanId: spanId1,
+      sourceId: sourceId1,
+      verificationStatus: 'EXACT_MATCH_VERIFIED',
+      verificationRecordId: verifRecordId1,
+    };
+
+    const result = verifier.verifyCitation(citation, context);
+
+    expect(result.isVerified).toBe(false);
+    expect(result.rejectionReason).toBe('TEXT_MISMATCH');
+  });
+
+  it('rejects citation when verification record is forged with fake success status against matching text with bad offsets', () => {
+    const context = createValidContext();
+    const span = context.evidenceSpans.get(spanId1)!;
+    // Offsets are valid for snapshot bounds, but slice text does not match
+    span.startOffset = 0;
+    span.endOffset = quoteText.length;
+    // The snapshot slice at [0, quoteText.length] is "The Bureau of Labor S", not quoteText.
+    // However, an attacker sets span.exactText to "The Bureau of Labor S" with matching hash,
+    // but forged the verification record to claim NORMALIZED_MATCH_VERIFIED when it should be EXACT
+    const sliceText = snapshotContent1.slice(0, quoteText.length);
+    span.exactText = sliceText;
+    span.spanHashSha256 = computeSha256(sliceText);
+
+    const record = context.verificationRecords.get(verifRecordId1)!;
+    record.status = 'NORMALIZED_MATCH_VERIFIED';
+    record.matchType = 'NORMALIZED';
+    record.expectedHashSha256 = span.spanHashSha256;
+
+    const citation: CitationRecord = {
+      id: citationId,
+      claimId,
+      evidenceSpanId: spanId1,
+      sourceId: sourceId1,
+      verificationStatus: 'NORMALIZED_MATCH_VERIFIED',
+      verificationRecordId: verifRecordId1,
+    };
+
+    // Independent revalidation will see that slice is EXACT match, not NORMALIZED, so status mismatch!
+    const result = verifier.verifyCitation(citation, context);
+
+    expect(result.isVerified).toBe(false);
+    expect(result.rejectionReason).toBe('VERIFICATION_RECORD_FORGED');
   });
 });

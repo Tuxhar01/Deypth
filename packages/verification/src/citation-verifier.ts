@@ -5,7 +5,7 @@ import type {
   EvidenceSpan,
   VerificationStatus,
 } from '@ghostwriter/core';
-import { computeSha256 } from './span-verifier';
+import { computeSha256, DeterministicSpanVerifier } from './span-verifier';
 
 export type CitationRejectionReason =
   | 'SOURCE_NOT_FOUND'
@@ -18,7 +18,11 @@ export type CitationRejectionReason =
   | 'VERIFICATION_RECORD_MISSING'
   | 'VERIFICATION_RECORD_SPAN_MISMATCH'
   | 'VERIFICATION_RECORD_SOURCE_MISMATCH'
+  | 'VERIFICATION_RECORD_SOURCE_MISSING'
   | 'VERIFICATION_RECORD_SNAPSHOT_MISMATCH'
+  | 'VERIFICATION_RECORD_SNAPSHOT_MISSING'
+  | 'VERIFICATION_RECORD_INCONSISTENT'
+  | 'VERIFICATION_RECORD_FORGED'
   | 'VERIFICATION_FAILED'
   | 'RECORD_REUSED_ACROSS_SPANS';
 
@@ -28,6 +32,7 @@ export interface CitationVerificationContext {
   evidenceSpans: Map<string, EvidenceSpan>;
   verificationRecords: Map<string, DeterministicVerificationRecord>;
   recordUsageTracker?: Map<string, string>; // verifRecordId -> spanId
+  spanVerifier?: DeterministicSpanVerifier;
 }
 
 export interface CitationVerificationResult {
@@ -43,12 +48,14 @@ export interface CitationVerificationResult {
 
 export class CitationVerifier {
   private globalUsageTracker = new Map<string, string>(); // verifRecordId -> spanId
+  private defaultSpanVerifier = new DeterministicSpanVerifier();
 
   verifyCitation(
     citation: CitationRecord,
     context: CitationVerificationContext,
   ): CitationVerificationResult {
     const usageTracker = context.recordUsageTracker ?? this.globalUsageTracker;
+    const spanVerifier = context.spanVerifier ?? this.defaultSpanVerifier;
 
     // 1. Source existence check
     const source = context.sources.get(citation.sourceId);
@@ -198,8 +205,21 @@ export class CitationVerifier {
       };
     }
 
-    // 9. Invariant: source consistency
-    if (verifRecord.sourceId && verifRecord.sourceId !== citation.sourceId) {
+    // 9. Invariant: sourceId binding required and must match citation source
+    if (!verifRecord.sourceId) {
+      return {
+        isVerified: false,
+        citationId: citation.id,
+        claimId: citation.claimId,
+        sourceId: citation.sourceId,
+        evidenceSpanId: citation.evidenceSpanId,
+        verificationStatus: 'UNVERIFIED',
+        rejectionReason: 'VERIFICATION_RECORD_SOURCE_MISSING',
+        auditDetails: `Verification record ${verifRecord.id} lacks required sourceId binding.`,
+      };
+    }
+
+    if (verifRecord.sourceId !== citation.sourceId) {
       return {
         isVerified: false,
         citationId: citation.id,
@@ -212,11 +232,21 @@ export class CitationVerifier {
       };
     }
 
-    // 10. Invariant: snapshot hash consistency
-    if (
-      verifRecord.snapshotHashSha256 &&
-      verifRecord.snapshotHashSha256.toLowerCase() !== source.snapshotHashSha256.toLowerCase()
-    ) {
+    // 10. Invariant: snapshotHashSha256 binding required and must match source hash
+    if (!verifRecord.snapshotHashSha256) {
+      return {
+        isVerified: false,
+        citationId: citation.id,
+        claimId: citation.claimId,
+        sourceId: citation.sourceId,
+        evidenceSpanId: citation.evidenceSpanId,
+        verificationStatus: 'UNVERIFIED',
+        rejectionReason: 'VERIFICATION_RECORD_SNAPSHOT_MISSING',
+        auditDetails: `Verification record ${verifRecord.id} lacks required snapshotHashSha256 binding.`,
+      };
+    }
+
+    if (verifRecord.snapshotHashSha256.toLowerCase() !== source.snapshotHashSha256.toLowerCase()) {
       return {
         isVerified: false,
         citationId: citation.id,
@@ -247,7 +277,59 @@ export class CitationVerifier {
       };
     }
 
-    // 12. Reused verification record check across distinct spans
+    // 12. Invariant: record consistency between status, matchType, and spanHash
+    if (
+      (verifRecord.status === 'EXACT_MATCH_VERIFIED' && verifRecord.matchType !== 'EXACT') ||
+      (verifRecord.status === 'NORMALIZED_MATCH_VERIFIED' && verifRecord.matchType !== 'NORMALIZED')
+    ) {
+      return {
+        isVerified: false,
+        citationId: citation.id,
+        claimId: citation.claimId,
+        sourceId: citation.sourceId,
+        evidenceSpanId: citation.evidenceSpanId,
+        verificationStatus: 'UNVERIFIED',
+        rejectionReason: 'VERIFICATION_RECORD_INCONSISTENT',
+        auditDetails: `Verification record status (${verifRecord.status}) is inconsistent with matchType (${verifRecord.matchType}).`,
+      };
+    }
+
+    if (verifRecord.expectedHashSha256.toLowerCase() !== span.spanHashSha256.toLowerCase()) {
+      return {
+        isVerified: false,
+        citationId: citation.id,
+        claimId: citation.claimId,
+        sourceId: citation.sourceId,
+        evidenceSpanId: citation.evidenceSpanId,
+        verificationStatus: 'HASH_MISMATCH',
+        rejectionReason: 'VERIFICATION_RECORD_INCONSISTENT',
+        auditDetails: `Verification record expected hash (${verifRecord.expectedHashSha256}) does not match evidence span hash (${span.spanHashSha256}).`,
+      };
+    }
+
+    // 13. Independent Revalidation of Evidence (Anti-forgery invariant)
+    const independentResult = spanVerifier.verifySpan(span, snapshot, {
+      expectedSnapshotHash: source.snapshotHashSha256,
+    });
+
+    const isIndepSuccess =
+      independentResult.status === 'EXACT_MATCH_VERIFIED' ||
+      independentResult.status === 'NORMALIZED_MATCH_VERIFIED';
+
+    if (!isIndepSuccess || independentResult.status !== verifRecord.status) {
+      return {
+        isVerified: false,
+        citationId: citation.id,
+        claimId: citation.claimId,
+        sourceId: citation.sourceId,
+        evidenceSpanId: citation.evidenceSpanId,
+        verificationStatus: independentResult.status,
+        rejectionReason: 'VERIFICATION_RECORD_FORGED',
+        auditDetails: `Independent revalidation failed. Claimed status was ${verifRecord.status}, but independent verification yielded ${independentResult.status}: ${independentResult.auditLog}`,
+      };
+    }
+
+    // 14. Reused verification record check across distinct spans
     const previousSpanId = usageTracker.get(verifRecord.id);
     if (previousSpanId && previousSpanId !== span.id) {
       return {

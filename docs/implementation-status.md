@@ -63,26 +63,32 @@ This document maintains an accurate, verifiable record of what has been implemen
      - Normalized match verification: emits `NORMALIZED_MATCH_VERIFIED` with `matchType: 'NORMALIZED'` and explicit audit notes indicating it is NOT certified as byte-for-byte quotation.
    - `citation-verifier.ts`:
      - Requires source existence, snapshot hash match, evidence span existence, text slice match, and matching verification record.
+     - Enforces mandatory `sourceId` and `snapshotHashSha256` bindings on successful verification records.
+     - Enforces verification record internal consistency across status, matchType, and span hashes.
+     - Performs independent evidence revalidation against stored snapshots to detect and reject forged verification records (`VERIFICATION_RECORD_FORGED`).
      - Prevents cross-span authorization (`RECORD_REUSED_ACROSS_SPANS`): a verification record issued for Span A cannot authorize Span B.
-     - Emits explicit rejection codes (`SOURCE_NOT_FOUND`, `SNAPSHOT_HASH_MISMATCH`, `SPAN_NOT_FOUND`, `SPAN_SOURCE_MISMATCH`, `SPAN_OUT_OF_BOUNDS`, `TEXT_MISMATCH`, `VERIFICATION_RECORD_MISSING`, `VERIFICATION_RECORD_SPAN_MISMATCH`, `VERIFICATION_RECORD_SOURCE_MISMATCH`, `VERIFICATION_RECORD_SNAPSHOT_MISMATCH`, `VERIFICATION_FAILED`, `RECORD_REUSED_ACROSS_SPANS`).
+     - Emits explicit typed rejection codes.
    - `comparison-enforcer.ts`:
      - Enforces deterministic boundaries on claim-source comparisons.
-     - If evidence is fabricated, missing, or fails verification, automatically withdraws unsupported factual judgments (`factualStatus` -> `UNVERIFIABLE`), withdraws unsupported framing judgments (`framingStatus` -> `DECONTEXTUALIZED`), and downgrades confidence to `VERY_LOW`.
+     - Enforces strict source binding: `span.sourceId === comparison.sourceId`; rejects cross-source evidence even with identical text.
+     - Validates comparison source snapshot hash against recorded source hash.
+     - If evidence is fabricated, missing, or fails verification, automatically withdraws unsupported factual judgments (`factualStatus` -> `UNVERIFIABLE`), withdraws unsupported framing judgments to neutral status (`framingStatus` -> `UNDETERMINED`), and resets confidence to uncalibrated with unavailable calibrated band (`calibratedBand` -> `undefined`, `calibrationStatus` -> `UNCALIBRATED`).
      - Keeps structural quotation verification separate from semantic assessment.
    - `context-gap-enforcer.ts`:
-     - Enforces that context gaps must have valid claim references, supported categories, traceable comparisons, verified original-source spans, and verified presented spans.
-     - Rejects publishing context gaps as verified if any check fails; does not fabricate replacement evidence.
+     - Enforces that context gaps must have valid claim references, supported categories, mandatory explicit verified comparisons linked to the same claim and original source, deterministically verified original-source spans, and deterministically verified presented spans.
+     - Enforces snapshot existence and SHA-256 integrity for both presented and original sources.
+     - Fails closed on any missing reference; rejects publishing context gaps as verified if any check fails; does not fabricate replacement evidence.
 
 2. **Core Domain Model & Stage Contracts (`packages/core/`)**:
    - `DocumentRecord`, `NormalizedBoundingBox`, `OcrRegion`, `ScreenshotCropLimitation`.
-   - `AtomicClaim` with separation of `FactualStatus` and `FramingStatus`.
+   - `AtomicClaim` with separation of `FactualStatus` and `FramingStatus` (including neutral `UNDETERMINED` default and withdrawal status).
    - `EvidenceSource`, `SourceLineage` (circular reporting detection), `SourceQualityClassification`.
-   - `ConfidenceAssessment` with quarantined raw model score and uncalibrated default.
+   - `ConfidenceAssessment` with quarantined raw model score, unavailable calibrated band for uncalibrated status, and strict invariant requiring `EMPIRICALLY_CALIBRATED` before `calibratedBand` can be populated.
    - 10-stage typed input/output contracts in `stage-contracts.ts`.
    - Cross-record referential integrity validator in `cross-record-validator.ts`.
 
 3. **Verification Suite**:
-   - 80 automated unit and adversarial tests across 11 test suites.
+   - 98 automated unit and adversarial tests across 11 test suites.
 
 ---
 

@@ -29,34 +29,51 @@ export type CalibrationStatus = z.infer<typeof CalibrationStatusSchema>;
 /**
  * Rigorous confidence assessment structure.
  * Isolates raw model scores (internal audit only) from calibrated confidence bands.
+ * Calibrated confidence is unavailable when the assessment is uncalibrated.
  */
-export const ConfidenceAssessmentSchema = z.object({
-  /**
-   * Raw model score if reported (0.0 to 1.0).
-   * STRICTLY for internal auditing and logging; must never be surfaced as calibrated confidence.
-   */
-  rawModelScore: z.number().min(0).max(1).optional(),
+export const ConfidenceAssessmentSchema = z
+  .object({
+    /**
+     * Raw model score if reported (0.0 to 1.0).
+     * STRICTLY for internal auditing and logging; must never be surfaced as calibrated confidence.
+     */
+    rawModelScore: z.number().min(0).max(1).optional(),
 
-  /**
-   * Objective evidence quality score (0.0 to 1.0) derived from source tier,
-   * corroboration count, and verification status.
-   */
-  evidenceQualityScore: z.number().min(0).max(1).optional(),
+    /**
+     * Objective evidence quality score (0.0 to 1.0) derived from source tier,
+     * corroboration count, and verification status.
+     */
+    evidenceQualityScore: z.number().min(0).max(1).optional(),
 
-  /**
-   * Calibrated confidence band. Defaults to 'LOW' in uncalibrated states.
-   */
-  calibratedBand: CalibratedConfidenceBandSchema.default('LOW'),
+    /**
+     * Calibrated confidence band.
+     * Unavailable (undefined/null) when calibrationStatus is UNCALIBRATED.
+     * May only be populated when calibrationStatus is EMPIRICALLY_CALIBRATED.
+     */
+    calibratedBand: CalibratedConfidenceBandSchema.nullable().optional(),
 
-  /**
-   * Status of calibration. Defaults to 'UNCALIBRATED' until empirical validation occurs.
-   */
-  calibrationStatus: CalibrationStatusSchema.default('UNCALIBRATED'),
+    /**
+     * Status of calibration. Defaults to 'UNCALIBRATED' until empirical validation occurs.
+     */
+    calibrationStatus: CalibrationStatusSchema.default('UNCALIBRATED'),
 
-  /**
-   * Audit log explaining the confidence rationale, limitations, and empirical basis.
-   */
-  auditRationale: z.string().min(1),
-});
+    /**
+     * Audit log explaining the confidence rationale, limitations, and empirical basis.
+     */
+    auditRationale: z.string().min(1),
+  })
+  .refine(
+    (conf) => {
+      // Calibrated band may ONLY be populated if empirical calibration is established
+      if (conf.calibratedBand !== undefined && conf.calibratedBand !== null) {
+        return conf.calibrationStatus === 'EMPIRICALLY_CALIBRATED';
+      }
+      return true;
+    },
+    {
+      message:
+        'calibratedBand may only be populated when calibrationStatus is EMPIRICALLY_CALIBRATED. Uncalibrated or heuristic assessments cannot assert a calibrated band.',
+    },
+  );
 
 export type ConfidenceAssessment = z.infer<typeof ConfidenceAssessmentSchema>;

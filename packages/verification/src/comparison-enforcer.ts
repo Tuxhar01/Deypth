@@ -1,5 +1,5 @@
 import type { AtomicClaim, ClaimSourceComparison, EvidenceSource } from '@ghostwriter/core';
-import { DeterministicSpanVerifier } from './span-verifier';
+import { computeSha256, DeterministicSpanVerifier } from './span-verifier';
 
 export interface ComparisonEnforcementContext {
   claims: Map<string, AtomicClaim>;
@@ -69,11 +69,31 @@ export class ComparisonEnforcementEngine {
       };
     }
 
-    // 3. Resolve Snapshot
+    // 3. Resolve Snapshot and verify content hash
     const snapshot = context.snapshots.get(comparison.sourceId);
     if (snapshot === undefined) {
       reasons.push(`Stored snapshot content missing for source ${comparison.sourceId}.`);
       this.withdrawJudgments(claim, 'Source snapshot missing.');
+      comparison.isEnforced = true;
+      comparison.comparisonStatus = 'UNVERIFIABLE';
+      comparison.enforcementReason = reasons.join(' ');
+      return {
+        comparisonId: comparison.id,
+        claimId: comparison.claimId,
+        isValid: false,
+        withdrawnFactualJudgment: true,
+        withdrawnFramingJudgment: true,
+        comparisonStatus: 'UNVERIFIABLE',
+        reasons,
+      };
+    }
+
+    const calculatedSnapshotHash = computeSha256(snapshot);
+    if (calculatedSnapshotHash.toLowerCase() !== source.snapshotHashSha256.toLowerCase()) {
+      reasons.push(
+        `Stored snapshot content hash ${calculatedSnapshotHash} does not match source recorded hash ${source.snapshotHashSha256}.`,
+      );
+      this.withdrawJudgments(claim, 'Source snapshot hash mismatch.');
       comparison.isEnforced = true;
       comparison.comparisonStatus = 'UNVERIFIABLE';
       comparison.enforcementReason = reasons.join(' ');
@@ -112,6 +132,15 @@ export class ComparisonEnforcementEngine {
     // 5. Verify every span against the source snapshot
     let hasFailedSpan = false;
     for (const span of allSpans) {
+      // Invariant: Evidence span must bind strictly to the comparison sourceId
+      if (span.sourceId !== comparison.sourceId) {
+        hasFailedSpan = true;
+        reasons.push(
+          `Span ${span.id} sourceId (${span.sourceId}) does not match comparison sourceId (${comparison.sourceId}). Cross-source evidence spans are rejected.`,
+        );
+        continue;
+      }
+
       const verifResult = this.verifier.verifySpan(span, snapshot, {
         expectedSnapshotHash: source.snapshotHashSha256,
       });
@@ -177,13 +206,13 @@ export class ComparisonEnforcementEngine {
       factualWithdrawn = true;
     }
 
-    if (claim.framingStatus !== 'DECONTEXTUALIZED') {
-      claim.framingStatus = 'DECONTEXTUALIZED';
+    if (claim.framingStatus !== 'UNDETERMINED') {
+      claim.framingStatus = 'UNDETERMINED';
       framingWithdrawn = true;
     }
 
     if (claim.confidence) {
-      claim.confidence.calibratedBand = 'VERY_LOW';
+      claim.confidence.calibratedBand = undefined;
       claim.confidence.calibrationStatus = 'UNCALIBRATED';
       claim.confidence.auditRationale = `Judgments withdrawn due to unverified evidence: ${reason}`;
     }

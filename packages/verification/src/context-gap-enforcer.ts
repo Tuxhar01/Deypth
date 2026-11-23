@@ -6,7 +6,7 @@ import type {
   MissingContextGap,
 } from '@ghostwriter/core';
 import { ContextGapCategorySchema } from '@ghostwriter/core';
-import { DeterministicSpanVerifier } from './span-verifier';
+import { computeSha256, DeterministicSpanVerifier } from './span-verifier';
 
 export interface ContextGapEnforcementContext {
   claims: Map<string, AtomicClaim>;
@@ -49,53 +49,42 @@ export class ContextGapEnforcementEngine {
       rejectionReasons.push(`Unsupported or invalid context gap category: ${gap.category}.`);
     }
 
-    // 3. Traceable Comparison Reference (if comparisons provided)
-    if (context.comparisons && context.comparisons.size > 0) {
-      if (gap.comparisonId) {
-        const comp = context.comparisons.get(gap.comparisonId);
-        if (!comp) {
-          rejectionReasons.push(
-            `Referenced comparison ${gap.comparisonId} does not exist in state.`,
-          );
-        } else if (comp.claimId !== gap.claimId) {
-          rejectionReasons.push(
-            `Referenced comparison ${gap.comparisonId} is for claim ${comp.claimId}, not ${gap.claimId}.`,
-          );
-        }
-      } else {
-        // Trace whether any comparison exists for this claim
-        const hasTraceableComp = Array.from(context.comparisons.values()).some(
-          (c) => c.claimId === gap.claimId,
-        );
-        if (!hasTraceableComp) {
-          rejectionReasons.push(
-            `No traceable claim-source comparison connects claim ${gap.claimId} to evidence.`,
-          );
-        }
-      }
-    }
-
-    // 4. Verified Original-Source Span
+    // 3. Original Span Resolution and Verification
     const originalSpanId = gap.originalEvidenceSpanId ?? gap.omittedEvidenceSpanId;
+    let origSpan: EvidenceSpan | undefined;
     if (!originalSpanId) {
       rejectionReasons.push(
-        `Missing originalEvidenceSpanId. Context gaps must resolve to verified original source text.`,
+        'Missing original evidence span reference. Context gaps must resolve to verified original source text.',
       );
     } else {
-      const origSpan = context.evidenceSpans.get(originalSpanId);
+      origSpan = context.evidenceSpans.get(originalSpanId);
       if (!origSpan) {
         rejectionReasons.push(
           `Original evidence span ${originalSpanId} does not exist in stored spans.`,
         );
       } else {
         const source = context.sources.get(origSpan.sourceId);
-        const snapshot = context.snapshots.get(origSpan.sourceId);
-
-        if (!source || snapshot === undefined) {
+        if (!source) {
           rejectionReasons.push(
-            `Source or snapshot missing for original evidence span ${origSpan.id} (sourceId: ${origSpan.sourceId}).`,
+            `Source ${origSpan.sourceId} does not exist for original evidence span ${origSpan.id}.`,
           );
-        } else {
+        }
+
+        const snapshot = context.snapshots.get(origSpan.sourceId);
+        if (snapshot === undefined) {
+          rejectionReasons.push(
+            `Snapshot content missing for original evidence span ${origSpan.id} (sourceId: ${origSpan.sourceId}).`,
+          );
+        }
+
+        if (source && snapshot !== undefined) {
+          const calculatedSnapshotHash = computeSha256(snapshot);
+          if (calculatedSnapshotHash.toLowerCase() !== source.snapshotHashSha256.toLowerCase()) {
+            rejectionReasons.push(
+              `Stored snapshot content hash ${calculatedSnapshotHash} does not match source recorded hash ${source.snapshotHashSha256} for original source ${source.id}.`,
+            );
+          }
+
           const verifResult = this.verifier.verifySpan(origSpan, snapshot, {
             expectedSnapshotHash: source.snapshotHashSha256,
           });
@@ -113,28 +102,94 @@ export class ContextGapEnforcementEngine {
       }
     }
 
-    // 5. Verified Presented-Text Span
-    if (gap.presentedSpanRef) {
+    // 4. Presented Span Resolution and Verification (Mandatory for verified publication)
+    if (!gap.presentedSpanRef) {
+      rejectionReasons.push(
+        'Missing presentedSpanRef. Context gaps must reference a verified presented-text span.',
+      );
+    } else {
       const presSpan = context.evidenceSpans.get(gap.presentedSpanRef);
       if (!presSpan) {
         rejectionReasons.push(
           `Presented text span ${gap.presentedSpanRef} does not exist in stored spans.`,
         );
       } else {
-        const presSnapshot = context.snapshots.get(presSpan.sourceId);
         const presSource = context.sources.get(presSpan.sourceId);
-        if (presSnapshot && presSource) {
+        if (!presSource) {
+          rejectionReasons.push(
+            `Source ${presSpan.sourceId} does not exist for presented evidence span ${presSpan.id}.`,
+          );
+        }
+
+        const presSnapshot = context.snapshots.get(presSpan.sourceId);
+        if (presSnapshot === undefined) {
+          rejectionReasons.push(
+            `Snapshot content missing for presented evidence span ${presSpan.id} (sourceId: ${presSpan.sourceId}).`,
+          );
+        }
+
+        if (presSource && presSnapshot !== undefined) {
+          const calculatedPresHash = computeSha256(presSnapshot);
+          if (calculatedPresHash.toLowerCase() !== presSource.snapshotHashSha256.toLowerCase()) {
+            rejectionReasons.push(
+              `Stored snapshot content hash ${calculatedPresHash} does not match source recorded hash ${presSource.snapshotHashSha256} for presented source ${presSource.id}.`,
+            );
+          }
+
           const presResult = this.verifier.verifySpan(presSpan, presSnapshot, {
             expectedSnapshotHash: presSource.snapshotHashSha256,
           });
+
           const isPresSuccess =
             presResult.status === 'EXACT_MATCH_VERIFIED' ||
             presResult.status === 'NORMALIZED_MATCH_VERIFIED';
+
           if (!isPresSuccess) {
             rejectionReasons.push(
               `Presented text span ${presSpan.id} failed verification (${presResult.status}): ${presResult.auditLog}`,
             );
           }
+        }
+      }
+    }
+
+    // 5. Explicit Comparison Linkage and Verification
+    if (!gap.comparisonId) {
+      rejectionReasons.push(
+        'Missing comparisonId. Context gaps must link to an explicit verified claim-source comparison.',
+      );
+    } else if (!context.comparisons) {
+      rejectionReasons.push(
+        'Comparison map is missing from context. Context gaps require an explicit comparison map.',
+      );
+    } else if (context.comparisons.size === 0) {
+      rejectionReasons.push(
+        'Comparison map is empty. Context gaps require an explicit comparison in state.',
+      );
+    } else {
+      const comp = context.comparisons.get(gap.comparisonId);
+      if (!comp) {
+        rejectionReasons.push(`Referenced comparison ${gap.comparisonId} does not exist in state.`);
+      } else {
+        // Comparison must belong to the exact same claim
+        if (comp.claimId !== gap.claimId) {
+          rejectionReasons.push(
+            `Referenced comparison ${gap.comparisonId} is for claim ${comp.claimId}, not claim ${gap.claimId}.`,
+          );
+        }
+
+        // Comparison must associate with the appropriate original source
+        if (origSpan && comp.sourceId !== origSpan.sourceId) {
+          rejectionReasons.push(
+            `Referenced comparison ${gap.comparisonId} source (${comp.sourceId}) does not match original span source (${origSpan.sourceId}).`,
+          );
+        }
+
+        // Comparison must have passed its required verification checks
+        if (comp.comparisonStatus !== 'VERIFIED') {
+          rejectionReasons.push(
+            `Referenced comparison ${gap.comparisonId} has not passed verification (status: ${comp.comparisonStatus ?? 'UNVERIFIED'}).`,
+          );
         }
       }
     }

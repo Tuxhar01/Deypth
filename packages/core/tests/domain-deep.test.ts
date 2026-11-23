@@ -95,7 +95,7 @@ describe('Deep Domain Model Validation', () => {
           rawModelScore: 0.89,
           evidenceQualityScore: 0.95,
           calibratedBand: 'HIGH',
-          calibrationStatus: 'HEURISTICALLY_ESTIMATED',
+          calibrationStatus: 'EMPIRICALLY_CALIBRATED',
           auditRationale: 'Price doubled from April 2020 pandemic lockdown bottom to 2022 peak.',
         },
         origin: 'MODEL_GENERATED',
@@ -199,26 +199,51 @@ describe('Deep Domain Model Validation', () => {
   });
 
   describe('Confidence Handling and Calibration Status', () => {
-    it('initializes with UNCALIBRATED status and low band by default', () => {
+    it('initializes with UNCALIBRATED status and unavailable (undefined) calibratedBand by default', () => {
       const defaultConf = ConfidenceAssessmentSchema.parse({
         auditRationale: 'Initial extraction before empirical verification.',
       });
 
       expect(defaultConf.calibrationStatus).toBe('UNCALIBRATED');
-      expect(defaultConf.calibratedBand).toBe('LOW');
+      expect(defaultConf.calibratedBand).toBeUndefined();
       expect(defaultConf.rawModelScore).toBeUndefined();
     });
 
-    it('isolates rawModelScore without directly dictating calibratedBand', () => {
+    it('isolates rawModelScore without directly dictating calibratedBand when empirically calibrated', () => {
       const conf = ConfidenceAssessmentSchema.parse({
         rawModelScore: 0.99, // LLM hallucination of high confidence
         calibratedBand: 'VERY_LOW', // Calibrated based on poor evidence quality
-        calibrationStatus: 'HEURISTICALLY_ESTIMATED',
+        calibrationStatus: 'EMPIRICALLY_CALIBRATED',
         auditRationale: 'Raw model reported 0.99 but single uncorroborated blog source.',
       });
 
       expect(conf.rawModelScore).toBe(0.99);
       expect(conf.calibratedBand).toBe('VERY_LOW');
+      expect(conf.calibrationStatus).toBe('EMPIRICALLY_CALIBRATED');
+    });
+
+    it('rejects populated calibratedBand when calibrationStatus is UNCALIBRATED', () => {
+      expect(() =>
+        ConfidenceAssessmentSchema.parse({
+          calibratedBand: 'HIGH',
+          calibrationStatus: 'UNCALIBRATED',
+          auditRationale: 'Cannot assert calibrated band while uncalibrated.',
+        }),
+      ).toThrow(
+        /calibratedBand may only be populated when calibrationStatus is EMPIRICALLY_CALIBRATED/,
+      );
+    });
+
+    it('rejects populated calibratedBand when calibrationStatus is HEURISTICALLY_ESTIMATED', () => {
+      expect(() =>
+        ConfidenceAssessmentSchema.parse({
+          calibratedBand: 'MEDIUM',
+          calibrationStatus: 'HEURISTICALLY_ESTIMATED',
+          auditRationale: 'Heuristic estimate cannot claim calibrated band.',
+        }),
+      ).toThrow(
+        /calibratedBand may only be populated when calibrationStatus is EMPIRICALLY_CALIBRATED/,
+      );
     });
   });
 

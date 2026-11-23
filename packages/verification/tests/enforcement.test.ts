@@ -20,6 +20,7 @@ describe('Comparison & Context-Gap Enforcement Engines', () => {
 
   const claimId = '11111111-1111-4111-8111-111111111111';
   const sourceId = '22222222-2222-4222-8222-222222222222';
+  const sourceId2 = '22222222-2222-4222-8222-222222222223';
   const comparisonId = '33333333-3333-4333-8333-333333333333';
   const spanId1 = '44444444-4444-4444-8444-444444444444';
   const spanId2 = '55555555-5555-4555-8555-555555555555';
@@ -48,8 +49,8 @@ describe('Comparison & Context-Gap Enforcement Engines', () => {
           framingStatus: 'MISLEADING_OMISSION',
           confidence: {
             calibratedBand: 'HIGH',
-            calibrationStatus: 'HEURISTICALLY_ESTIMATED',
-            auditRationale: 'Initial model judgment',
+            calibrationStatus: 'EMPIRICALLY_CALIBRATED',
+            auditRationale: 'Initial empirical judgment',
           },
         },
       ],
@@ -120,7 +121,7 @@ describe('Comparison & Context-Gap Enforcement Engines', () => {
       expect(comparison.comparisonStatus).toBe('VERIFIED');
     });
 
-    it('withdraws unsupported factual and framing judgments when comparison evidence is fabricated', () => {
+    it('withdraws unsupported factual and framing judgments to neutral status and uncalibrated confidence when evidence is fabricated', () => {
       const context = createEnforcementContext();
 
       // Fabricated evidence span
@@ -153,11 +154,80 @@ describe('Comparison & Context-Gap Enforcement Engines', () => {
       expect(result.withdrawnFactualJudgment).toBe(true);
       expect(result.withdrawnFramingJudgment).toBe(true);
 
-      // Verify that claim judgments were withdrawn to prevent presenting unverified claims as verified
+      // Verify that framing resets to neutral UNDETERMINED, factual resets to UNVERIFIABLE,
+      // and calibratedBand is cleared (undefined) while calibrationStatus is UNCALIBRATED.
       expect(targetClaim.factualStatus).toBe('UNVERIFIABLE');
-      expect(targetClaim.framingStatus).toBe('DECONTEXTUALIZED');
-      expect(targetClaim.confidence?.calibratedBand).toBe('VERY_LOW');
+      expect(targetClaim.framingStatus).toBe('UNDETERMINED');
+      expect(targetClaim.confidence?.calibratedBand).toBeUndefined();
+      expect(targetClaim.confidence?.calibrationStatus).toBe('UNCALIBRATED');
       expect(targetClaim.confidence?.auditRationale).toContain('Judgments withdrawn');
+    });
+
+    it('rejects comparison containing cross-source evidence span even with identical text', () => {
+      const context = createEnforcementContext();
+
+      // Register second source with identical text
+      context.sources.set(sourceId2, {
+        id: sourceId2,
+        url: 'https://mirror.sec.gov/sample',
+        title: 'Mirror SEC Filings',
+        retrievedAt: new Date().toISOString(),
+        snapshotHashSha256: snapshotHash,
+        trustTier: 'SECONDARY_REPORTING',
+      });
+      context.snapshots.set(sourceId2, snapshotContent);
+
+      // Create span originating from sourceId2
+      const crossSourceSpan: EvidenceSpan = {
+        id: '88888888-8888-4888-8888-888888888888',
+        sourceId: sourceId2, // Belongs to sourceId2!
+        exactText: span1Text,
+        startOffset: span1Start,
+        endOffset: span1End,
+        spanHashSha256: computeSha256(span1Text),
+      };
+
+      // Comparison is for sourceId, but includes span from sourceId2
+      const comparison: ClaimSourceComparison = {
+        id: comparisonId,
+        claimId,
+        sourceId,
+        matchedSpans: [crossSourceSpan],
+        omittedOriginalSpans: [],
+        divergenceNotes: 'Testing cross-source span rejection.',
+      };
+
+      const result = comparisonEnforcer.enforceComparison(comparison, context);
+
+      expect(result.isValid).toBe(false);
+      expect(result.comparisonStatus).toBe('UNVERIFIABLE');
+      expect(
+        result.reasons.some((r) => r.includes('Cross-source evidence spans are rejected')),
+      ).toBe(true);
+      expect(result.withdrawnFramingJudgment).toBe(true);
+    });
+
+    it('rejects comparison when source snapshot hash does not match source recorded hash', () => {
+      const context = createEnforcementContext();
+      // Tamper with snapshot content
+      context.snapshots.set(sourceId, 'Tampered snapshot content');
+
+      const comparison: ClaimSourceComparison = {
+        id: comparisonId,
+        claimId,
+        sourceId,
+        matchedSpans: [context.evidenceSpans.get(spanId1)!],
+        omittedOriginalSpans: [],
+        divergenceNotes: 'Snapshot tampered.',
+      };
+
+      const result = comparisonEnforcer.enforceComparison(comparison, context);
+
+      expect(result.isValid).toBe(false);
+      expect(result.comparisonStatus).toBe('UNVERIFIABLE');
+      expect(result.reasons.some((r) => r.includes('does not match source recorded hash'))).toBe(
+        true,
+      );
     });
 
     it('withdraws judgments when comparison provides zero evidence spans', () => {
@@ -181,7 +251,7 @@ describe('Comparison & Context-Gap Enforcement Engines', () => {
   });
 
   describe('ContextGapEnforcementEngine', () => {
-    it('authorizes context gap when original source span is deterministically verified', () => {
+    function createValidGapContext() {
       const context = createEnforcementContext();
       const comparisons = new Map<string, ClaimSourceComparison>([
         [
@@ -193,6 +263,7 @@ describe('Comparison & Context-Gap Enforcement Engines', () => {
             matchedSpans: [context.evidenceSpans.get(spanId1)!],
             omittedOriginalSpans: [context.evidenceSpans.get(spanId2)!],
             divergenceNotes: 'Divergence',
+            comparisonStatus: 'VERIFIED',
           },
         ],
       ]);
@@ -203,33 +274,148 @@ describe('Comparison & Context-Gap Enforcement Engines', () => {
         comparisonId,
         category: 'MISSING_QUALIFIERS',
         gapDescription: 'Report omitted margin compression caveat from SEC filing.',
+        presentedSpanRef: spanId1,
         presentedContext: span1Text,
         originalSourceContext: span2Text,
         originalEvidenceSpanId: spanId2,
         severity: 'HIGH',
       };
 
+      return { context, comparisons, gap };
+    }
+
+    it('authorizes valid complete context gap passing enforcement', () => {
+      const { context, comparisons, gap } = createValidGapContext();
+
       const result = gapEnforcer.enforceGap(gap, { ...context, comparisons });
 
       expect(result.isPublishableAsVerified).toBe(true);
       expect(gap.isVerified).toBe(true);
       expect(gap.enforcementReason).toContain('verified against source snapshot');
+      expect(result.rejectionReasons).toHaveLength(0);
+    });
+
+    it('rejects context gap when presentedSpanRef is missing', () => {
+      const { context, comparisons, gap } = createValidGapContext();
+      delete gap.presentedSpanRef;
+
+      const result = gapEnforcer.enforceGap(gap, { ...context, comparisons });
+
+      expect(result.isPublishableAsVerified).toBe(false);
+      expect(result.rejectionReasons.some((r) => r.includes('Missing presentedSpanRef'))).toBe(
+        true,
+      );
+    });
+
+    it('rejects context gap when presented span source is missing', () => {
+      const { context, comparisons, gap } = createValidGapContext();
+      // Remove source of presented span
+      context.sources.delete(sourceId);
+
+      const result = gapEnforcer.enforceGap(gap, { ...context, comparisons });
+
+      expect(result.isPublishableAsVerified).toBe(false);
+      expect(
+        result.rejectionReasons.some((r) => r.includes('Source') && r.includes('does not exist')),
+      ).toBe(true);
+    });
+
+    it('rejects context gap when presented snapshot is missing', () => {
+      const { context, comparisons, gap } = createValidGapContext();
+      // Remove snapshot of presented span
+      context.snapshots.delete(sourceId);
+
+      const result = gapEnforcer.enforceGap(gap, { ...context, comparisons });
+
+      expect(result.isPublishableAsVerified).toBe(false);
+      expect(result.rejectionReasons.some((r) => r.includes('Snapshot content missing'))).toBe(
+        true,
+      );
+    });
+
+    it('rejects context gap when comparison map is missing from context', () => {
+      const { context, gap } = createValidGapContext();
+
+      const result = gapEnforcer.enforceGap(gap, { ...context, comparisons: undefined });
+
+      expect(result.isPublishableAsVerified).toBe(false);
+      expect(result.rejectionReasons.some((r) => r.includes('Comparison map is missing'))).toBe(
+        true,
+      );
+    });
+
+    it('rejects context gap when comparison map is empty', () => {
+      const { context, gap } = createValidGapContext();
+
+      const result = gapEnforcer.enforceGap(gap, { ...context, comparisons: new Map() });
+
+      expect(result.isPublishableAsVerified).toBe(false);
+      expect(result.rejectionReasons.some((r) => r.includes('Comparison map is empty'))).toBe(true);
+    });
+
+    it('rejects context gap when comparisonId is missing from gap', () => {
+      const { context, comparisons, gap } = createValidGapContext();
+      delete gap.comparisonId;
+
+      const result = gapEnforcer.enforceGap(gap, { ...context, comparisons });
+
+      expect(result.isPublishableAsVerified).toBe(false);
+      expect(result.rejectionReasons.some((r) => r.includes('Missing comparisonId'))).toBe(true);
+    });
+
+    it('rejects context gap when comparison is linked to wrong claim', () => {
+      const { context, comparisons, gap } = createValidGapContext();
+      // Alter comparison's claimId
+      comparisons.get(comparisonId)!.claimId = '77777777-7777-4777-8777-777777777777';
+
+      const result = gapEnforcer.enforceGap(gap, { ...context, comparisons });
+
+      expect(result.isPublishableAsVerified).toBe(false);
+      expect(
+        result.rejectionReasons.some((r) => r.includes('is for claim') && r.includes('not claim')),
+      ).toBe(true);
+    });
+
+    it('rejects context gap when comparison is linked to wrong source', () => {
+      const { context, comparisons, gap } = createValidGapContext();
+      // Alter comparison's sourceId
+      comparisons.get(comparisonId)!.sourceId = sourceId2;
+
+      const result = gapEnforcer.enforceGap(gap, { ...context, comparisons });
+
+      expect(result.isPublishableAsVerified).toBe(false);
+      expect(
+        result.rejectionReasons.some((r) => r.includes('does not match original span source')),
+      ).toBe(true);
+    });
+
+    it('rejects context gap when comparison has not passed verification', () => {
+      const { context, comparisons, gap } = createValidGapContext();
+      comparisons.get(comparisonId)!.comparisonStatus = 'UNVERIFIABLE';
+
+      const result = gapEnforcer.enforceGap(gap, { ...context, comparisons });
+
+      expect(result.isPublishableAsVerified).toBe(false);
+      expect(result.rejectionReasons.some((r) => r.includes('has not passed verification'))).toBe(
+        true,
+      );
     });
 
     it('rejects publishing context gap when original evidence span fails verification', () => {
-      const context = createEnforcementContext();
+      const { context, comparisons } = createValidGapContext();
 
-      // Put an invalid evidence span ID
       const gap: MissingContextGap = {
         id: gapId,
         claimId,
+        comparisonId,
         category: 'CHANGED_DENOMINATORS',
         gapDescription: 'Omitted denominator shift.',
+        presentedSpanRef: spanId1,
         originalEvidenceSpanId: 'ffffffff-ffff-4fff-8fff-ffffffffffff', // Missing span!
         severity: 'CRITICAL',
       };
 
-      const result = gapEnforcer.enforceGap(gap, context);
+      const result = gapEnforcer.enforceGap(gap, { ...context, comparisons });
 
       expect(result.isPublishableAsVerified).toBe(false);
       expect(gap.isVerified).toBe(false);
@@ -237,29 +423,31 @@ describe('Comparison & Context-Gap Enforcement Engines', () => {
     });
 
     it('rejects context gap referencing non-existent claim', () => {
-      const context = createEnforcementContext();
+      const { context, comparisons } = createValidGapContext();
       const gap: MissingContextGap = {
         id: gapId,
         claimId: 'ffffffff-ffff-4fff-8fff-ffffffffffff', // Missing claim
+        comparisonId,
         category: 'OMITTED_TIME_PERIODS',
         gapDescription: 'Omitted period',
+        presentedSpanRef: spanId1,
         originalEvidenceSpanId: spanId2,
         severity: 'MODERATE',
       };
 
-      const result = gapEnforcer.enforceGap(gap, context);
+      const result = gapEnforcer.enforceGap(gap, { ...context, comparisons });
 
       expect(result.isPublishableAsVerified).toBe(false);
       expect(result.rejectionReasons.some((r) => r.includes('does not exist'))).toBe(true);
     });
 
     it('rejects context gap when presented text span fails verification', () => {
-      const context = createEnforcementContext();
+      const { context, comparisons } = createValidGapContext();
 
-      // Presented span pointing to nonexistent span
       const gap: MissingContextGap = {
         id: gapId,
         claimId,
+        comparisonId,
         category: 'SELECTIVE_CROPPING',
         gapDescription: 'Cropped chart header',
         presentedSpanRef: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', // Missing presented span
@@ -267,7 +455,7 @@ describe('Comparison & Context-Gap Enforcement Engines', () => {
         severity: 'HIGH',
       };
 
-      const result = gapEnforcer.enforceGap(gap, context);
+      const result = gapEnforcer.enforceGap(gap, { ...context, comparisons });
 
       expect(result.isPublishableAsVerified).toBe(false);
       expect(result.rejectionReasons.some((r) => r.includes('Presented text span'))).toBe(true);

@@ -344,7 +344,10 @@ describe('10-Stage Pipeline Input and Output Contracts', () => {
         {
           id: sampleVerifId,
           spanId: sampleSpanId,
+          sourceId: sampleSourceId,
+          snapshotHashSha256: 'b'.repeat(64),
           status: 'EXACT_MATCH_VERIFIED',
+          matchType: 'EXACT',
           calculatedHashSha256: 'c'.repeat(64),
           expectedHashSha256: 'c'.repeat(64),
           verifiedAt: new Date().toISOString(),
@@ -415,7 +418,11 @@ describe('10-Stage Pipeline Input and Output Contracts', () => {
         {
           id: sampleVerifId,
           spanId: sampleSpanId,
+          sourceId: sampleSourceId,
+          snapshotHashSha256: 'b'.repeat(64),
           status: 'EXACT_MATCH_VERIFIED',
+          matchType: 'EXACT',
+          calculatedHashSha256: 'c'.repeat(64),
           expectedHashSha256: 'c'.repeat(64),
           verifiedAt: new Date().toISOString(),
           auditLog: 'Verified',

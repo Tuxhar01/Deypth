@@ -30,23 +30,23 @@ export class DeterministicSpanVerifier implements IDeterministicVerifier {
     const verificationRecordId = crypto.randomUUID();
     const allowNormalized = options.allowNormalizedFallback ?? true;
 
-    // 1. Snapshot integrity check (if expected snapshot hash supplied)
-    let snapshotHash: string | undefined;
-    if (options.expectedSnapshotHash) {
-      snapshotHash = computeSha256(sourceRawContent);
-      if (snapshotHash.toLowerCase() !== options.expectedSnapshotHash.toLowerCase()) {
-        return {
-          id: verificationRecordId,
-          spanId: span.id,
-          sourceId: span.sourceId,
-          snapshotHashSha256: snapshotHash,
-          status: 'SOURCE_SNAPSHOT_MISMATCH',
-          matchType: 'NONE',
-          expectedHashSha256: span.spanHashSha256,
-          verifiedAt,
-          auditLog: `Snapshot content hash ${snapshotHash} does not match expected snapshot hash ${options.expectedSnapshotHash}.`,
-        };
-      }
+    // 1. Snapshot integrity check
+    const snapshotHash = computeSha256(sourceRawContent);
+    if (
+      options.expectedSnapshotHash &&
+      snapshotHash.toLowerCase() !== options.expectedSnapshotHash.toLowerCase()
+    ) {
+      return {
+        id: verificationRecordId,
+        spanId: span.id,
+        sourceId: span.sourceId,
+        snapshotHashSha256: snapshotHash,
+        status: 'SOURCE_SNAPSHOT_MISMATCH',
+        matchType: 'NONE',
+        expectedHashSha256: span.spanHashSha256,
+        verifiedAt,
+        auditLog: `Snapshot content hash ${snapshotHash} does not match expected snapshot hash ${options.expectedSnapshotHash}.`,
+      };
     }
 
     // 2. Bounds check (UTF-16 code unit offset validation)

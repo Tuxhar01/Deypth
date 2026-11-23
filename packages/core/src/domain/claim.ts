@@ -24,6 +24,7 @@ export const FramingStatusSchema = z.enum([
   'DECONTEXTUALIZED',
   'EXAGGERATED_MAGNITUDE',
   'DISTORTED_DENOMINATOR',
+  'UNDETERMINED',
 ]);
 
 export type FramingStatus = z.infer<typeof FramingStatusSchema>;
@@ -54,7 +55,7 @@ export const AtomicClaimSchema = z.object({
   claimText: z.string().min(1),
   span: TextSpanOffsetSchema.optional(),
   factualStatus: FactualStatusSchema.default('UNVERIFIABLE').optional(),
-  framingStatus: FramingStatusSchema.default('ACCURATELY_FRAMED').optional(),
+  framingStatus: FramingStatusSchema.default('UNDETERMINED').optional(),
   confidence: ConfidenceAssessmentSchema.optional(),
   origin: ContentOriginSchema.default('MODEL_GENERATED').optional(),
   extractedAt: z.string().datetime().optional(),

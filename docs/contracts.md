@@ -59,7 +59,7 @@ Every persistent record carries a `ContentOrigin`:
 
 - `AtomicClaim`: Discrete asserted proposition extracted from the document.
   - `factualStatus`: `FACTUALLY_ACCURATE`, `FACTUALLY_INACCURATE`, `PARTIALLY_ACCURATE`, `UNVERIFIABLE`.
-  - `framingStatus`: `ACCURATELY_FRAMED`, `MISLEADING_OMISSION`, `DECONTEXTUALIZED`, `EXAGGERATED_MAGNITUDE`, `DISTORTED_DENOMINATOR`.
+  - `framingStatus`: `ACCURATELY_FRAMED`, `MISLEADING_OMISSION`, `DECONTEXTUALIZED`, `EXAGGERATED_MAGNITUDE`, `DISTORTED_DENOMINATOR`, `UNDETERMINED` (neutral default and withdrawal status).
 - `ClaimRelationship`: Directed edge between claims (`SUPPORTS`, `CONTRADICTS`, `QUALIFIES`, `REFINES`, `CHRONOLOGICALLY_SUPERSEDES`). Self-referencing loops are strictly prohibited ($sourceClaimId \neq targetClaimId$).
 
 ### 2.4 Evidence Sources, Lineage & Quality (`packages/core/src/domain/source.ts`)
@@ -71,14 +71,15 @@ Every persistent record carries a `ContentOrigin`:
 ### 2.5 Verification & Citations (`packages/core/src/domain/verification.ts`)
 
 - `EvidenceSpan`: Exact substring text, character offsets `[startOffset, endOffset]`, and SHA-256 span hash.
-- `DeterministicVerificationRecord`: Audit record emitted by `DeterministicSpanVerifier` verifying substring match and hash integrity.
-- `CitationRecord`: Connects claims to evidence spans. **Invariant**: A citation cannot claim `EXACT_MATCH_VERIFIED` status without pointing to a valid matching verification record.
+- `DeterministicVerificationRecord`: Audit record emitted by `DeterministicSpanVerifier` verifying substring match and hash integrity. Successful records strictly require `sourceId` and `snapshotHashSha256` bindings, and status/matchType consistency.
+- `CitationRecord`: Connects claims to evidence spans. **Invariant**: A citation cannot claim `EXACT_MATCH_VERIFIED` or `NORMALIZED_MATCH_VERIFIED` status without pointing to a valid matching verification record with matching source and snapshot hash bindings, independently revalidated.
 
 ### 2.6 Confidence & Calibration (`packages/core/src/domain/confidence.ts`)
 
 - `rawModelScore`: Internal audit score (0.0 to 1.0) reported by models. Never exposed as calibrated confidence.
-- `calibratedBand`: Standardized band (`VERY_LOW`, `LOW`, `MEDIUM`, `HIGH`, `VERY_HIGH`).
+- `calibratedBand`: Standardized band (`VERY_LOW`, `LOW`, `MEDIUM`, `HIGH`, `VERY_HIGH`). Unavailable (`undefined`/`null`) by default in uncalibrated states.
 - `calibrationStatus`: `UNCALIBRATED`, `HEURISTICALLY_ESTIMATED`, `EMPIRICALLY_CALIBRATED`. Defaults to `UNCALIBRATED`.
+- **Calibration Invariant**: `calibratedBand` may ONLY be populated when `calibrationStatus === 'EMPIRICALLY_CALIBRATED'`. Uncalibrated assessments never assert calibrated confidence.
 
 ---
 
