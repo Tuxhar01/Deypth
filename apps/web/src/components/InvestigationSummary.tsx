@@ -92,144 +92,182 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
         )}
       </div>
 
-      {/* Primary Metrics Grid */}
-      <div className="metrics-grid" aria-label="Investigation summary metrics">
-        <div className="metric-card">
-          <span className="metric-label">Factual Status</span>
-          <span className="metric-value-text">{primaryClaim?.factualStatus ?? 'N/A'}</span>
-          <span className="metric-caption">Atomic claim assessment</span>
-        </div>
-
-        <div className="metric-card">
-          <span className="metric-label">Framing Status</span>
-          <span className="metric-value-text">{primaryClaim?.framingStatus ?? 'N/A'}</span>
-          <span className="metric-caption">Context &amp; omission check</span>
-        </div>
-
-        <div className="metric-card">
-          <span className="metric-label">Verified Citations</span>
-          <span className="metric-value-number">{response.citations.length}</span>
-          <span className="metric-caption">Byte-level verified</span>
-        </div>
-
-        <div className="metric-card">
-          <span className="metric-label">Sources Retrieved</span>
-          <span className="metric-value-number">{response.sources.length}</span>
-          <span className="metric-caption">Independent HTTPS snapshots</span>
-        </div>
-      </div>
-
-      {/* Executive Summary */}
-      <div className="executive-summary-card">
-        <h3 className="section-title">Investigation Summary</h3>
-        <p className="summary-paragraph">{response.summary}</p>
-
-        {response.uncertaintyNotes && (
-          <div className="uncertainty-callout">
-            <h4 className="uncertainty-title">Uncertainty &amp; Ambiguity Notes</h4>
-            <p className="uncertainty-text">{response.uncertaintyNotes}</p>
+      {/* Main 2-Column Responsive Workspace Grid */}
+      <div className="workspace-results-grid">
+        {/* Left Primary Column: Findings, Claims, Verified Citations */}
+        <div className="results-main-col">
+          {/* Executive Summary Card */}
+          <div className="executive-summary-card">
+            <div className="card-header-clean">
+              <span className="eyebrow-mini">SYNTHESIS</span>
+              <h3 className="section-title">Investigation Summary</h3>
+            </div>
+            <p className="summary-paragraph">{response.summary}</p>
           </div>
-        )}
 
-        <div className="metadata-footnote-row">
-          <span className="footnote-item">
-            <strong>Duration:</strong> {`${durationSec}s`}
-          </span>
-          <span className="footnote-item">
-            <strong>Model:</strong> {response.modelProvenance.actualModel}
-          </span>
-          <span className="footnote-item">
-            <strong>Persistence:</strong> {response.persistenceStatus}
-          </span>
-          <span className="footnote-item">
-            <strong>Evidence Sufficient:</strong> {response.hasSufficientEvidence ? 'Yes' : 'No'}
-          </span>
-        </div>
-      </div>
+          {/* Extracted Claims Section */}
+          <div className="claims-section">
+            <div className="section-header-clean">
+              <span className="eyebrow-mini">ATOMIC DECOMPOSITION</span>
+              <h3 className="section-title">{`Extracted Claims (${response.claims.length})`}</h3>
+              <p className="section-subtitle">
+                Statements evaluated separately for factual veracity and framing fidelity:
+              </p>
+            </div>
+            <div className="claims-list">
+              {response.claims.map((claim, idx) => (
+                <ClaimAssessmentCard key={claim.id} claim={claim} index={idx} />
+              ))}
+            </div>
+          </div>
 
-      {/* Claim Breakdown */}
-      <div className="claims-section">
-        <h3 className="section-title">{`Extracted Claims (${response.claims.length})`}</h3>
-        <p className="section-subtitle">
-          Statements evaluated separately for factual veracity and framing fidelity:
-        </p>
-        <div className="claims-list">
-          {response.claims.map((claim, idx) => (
-            <ClaimAssessmentCard key={claim.id} claim={claim} index={idx} />
-          ))}
-        </div>
-      </div>
+          {/* Verified Citations Section */}
+          <div className="citations-section">
+            <div className="section-header-clean">
+              <span className="eyebrow-mini">CRYPTOGRAPHIC PROOF</span>
+              <h3 className="section-title">
+                {`Verified Evidence Citations (${response.citations.length})`}
+              </h3>
+              <p className="section-subtitle">
+                Every quotation below is deterministically verified byte-by-byte against its
+                immutable snapshot:
+              </p>
+            </div>
 
-      {/* Citations Section */}
-      <div className="citations-section">
-        <div className="section-header-row">
-          <div>
-            <h3 className="section-title">
-              {`Verified Evidence Citations (${response.citations.length})`}
-            </h3>
-            <p className="section-subtitle">
-              Every quotation below is deterministically verified byte-by-byte against its immutable
-              snapshot:
-            </p>
+            {response.citations.length > 0 ? (
+              <div className="citations-list">
+                {response.citations.map((citation, idx) => (
+                  <EvidenceCitationCard key={citation.id} citation={citation} index={idx} />
+                ))}
+              </div>
+            ) : (
+              <div className="no-citations-card">
+                <p className="no-citations-title">Zero Verified Citations</p>
+                <p className="no-citations-text">
+                  No exact or normalized quotation spans could be deterministically verified for
+                  this claim from the retrieved sources. Ghostwriter never fabricates citations when
+                  corroboration is missing.
+                </p>
+              </div>
+            )}
           </div>
         </div>
 
-        {response.citations.length > 0 ? (
-          <div className="citations-list">
-            {response.citations.map((citation, idx) => (
-              <EvidenceCitationCard key={citation.id} citation={citation} index={idx} />
-            ))}
-          </div>
-        ) : (
-          <div className="no-citations-card">
-            <p className="no-citations-title">Zero Verified Citations</p>
-            <p className="no-citations-text">
-              No exact or normalized quotation spans could be deterministically verified for this
-              claim from the retrieved sources. Ghostwriter never fabricates citations when
-              corroboration is missing.
-            </p>
-          </div>
-        )}
-      </div>
+        {/* Right Secondary Column: Telemetry, Metadata, Sources, Actions */}
+        <aside className="results-sidebar-col" aria-label="Investigation Metadata and Sources">
+          {/* Telemetry & Metrics Card */}
+          <div className="telemetry-card">
+            <div className="card-header-clean">
+              <span className="eyebrow-mini">TELEMETRY</span>
+              <h4 className="telemetry-title">Investigation Metrics</h4>
+            </div>
 
-      {/* Sources Section */}
-      <div className="sources-section">
-        <h3 className="section-title">{`Retrieved Web Sources (${response.sources.length})`}</h3>
-        <p className="section-subtitle">
-          Public HTTPS pages discovered and snapshotted during the investigation:
-        </p>
-        {response.sources.length > 0 ? (
-          <div className="sources-grid">
-            {response.sources.map((src, idx) => (
-              <SourceCard key={src.id} source={src} index={idx} />
-            ))}
-          </div>
-        ) : (
-          <div className="no-sources-card">
-            <p className="no-sources-text">No independent public sources were retrieved.</p>
-          </div>
-        )}
-      </div>
+            <div className="metrics-grid" aria-label="Investigation summary metrics">
+              <div className="metric-card">
+                <span className="metric-label">Factual Status</span>
+                <span className="metric-value-text">{primaryClaim?.factualStatus ?? 'N/A'}</span>
+                <span className="metric-caption">Atomic claim assessment</span>
+              </div>
 
-      {/* Follow-up Actions Footer */}
-      <div className="summary-actions-footer">
-        <button
-          type="button"
-          onClick={onReset}
-          className="btn btn-primary btn-reset"
-          aria-label="Investigate another claim"
-        >
-          Investigate Another Claim
-        </button>
+              <div className="metric-card">
+                <span className="metric-label">Framing Status</span>
+                <span className="metric-value-text">{primaryClaim?.framingStatus ?? 'N/A'}</span>
+                <span className="metric-caption">Context &amp; omission check</span>
+              </div>
 
-        <button
-          type="button"
-          onClick={handleCopySummary}
-          className="btn btn-secondary btn-copy"
-          aria-label="Copy concise investigation report summary"
-        >
-          {copied ? 'Copied to Clipboard!' : 'Copy Report Summary'}
-        </button>
+              <div className="metric-card">
+                <span className="metric-label">Verified Citations</span>
+                <span className="metric-value-number">{response.citations.length}</span>
+                <span className="metric-caption">Byte-level verified</span>
+              </div>
+
+              <div className="metric-card">
+                <span className="metric-label">Sources Retrieved</span>
+                <span className="metric-value-number">{response.sources.length}</span>
+                <span className="metric-caption">Independent HTTPS snapshots</span>
+              </div>
+            </div>
+
+            <div className="metadata-footnote-row">
+              <span className="footnote-item">
+                <strong>Duration:</strong> {`${durationSec}s`}
+              </span>
+              <span className="footnote-item">
+                <strong>Model:</strong> {response.modelProvenance.actualModel}
+              </span>
+              <span className="footnote-item">
+                <strong>Persistence:</strong> {response.persistenceStatus}
+              </span>
+              <span className="footnote-item">
+                <strong>Evidence Sufficient:</strong>{' '}
+                {response.hasSufficientEvidence ? 'Yes' : 'No'}
+              </span>
+            </div>
+          </div>
+
+          {/* Uncertainty & Limitations Notes */}
+          {response.uncertaintyNotes && (
+            <div className="uncertainty-callout">
+              <div className="uncertainty-header">
+                <span className="warning-icon" aria-hidden="true">
+                  ⚠
+                </span>
+                <h4 className="uncertainty-title">Uncertainty &amp; Ambiguity Notes</h4>
+              </div>
+              <p className="uncertainty-text">{response.uncertaintyNotes}</p>
+            </div>
+          )}
+
+          {/* Retrieved Sources Section */}
+          <div className="sources-section">
+            <div className="section-header-clean">
+              <span className="eyebrow-mini">ARCHIVED PROVENANCE</span>
+              <h4 className="section-title">{`Retrieved Web Sources (${response.sources.length})`}</h4>
+              <p className="section-subtitle">
+                Public HTTPS pages discovered and snapshotted during the investigation:
+              </p>
+            </div>
+
+            {response.sources.length > 0 ? (
+              <div className="sources-grid">
+                {response.sources.map((src, idx) => (
+                  <SourceCard key={src.id} source={src} index={idx} />
+                ))}
+              </div>
+            ) : (
+              <div className="no-sources-card">
+                <p className="no-sources-text">No independent public sources were retrieved.</p>
+              </div>
+            )}
+          </div>
+
+          {/* Follow-up Actions Footer */}
+          <div className="summary-actions-sidebar">
+            <button
+              type="button"
+              onClick={onReset}
+              className="btn btn-primary btn-reset"
+              aria-label="Investigate another claim"
+            >
+              <span>Investigate Another Claim</span>
+              <span className="btn-icon" aria-hidden="true">
+                ↺
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCopySummary}
+              className="btn btn-secondary btn-copy"
+              aria-label="Copy concise investigation report summary"
+            >
+              <span>{copied ? 'Copied to Clipboard!' : 'Copy Report Summary'}</span>
+              <span className="btn-icon" aria-hidden="true">
+                {copied ? '✓' : '⧉'}
+              </span>
+            </button>
+          </div>
+        </aside>
       </div>
     </section>
   );

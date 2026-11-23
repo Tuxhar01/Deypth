@@ -445,4 +445,79 @@ describe('Ghostwriter v2 Frontend UI Suite (Step 6B)', () => {
     expect(inputHtml).toContain('aria-atomic="true"');
     expect(inputHtml).toContain('for="claim-text-input"');
   });
+
+  // 15. Premium SaaS Hero Section
+  it('15. Premium SaaS Hero: renders editorial headline, supporting proposition, CTAs, and signal synthesizer visual', () => {
+    const html = renderToString(React.createElement(HomePage));
+
+    expect(html).toContain('Truth is rarely the whole story.');
+    expect(html).toContain('Ghostwriter reconstructs the context behind online claims');
+    expect(html).toContain('Investigate a Claim');
+    expect(html).toContain('See How It Works');
+    expect(html).toContain('Byte-Exact Quotation Proof');
+    expect(html).toContain('Immutable SHA-256 Snapshots');
+    expect(html).toContain('THE SIGNAL LAB · EVIDENCE SYNTHESIZER 2.0');
+    expect(html).toContain('BYTE-EXACT SPAN MATCH');
+  });
+
+  // 16. Scroll Storytelling ("From Claim to Evidence")
+  it('16. Scroll Storytelling: renders 5-stage interactive verification trail with code window and phase tabs', () => {
+    const html = renderToString(React.createElement(HomePage));
+
+    expect(html).toContain('From Circulating Claim to Verifiable Truth');
+    expect(html).toContain('01');
+    expect(html).toContain('INGESTION &amp; DECOMPOSITION');
+    expect(html).toContain('02');
+    expect(html).toContain('SOURCE DISCOVERY');
+    expect(html).toContain('03');
+    expect(html).toContain('HTTPS SNAPSHOT HASHING');
+    expect(html).toContain('04');
+    expect(html).toContain('CONTEXTUAL COMPARISON');
+    expect(html).toContain('05');
+    expect(html).toContain('DETERMINISTIC VERIFICATION');
+    expect(html).toContain('ATOMIC EXTRACTION RECORD');
+  });
+
+  // 17. Architecture Differentiation Matrix
+  it('17. Differentiation Matrix: renders comparison table contrasting Ghostwriter against standard chatbots', () => {
+    const html = renderToString(React.createElement(HomePage));
+
+    expect(html).toContain('Engineered for Verification, Not Opinion');
+    expect(html).toContain('Standard Fact-Checkers &amp; Chatbots');
+    expect(html).toContain('Ghostwriter Signal Lab');
+    expect(html).toContain(
+      'Dual-axis assessment: Atomic Factual Veracity separate from Framing Fidelity.',
+    );
+    expect(html).toContain(
+      'Deterministic byte-offset verification against immutable source snapshots.',
+    );
+  });
+
+  // 18. 2-Column Responsive Workspace Grid
+  it('18. 2-Column Workspace Grid: structures investigation results with main findings and telemetry sidebar', () => {
+    const html = renderToString(
+      React.createElement(InvestigationSummary, {
+        response: mockCompletedResponse,
+        onReset: () => {},
+      }),
+    );
+
+    expect(html).toContain('workspace-results-grid');
+    expect(html).toContain('results-main-col');
+    expect(html).toContain('results-sidebar-col');
+    expect(html).toContain('telemetry-card');
+    expect(html).toContain('Investigation Metrics');
+  });
+
+  // 19. Site Header & Footer Landmarks
+  it('19. Site Header & Footer: renders full navigation, brand crosshairs, and buildathon guarantees', () => {
+    const html = renderToString(React.createElement(HomePage));
+
+    expect(html).toContain('brand-mark');
+    expect(html).toContain('Investigation Workspace');
+    expect(html).toContain('Verification Trail');
+    expect(html).toContain('Signal Architecture');
+    expect(html).toContain('Target Submission: December 15, 2026');
+    expect(html).toContain('Deterministic Evidence Verification Architecture');
+  });
 });

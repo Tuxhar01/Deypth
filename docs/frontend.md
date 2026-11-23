@@ -1,46 +1,78 @@
-# Ghostwriter v2 — Interactive Frontend Reference (Step 6B)
+# Ghostwriter v2 — Premium SaaS Frontend & Motion System (Step 6C)
 
-_Document version: 2.0.0 — Step 6B: Interactive Investigation Frontend_
+_Document version: 2.1.0 — Step 6C: Premium SaaS Visual Redesign + Motion System_
 
-This document specifies the user interface and frontend architecture for Ghostwriter v2, implemented using Next.js 15 App Router (`apps/web`).
-
----
-
-## 1. Overview & Architectural Direction
-
-Ghostwriter v2 is designed as a serious evidence investigation platform, engineered specifically to reconstruct missing context, omitted evidence, and misleading framing with deterministic verification.
-
-Rather than presenting a chatbot or conversational interface, the frontend provides a dedicated investigation workspace:
-
-- **Evidence-First Transparency**: Every quotation displayed is deterministically verified byte-by-byte against an immutable HTTPS snapshot hash.
-- **Honest Pipeline Representation**: Synchronous investigation progress is communicated honestly with real elapsed time and pipeline execution phases, with zero simulated or fake progress percentages.
-- **Strict Fault Isolation**: Partial upstream provider incidents (e.g. transient model service spikes) and total outages are rendered explicitly; technical errors are never masked as lack of evidence.
-- **Accessibility & Contrast**: Built with accessible landmarks (`main`, `header`, `section`, `article`, `blockquote`), live regions (`aria-live="polite"`), high-contrast badges, keyboard shortcuts (`Ctrl+Enter`), and reduced-motion compliance.
+This document specifies the user interface, motion system, and component architecture for Ghostwriter v2, implemented using Next.js 15 App Router (`apps/web`).
 
 ---
 
-## 2. Component Architecture
+## 1. Design Concept: "The Signal Lab"
 
-The frontend components are organized under `apps/web/src/components/`:
+Ghostwriter v2 is designed as a serious evidence investigation terminal, engineered specifically to separate real evidence signals from noise, viral framing, and contextual omissions.
+
+Rather than presenting a chatbot or generic AI dashboard, the platform fuses:
+
+- **High-End Intelligence Software**: Precision crosshairs, telemetry readouts, cryptographic hashes, and radar scanning.
+- **Investigative Journalism Rigor**: Dual-axis assessment separating factual truth from framing fidelity.
+- **Modern Premium SaaS Aesthetics**: Influenced by the restrained polish of Linear, Raycast, and Stripe.
+
+---
+
+## 2. Color & Typography Tokens
+
+### 2.1 Color Palette
+
+- **Background Surfaces**:
+  - Deep Graphite Canvas: `#07090E`
+  - Surface Base: `#0A0E17`
+  - Elevated Terminal Surfaces: `#101622` / `#161E2E`
+  - Input Background: `#080C14`
+- **Text & Content**:
+  - Primary Soft White: `#F4F6FA`
+  - Secondary Slate: `#94A1B5`
+  - Muted Technical Labels: `#637188`
+- **Signature Accents**:
+  - Electric Periwinkle: `#8B8CFF` (`rgba(139, 140, 255, 0.18)` ambient glow)
+  - Icy Cyan: `#70E1E8` (`rgba(112, 225, 232, 0.16)` accent glow)
+- **Semantic Accents**:
+  - Restrained Emerald (Factually Accurate / Verified): `#10B981` / `#34D399`
+  - Warm Amber (Context Gaps / Partial Failure): `#F59E0B` / `#FBBF24`
+  - Refined Coral (Inaccurate / Errors): `#EF4444` / `#F87171`
+  - Clear Blue (Neutral / Insufficient Evidence): `#0284C7` / `#38BDF8`
+
+### 2.2 Typography
+
+- **Headings**: Editorial display typography with tight tracking (`-0.035em`), high contrast, and smooth gradient text fills (`linear-gradient(135deg, #FFFFFF, #E0E7FF 60%, #8B8CFF 100%)`).
+- **Body Text**: High-contrast, legible sans-serif (`1.05rem`, `line-height: 1.65`).
+- **Technical Provenance**: Monospace formatting (`ui-monospace`, SFMono, Consolas) for SHA-256 hashes, byte offset ranges (`[startOffset – endOffset]`), and duration timers.
+
+---
+
+## 3. Coordinated Component Architecture
 
 ```
 apps/web/src/
 ├── app/
-│   ├── api/
-│   │   └── investigations/
-│   │       └── route.ts              # Backend API route (POST /api/investigations)
-│   ├── globals.css                   # High-contrast, responsive styling & theme variables
-│   ├── layout.tsx                    # Root layout with metadata & landmark structure
-│   └── page.tsx                      # Main page hosting workspace & context gap principles
+│   ├── api/investigations/route.ts   # Backend API route (POST /api/investigations)
+│   ├── globals.css                   # Complete design system, tokens, and GPU animations
+│   ├── layout.tsx                    # Root layout with metadata and landmarks
+│   └── page.tsx                      # Primary page hosting landing experience & workspace
 ├── components/
+│   ├── SiteHeader.tsx                # Glassmorphism navigation with crosshair brand mark
+│   ├── HeroSection.tsx               # Editorial headline, proposition, CTAs, trust strip
+│   ├── HeroSignalVisual.tsx          # "The Signal Lab" SVG/CSS terminal visualizer
 │   ├── InvestigationWorkspace.tsx    # State coordinator & network lifecycle orchestrator
-│   ├── ClaimInput.tsx                # Textarea, char counter, sample button, validation
-│   ├── InvestigationProgress.tsx     # Active timer, honest pipeline phase disclosure, abort
-│   ├── InvestigationSummary.tsx      # Verdict banner, metrics grid, provenance, summary
+│   ├── ClaimInput.tsx                # Refined textarea, character counter, sample claim chips
+│   ├── InvestigationProgress.tsx     # Monospace digital timer, radar sweep, pipeline phase pills
+│   ├── InvestigationSummary.tsx      # 2-column wide desktop report with telemetry sidebar
 │   ├── ClaimAssessmentCard.tsx       # Extracted claim veracity & framing cards
-│   ├── EvidenceCitationCard.tsx      # Verified quotation block, safe external link, SHA-256
+│   ├── EvidenceCitationCard.tsx      # Blockquote quotation, exact match badge, SHA-256 disclosure
 │   ├── SourceCard.tsx                # Retrieved HTTPS source cards, trust tier, snapshot hash
-│   └── InvestigationError.tsx        # Structured error handler (503, 504, 400, network error)
+│   ├── InvestigationError.tsx        # Structured error handler (503, 504, 400, network error)
+│   ├── ScrollStorytelling.tsx        # "From Claim to Evidence" 5-stage interactive journey
+│   ├── DifferentiationMatrix.tsx     # Architecture table contrasting Ghostwriter vs chatbots
+│   ├── ContextGapsSection.tsx        # The 5 structural context-gap categories
+│   └── SiteFooter.tsx                # Silicon Valley Buildathon 2026 footer & guarantees
 └── lib/
     ├── api-types.ts                  # Zod request, response, citation, source, and error schemas
     ├── env.ts                        # Client & server environment configuration loader
@@ -50,106 +82,73 @@ apps/web/src/
 
 ---
 
-## 3. User Flow
+## 4. Motion System & Micro-Interactions
 
-1. **Claim Submission**:
-   - The user enters a statement or circulates a claim in the input textarea (up to 5,000 characters).
-   - Alternatively, the user can click "Use NASA sample claim" for immediate testing.
-   - Validation ensures empty or whitespace-only inputs cannot be submitted.
-   - The user triggers the investigation via the "Start Investigation" button or by pressing `Ctrl+Enter` (or `Cmd+Enter`).
+Built with hardware-accelerated CSS keyframes and React state hooks, ensuring 60fps performance and zero bundle bloat:
 
-2. **Investigation Activity**:
-   - The UI transitions to the loading state (`InvestigationProgress`).
-   - A live elapsed timer tracks execution time in seconds.
-   - The interface explains the 5 synchronous execution phases:
-     `1. Claim Extraction → 2. Source Discovery → 3. HTTPS Snapshots → 4. AI Comparison → 5. Deterministic Verification`
-   - If execution approaches 38 seconds, a warning indicates the server's 50-second execution deadline is nearing.
-   - A "Cancel Waiting" button allows aborting the browser request.
-
-3. **Result Presentation**:
-   - **Completed (`COMPLETED`)**: Displays verified quotations, source titles, safe external links (`target="_blank"` with `rel="noopener noreferrer"`), atomic claim assessments, and cryptographic provenance disclosures.
-   - **Partial Technical Errors (`PARTIAL_FAILURE`)**: Displays verified evidence recovered from surviving sources while warning that one or more sources failed due to upstream provider errors.
-   - **Insufficient Evidence (`INSUFFICIENT_EVIDENCE`)**: Explicitly clarifies that independent sources did not contain corroborating evidence, reinforcing that absence of evidence is not proof that the statement is false.
-
-4. **Follow-Up Actions**:
-   - "Investigate Another Claim": Resets the workspace to the input form, ready for a new statement.
-   - "Copy Report Summary": Copies a clean text summary of the investigation to the user's clipboard.
+1. **The Signal Radar Sweep**: An animated circular radar pulse in `HeroSignalVisual` and `InvestigationProgress`.
+2. **Signal Flow Tracks**: Dashed SVG coordinate paths with flowing periwinkle and cyan dash arrays representing real-time evidence streaming into the verification core.
+3. **Interactive Storytelling Timeline**: Step-synced tab navigation (`01` through `05`) transitioning between narrative explanations and live code telemetry.
+4. **Precision Focus Treatment**: Textarea and input controls feature periwinkle ring glows (`box-shadow: 0 0 0 3px var(--accent-periwinkle-glow)`).
+5. **Reduced-Motion Preference**: Fully complies with `prefers-reduced-motion: reduce`, dropping animation durations to `0.01ms` while preserving layout and readability.
 
 ---
 
-## 4. Local Development & Environment Setup
+## 5. Premium Investigation Workspace (2-Column Desktop Layout)
 
-### 4.1 Prerequisites
+Once an investigation concludes, results are presented in a wide (`max-width: 1320px`), responsive 2-column grid:
 
-- Node.js 18+ or 20+
-- pnpm 9+ or 10+
-- API Keys:
-  - `GEMINI_API_KEY`: Google Gemini API key
-  - `TAVILY_API_KEY`: Tavily Search API key
+- **Left Primary Column (~65% width)**:
+  - **Verdict Header**: High-level verdict badge (`COMPLETED`, `PARTIAL_FAILURE`, `INSUFFICIENT_EVIDENCE`).
+  - **Executive Summary**: Clear analytical synthesis of the investigation findings.
+  - **Extracted Claims**: Atomic claims breaking down factual accuracy vs framing distortions.
+  - **Verified Evidence Citations**: Emerald-bordered blockquotes, exact match verification badges, verified outlet links, and collapsible cryptographic provenance disclosures (`startOffset`, `endOffset`, span SHA-256).
+- **Right Telemetry Sidebar (~35% width)**:
+  - **Investigation Metrics**: Factual status, framing status, duration in seconds, model provenance (`gemini-3.1-flash-lite`), persistence status.
+  - **Partial Failure Warning**: Alert for transient provider errors on secondary sources while highlighting preserved evidence.
+  - **Uncertainty Notes**: Calibrated ambiguity and limitation disclosures.
+  - **Retrieved Web Sources**: HTTPS source documents, editorial authority tiers, and snapshot SHA-256 hashes.
+  - **Action Controls**: "Investigate Another Claim" and "Copy Report Summary" with instant copy feedback.
 
-### 4.2 Critical Environment Configuration Note
+---
 
-Next.js App Router loads environment variables from the application directory during local execution (`apps/web/.env.local`).
+## 6. Local Development & Verification
 
-> [!IMPORTANT]
-> If credentials exist only in the monorepo root `.env.local`, Next.js may return `CONFIGURATION_ERROR` (HTTP 503) during browser requests.
->
-> **Solution**: Ensure your keys are defined in:
-> `apps/web/.env.local`
->
-> Example `apps/web/.env.local`:
->
-> ```env
-> GEMINI_API_KEY=your_gemini_api_key_here
-> TAVILY_API_KEY=your_tavily_api_key_here
-> SEARCH_PROVIDER=tavily
-> ```
->
-> _Note: Never commit `.env.local` to version control._
+### 6.1 Prerequisites & Keys
 
-### 4.3 Starting the Development Server
+Ensure credentials exist in `apps/web/.env.local`:
 
-```bash
-# From workspace root
-pnpm --dir apps/web dev
+```env
+GEMINI_API_KEY=your_gemini_api_key_here
+TAVILY_API_KEY=your_tavily_api_key_here
+SEARCH_PROVIDER=tavily
 ```
 
-The web interface will be available at:
-`http://localhost:3000`
-
-### 4.4 Running Quality Gates
+### 6.2 Quality Verification Commands
 
 ```bash
 # Typecheck all packages
 pnpm typecheck
 
-# Run web test suite
-pnpm --filter @ghostwriter/web test
+# Run full Vitest suite (including UI tests)
+pnpm test
 
 # Lint codebase
 pnpm lint
 
-# Verify formatting
+# Check code formatting
 pnpm format:check
 
-# Production build
+# Next.js production build
 pnpm build
 ```
 
 ---
 
-## 5. Security & Verification Guarantees
+## 7. Accessibility & Security Guarantees
 
-1. **Zero Client Secrets**: No provider keys (`GEMINI_API_KEY`, `TAVILY_API_KEY`) are exposed to the client. No keys use `NEXT_PUBLIC_`.
-2. **Safe Link Attributes**: All outbound source links enforce `target="_blank"` and `rel="noopener noreferrer"`.
-3. **No Unsafe HTML**: Quotations and server summaries are rendered as plain text within standard React JSX, preventing XSS.
-4. **Deterministic Integrity**: Quotations are never generated client-side. The UI only renders citations validated with `EXACT_MATCH_VERIFIED` or `NORMALIZED_MATCH_VERIFIED` by the backend.
-5. **No Synthetic Ticks**: Loading states reflect the architectural reality of synchronous execution and do not simulate artificial progress.
-
----
-
-## 6. Known Limitations & Deployment Scope
-
-- **Synchronous Execution Model**: The backend executes search, retrieval, and AI comparison synchronously in a single HTTP request (typically 20–45s). It requires a hosting environment that supports execution durations of at least 60 seconds (such as a Node.js container or serverless function with high timeout limits).
-- **In-Process Concurrency Limit**: The backend enforces an in-memory guard (`MAX_CONCURRENT_INVESTIGATIONS = 2`) to protect process memory. Public multi-tenant deployments require distributed queueing and rate limiting.
-- **Provider Demand Spikes**: Upstream AI providers (such as Gemini Flash) may return HTTP 503 during peak load. The frontend gracefully surfaces these as retryable upstream incidents rather than corrupted results.
+1. **Semantic Landmarks**: `<main id="main-content">`, `<header role="banner">`, `<footer role="contentinfo">`, `<section>`, `<article>`, `<aside>`, and `<blockquote>`.
+2. **Keyboard Navigation**: Form inputs support `⌘ + Enter` / `Ctrl + Enter` submission. Full focus rings are enabled on all interactive elements.
+3. **Safe Outbound Links**: All external source links strictly enforce `target="_blank"` and `rel="noopener noreferrer"`.
+4. **Deterministic Integrity**: The frontend never invents or renders citations client-side. Only quotes validated with `EXACT_MATCH_VERIFIED` or `NORMALIZED_MATCH_VERIFIED` by the backend are displayed.
+5. **Zero Client Secrets**: No API keys are exposed to the client bundle.

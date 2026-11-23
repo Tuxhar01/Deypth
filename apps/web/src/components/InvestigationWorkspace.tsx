@@ -170,7 +170,7 @@ export function InvestigationWorkspace() {
   };
 
   return (
-    <div className="investigation-workspace">
+    <div className="investigation-workspace" id="workspace">
       {status === 'idle' && (
         <ClaimInput initialValue={submittedClaim} isLoading={false} onSubmit={startInvestigation} />
       )}
