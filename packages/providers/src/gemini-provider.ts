@@ -41,7 +41,7 @@ export class GeminiLLMProvider implements ILLMProvider {
       /\/+$/,
       '',
     );
-    this.defaultTimeoutMs = options.defaultTimeoutMs ?? 60000;
+    this.defaultTimeoutMs = options.defaultTimeoutMs ?? 25000;
     this.fetchFn = options.fetchFn ?? globalThis.fetch;
   }
 
@@ -76,7 +76,7 @@ export class GeminiLLMProvider implements ILLMProvider {
     }
     this.lastActualModel = resolvedModel;
 
-    const maxRetries = 3;
+    const maxRetries = 1;
     let lastError: Error | null = null;
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -108,7 +108,7 @@ export class GeminiLLMProvider implements ILLMProvider {
         }
 
         if (attempt < maxRetries) {
-          await new Promise((r) => setTimeout(r, 1000 * Math.pow(2, attempt)));
+          await new Promise((r) => setTimeout(r, 800));
           continue;
         }
         throw lastError;
@@ -129,6 +129,15 @@ export class GeminiLLMProvider implements ILLMProvider {
           resolvedModel !== 'gemini-3.1-flash-lite'
         ) {
           resolvedModel = 'gemini-3.1-flash-lite';
+          this.lastActualModel = resolvedModel;
+          continue;
+        }
+
+        // If experiencing a temporary 503 demand spike, try gemini-flash-lite-latest fallback if on gemini-3.1-flash-lite
+        if (response.status === 503 && attempt === 0 && resolvedModel === 'gemini-3.1-flash-lite') {
+          resolvedModel = 'gemini-flash-lite-latest';
+          this.lastActualModel = resolvedModel;
+          await new Promise((r) => setTimeout(r, 500));
           continue;
         }
 
@@ -142,7 +151,7 @@ export class GeminiLLMProvider implements ILLMProvider {
 
         const isRetryable = response.status >= 500;
         if (isRetryable && attempt < maxRetries) {
-          await new Promise((r) => setTimeout(r, 1000 * Math.pow(2, attempt)));
+          await new Promise((r) => setTimeout(r, 800));
           continue;
         }
 

@@ -60,6 +60,7 @@ All successful investigations return HTTP 200 with `schemaVersion: "2.0.0"`.
 - **`investigationId`**: Unique investigation session UUID.
 - **`status`**: High-level outcome:
   - `COMPLETED`: Investigation executed and retrieved verified evidence citations.
+  - `PARTIAL_FAILURE`: Investigation completed with verified evidence citations, but one or more sources could not be evaluated due to transient upstream provider errors.
   - `INSUFFICIENT_EVIDENCE`: Investigation executed but could not discover exact verifiable quotations.
   - `FAILED`: Fatal internal error occurred.
 - **`submittedText`**: The original validated claim text.
@@ -134,17 +135,19 @@ All successful investigations return HTTP 200 with `schemaVersion: "2.0.0"`.
 
 Errors conform to `InvestigationErrorResponseSchema`:
 
-| HTTP Status                    | Error Code               | Description                                                                                                        |
-| :----------------------------- | :----------------------- | :----------------------------------------------------------------------------------------------------------------- |
-| **400 Bad Request**            | `MALFORMED_JSON`         | Request body could not be parsed as valid JSON.                                                                    |
-| **400 Bad Request**            | `VALIDATION_ERROR`       | Empty text, whitespace-only, or text exceeding 5,000 characters.                                                   |
-| **413 Payload Too Large**      | `PAYLOAD_TOO_LARGE`      | Raw request body exceeds 32 KB.                                                                                    |
-| **415 Unsupported Media Type** | `UNSUPPORTED_MEDIA_TYPE` | Missing or non-`application/json` Content-Type header.                                                             |
-| **503 Service Unavailable**    | `CONFIGURATION_ERROR`    | Required server credentials (`GEMINI_API_KEY`, Search key) are missing.                                            |
-| **503 Service Unavailable**    | `SERVER_BUSY`            | Instance is at maximum concurrent execution capacity (`MAX_CONCURRENT_INVESTIGATIONS`). Includes `Retry-After: 5`. |
-| **503 Service Unavailable**    | `PROVIDER_AUTH_ERROR`    | Upstream provider authentication failed (e.g. invalid Gemini/Tavily API key).                                      |
-| **503 Service Unavailable**    | `PROVIDER_RATE_LIMIT`    | Upstream LLM provider rate limit exceeded. Includes `Retry-After: 10`.                                             |
-| **500 Internal Server Error**  | `INTERNAL_ERROR`         | Unexpected unhandled server exception. Stack traces are sanitized.                                                 |
+| HTTP Status                    | Error Code                      | Description                                                                                                        |
+| :----------------------------- | :------------------------------ | :----------------------------------------------------------------------------------------------------------------- |
+| **400 Bad Request**            | `MALFORMED_JSON`                | Request body could not be parsed as valid JSON.                                                                    |
+| **400 Bad Request**            | `VALIDATION_ERROR`              | Empty text, whitespace-only, or text exceeding 5,000 characters.                                                   |
+| **413 Payload Too Large**      | `PAYLOAD_TOO_LARGE`             | Raw request body exceeds 32 KB.                                                                                    |
+| **415 Unsupported Media Type** | `UNSUPPORTED_MEDIA_TYPE`        | Missing or non-`application/json` Content-Type header.                                                             |
+| **503 Service Unavailable**    | `CONFIGURATION_ERROR`           | Required server credentials (`GEMINI_API_KEY`, Search key) are missing.                                            |
+| **503 Service Unavailable**    | `SERVER_BUSY`                   | Instance is at maximum concurrent execution capacity (`MAX_CONCURRENT_INVESTIGATIONS`). Includes `Retry-After: 5`. |
+| **503 Service Unavailable**    | `PROVIDER_AUTH_ERROR`           | Upstream provider authentication failed (e.g. invalid Gemini/Tavily API key).                                      |
+| **503 Service Unavailable**    | `PROVIDER_RATE_LIMIT`           | Upstream LLM provider rate limit exceeded. Includes `Retry-After: 10`.                                             |
+| **503 Service Unavailable**    | `UPSTREAM_PROVIDER_UNAVAILABLE` | Upstream AI provider is temporarily unavailable or experiencing high demand (503). Includes `Retry-After: 5`.      |
+| **504 Gateway Timeout**        | `DEADLINE_EXCEEDED`             | Investigation exceeded server-side deadline threshold (50s).                                                       |
+| **500 Internal Server Error**  | `INTERNAL_ERROR`                | Unexpected unhandled server exception. Stack traces are sanitized.                                                 |
 
 ---
 

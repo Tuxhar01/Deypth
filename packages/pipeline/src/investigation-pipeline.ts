@@ -20,6 +20,7 @@ import { ClaimExtractionStage } from './stages/claim-extraction';
 import { ClaimRelationshipAnalysisStage } from './stages/claim-relationship-analysis';
 import {
   ClaimSourceComparisonStage,
+  type ClaimSourceComparisonMetrics,
   type SafeComparisonDiagnostic,
 } from './stages/claim-source-comparison';
 import { DeterministicVerificationStage } from './stages/deterministic-verification';
@@ -48,6 +49,7 @@ export interface InvestigationExecutionResult {
   persistenceStatus: 'PERSISTED' | 'TRANSIENT_NON_PERSISTED' | 'PERSISTENCE_FAILED';
   pipelineRun: PipelineRun;
   diagnostics?: SafeComparisonDiagnostic[];
+  comparisonMetrics?: ClaimSourceComparisonMetrics;
 }
 
 export class InvestigationPipeline {
@@ -186,26 +188,34 @@ export class InvestigationPipeline {
     );
 
     // Stage 7: Claim-Source Comparison
-    if (process.env['GHOSTWRITER_DIAGNOSTICS'] === 'true') {
-      console.log(
-        `[PIPELINE:STAGE_7_ENTRY] Claims: ${claims.length}, Sources: ${sources.length}, Snapshots in map: ${collectionStage.snapshotsBySourceId.size}`,
-      );
-    }
     const comparisonStage = new ClaimSourceComparisonStage(
       this.llmProvider,
       collectionStage.snapshotsBySourceId,
     );
-    const { comparisons } = await recordStage('CLAIM_SOURCE_COMPARISON', async () =>
-      comparisonStage.executeStage({
+    const { comparisons } = await recordStage('CLAIM_SOURCE_COMPARISON', async () => {
+      const output = await comparisonStage.executeStage({
         claims,
         sources,
-      }),
-    );
-    if (process.env['GHOSTWRITER_DIAGNOSTICS'] === 'true') {
-      console.log(
-        `[PIPELINE:STAGE_7_EXIT] Comparisons returned: ${comparisons.length}, Diagnostics recorded: ${comparisonStage.diagnostics.length}`,
-      );
-    }
+      });
+
+      // Check if all attempted comparisons failed due to technical provider issues
+      const { attemptedComparisons, successfulComparisons, failedComparisons, failureReasons } =
+        comparisonStage.metrics;
+
+      if (
+        sources.length > 0 &&
+        attemptedComparisons > 0 &&
+        successfulComparisons === 0 &&
+        failedComparisons > 0
+      ) {
+        const primaryReason = failureReasons[0]?.error ?? 'Upstream AI provider unavailable';
+        throw new Error(
+          `All ${failedComparisons} evidence comparison(s) failed due to upstream AI provider errors: ${primaryReason}`,
+        );
+      }
+
+      return output;
+    });
 
     // Stage 8: Missing Context Detection
     const gapStage = new MissingContextDetectionStage();
@@ -257,6 +267,14 @@ export class InvestigationPipeline {
         sources.length === 0
           ? 'No accessible, relevant evidence sources could be discovered or retrieved.'
           : 'Retrieved sources did not contain exact verifiable quotations confirming or refuting the claim(s).',
+      );
+    }
+    if (
+      comparisonStage.metrics.failedComparisons > 0 &&
+      comparisonStage.metrics.successfulComparisons > 0
+    ) {
+      uncertaintyList.push(
+        `Technical notice: ${comparisonStage.metrics.failedComparisons} of ${comparisonStage.metrics.totalSources} evidence source(s) could not be evaluated due to temporary AI provider unavailability.`,
       );
     }
     if (verificationResult.uncertaintyNotes && verificationResult.uncertaintyNotes.length > 0) {
@@ -315,6 +333,7 @@ export class InvestigationPipeline {
       persistenceStatus: persistenceResult.persistenceStatus,
       pipelineRun,
       diagnostics: comparisonStage.diagnostics,
+      comparisonMetrics: comparisonStage.metrics,
     };
   }
 }

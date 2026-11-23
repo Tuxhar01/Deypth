@@ -108,6 +108,25 @@ export type SourceQualityAnalysisOutput = z.infer<typeof SourceQualityAnalysisOu
 // ============================================================================
 // STAGE 7: CLAIM-SOURCE COMPARISON CONTRACT
 // ============================================================================
+export const ComparisonFailureRecordSchema = z.object({
+  sourceId: z.string(),
+  sourceUrl: z.string(),
+  error: z.string(),
+  isTimeout: z.boolean(),
+  isRateLimit: z.boolean(),
+  isDemandSpike: z.boolean(),
+});
+export type ComparisonFailureRecord = z.infer<typeof ComparisonFailureRecordSchema>;
+
+export const ClaimSourceComparisonMetricsSchema = z.object({
+  totalSources: z.number(),
+  attemptedComparisons: z.number(),
+  successfulComparisons: z.number(),
+  failedComparisons: z.number(),
+  failureReasons: z.array(ComparisonFailureRecordSchema),
+});
+export type ClaimSourceComparisonMetrics = z.infer<typeof ClaimSourceComparisonMetricsSchema>;
+
 export const ClaimSourceComparisonInputSchema = z.object({
   claims: z.array(AtomicClaimSchema),
   sources: z.array(EvidenceSourceSchema),
@@ -116,6 +135,7 @@ export type ClaimSourceComparisonInput = z.infer<typeof ClaimSourceComparisonInp
 
 export const ClaimSourceComparisonOutputSchema = z.object({
   comparisons: z.array(ClaimSourceComparisonSchema),
+  metrics: ClaimSourceComparisonMetricsSchema.optional(),
 });
 export type ClaimSourceComparisonOutput = z.infer<typeof ClaimSourceComparisonOutputSchema>;
 

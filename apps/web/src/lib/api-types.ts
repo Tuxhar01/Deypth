@@ -93,7 +93,7 @@ export const InvestigationResponseSchema = z.object({
   schemaVersion: z.literal('2.0.0'),
   requestId: z.string(),
   investigationId: z.string().uuid(),
-  status: z.enum(['COMPLETED', 'INSUFFICIENT_EVIDENCE', 'FAILED']),
+  status: z.enum(['COMPLETED', 'INSUFFICIENT_EVIDENCE', 'PARTIAL_FAILURE', 'FAILED']),
   submittedText: z.string(),
   generatedAt: z.string(),
   durationMs: z.number().int().nonnegative(),

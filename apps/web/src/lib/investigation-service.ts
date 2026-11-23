@@ -3,6 +3,7 @@ import {
   createSearchProvider,
   GeminiAuthError,
   GeminiLLMProvider,
+  GeminiProviderError,
   GeminiRateLimitError,
   SafeContentFetchProvider,
   SearchAuthError,
@@ -143,9 +144,15 @@ export function formatFrontendResponse(params: {
   }
 
   // Determine high-level outcome status
+  const hasPartialTechnicalFailure =
+    (result.comparisonMetrics?.failedComparisons ?? 0) > 0 &&
+    (result.comparisonMetrics?.successfulComparisons ?? 0) > 0;
+
   let status: InvestigationResponse['status'] = 'COMPLETED';
   if (pipelineRun.hasFailed) {
     status = 'FAILED';
+  } else if (hasPartialTechnicalFailure) {
+    status = 'PARTIAL_FAILURE';
   } else if (!report.hasSufficientEvidence || citations.length === 0) {
     status = 'INSUFFICIENT_EVIDENCE';
   }
@@ -193,7 +200,7 @@ export function createProductionPipeline(options: InvestigationExecutionOptions 
   const geminiProvider = new GeminiLLMProvider({
     apiKey: process.env['GEMINI_API_KEY'],
     model: configuredModel,
-    defaultTimeoutMs: 60000,
+    defaultTimeoutMs: 25000,
   });
 
   const modelProvenance = geminiProvider.getModelProvenance();
@@ -202,8 +209,8 @@ export function createProductionPipeline(options: InvestigationExecutionOptions 
     llmProvider: geminiProvider,
     searchProvider: createSearchProvider(),
     fetchProvider: new SafeContentFetchProvider({ maxBytes: 1024 * 1024 }),
-    maxCandidatesPerClaim: 5,
-    fetchTimeoutMs: 15000,
+    maxCandidatesPerClaim: 3,
+    fetchTimeoutMs: 10000,
   });
 
   return { pipeline, modelProvenance };
@@ -325,7 +332,22 @@ export async function executeInvestigationRequest(
 
   try {
     const { pipeline, modelProvenance } = createProductionPipeline(options);
-    const result = await pipeline.runInvestigation(text);
+    const deadlineMs = Number(process.env['INVESTIGATION_DEADLINE_MS']) || 50000;
+    let timerId: ReturnType<typeof setTimeout> | undefined;
+    const deadlinePromise = new Promise<never>((_, reject) => {
+      timerId = setTimeout(() => {
+        const deadlineErr = new Error(`Investigation exceeded deadline of ${deadlineMs}ms`);
+        deadlineErr.name = 'InvestigationDeadlineExceededError';
+        reject(deadlineErr);
+      }, deadlineMs);
+    });
+
+    let result: InvestigationExecutionResult;
+    try {
+      result = await Promise.race([pipeline.runInvestigation(text), deadlinePromise]);
+    } finally {
+      if (timerId) clearTimeout(timerId);
+    }
     const durationMs = Date.now() - startTime;
 
     if (result.pipelineRun.hasFailed) {
@@ -340,13 +362,25 @@ export async function executeInvestigationRequest(
           error: errorMsg,
         }),
       );
+      const isUpstreamUnavailable =
+        errorMsg.toLowerCase().includes('upstream') ||
+        errorMsg.includes('503') ||
+        errorMsg.includes('502') ||
+        errorMsg.toLowerCase().includes('high demand') ||
+        errorMsg.toLowerCase().includes('rate limit') ||
+        errorMsg.toLowerCase().includes('timeout') ||
+        errorMsg.toLowerCase().includes('provider');
+
       return {
-        status: 500,
+        status: isUpstreamUnavailable ? 503 : 500,
         body: {
-          error: 'PIPELINE_EXECUTION_FAILED',
+          error: isUpstreamUnavailable
+            ? 'UPSTREAM_PROVIDER_UNAVAILABLE'
+            : 'PIPELINE_EXECUTION_FAILED',
           message: errorMsg,
           requestId,
         },
+        headers: isUpstreamUnavailable ? { 'Retry-After': '5' } : undefined,
       };
     }
 
@@ -393,6 +427,17 @@ export async function executeInvestigationRequest(
       }),
     );
 
+    if (err instanceof Error && err.name === 'InvestigationDeadlineExceededError') {
+      return {
+        status: 504,
+        body: {
+          error: 'DEADLINE_EXCEEDED',
+          message: 'Investigation exceeded the maximum allocated time limit. Please retry shortly.',
+          requestId,
+        },
+      };
+    }
+
     if (err instanceof SearchAuthError || err instanceof GeminiAuthError) {
       return {
         status: 503,
@@ -413,6 +458,29 @@ export async function executeInvestigationRequest(
           requestId,
         },
         headers: { 'Retry-After': '10' },
+      };
+    }
+
+    const isUpstreamFailure =
+      err instanceof GeminiProviderError ||
+      errorMessage.includes('503') ||
+      errorMessage.includes('502') ||
+      errorMessage.toLowerCase().includes('high demand') ||
+      errorMessage.toLowerCase().includes('upstream') ||
+      errorMessage.toLowerCase().includes('timeout') ||
+      errorMessage.toLowerCase().includes('timed out') ||
+      errorMessage.toLowerCase().includes('rate limit');
+
+    if (isUpstreamFailure) {
+      return {
+        status: 503,
+        body: {
+          error: 'UPSTREAM_PROVIDER_UNAVAILABLE',
+          message:
+            'Upstream AI provider is temporarily unavailable or experiencing high demand. Please retry shortly.',
+          requestId,
+        },
+        headers: { 'Retry-After': '5' },
       };
     }
 
