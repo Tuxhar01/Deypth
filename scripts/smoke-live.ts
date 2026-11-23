@@ -1,10 +1,44 @@
 #!/usr/bin/env node
+import fs from 'node:fs';
+import path from 'node:path';
 import { InvestigationPipeline } from '@ghostwriter/pipeline';
 import {
   createSearchProvider,
   GeminiLLMProvider,
   SafeContentFetchProvider,
 } from '@ghostwriter/providers';
+
+// Safe .env loader for local development convenience
+function loadEnvFile(envPath: string) {
+  if (fs.existsSync(envPath)) {
+    try {
+      const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#')) continue;
+        const eqIdx = trimmed.indexOf('=');
+        if (eqIdx > 0) {
+          const key = trimmed.slice(0, eqIdx).trim();
+          let val = trimmed.slice(eqIdx + 1).trim();
+          if (
+            (val.startsWith('"') && val.endsWith('"')) ||
+            (val.startsWith("'") && val.endsWith("'"))
+          ) {
+            val = val.slice(1, -1);
+          }
+          if (!process.env[key] && val.length > 0) {
+            process.env[key] = val;
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+}
+
+loadEnvFile(path.resolve(process.cwd(), '.env'));
+loadEnvFile(path.resolve(process.cwd(), '.env.local'));
 
 interface AcceptanceCheck {
   id: string;
@@ -14,8 +48,21 @@ interface AcceptanceCheck {
 }
 
 async function main() {
+  const args = process.argv.slice(2);
+  const isDiagnostics =
+    args.includes('--diagnostics') ||
+    args.includes('-d') ||
+    process.env['GHOSTWRITER_DIAGNOSTICS'] === 'true' ||
+    process.env['DEBUG_DIAGNOSTICS'] === 'true';
+
+  const positionalArgs = args.filter((a) => !a.startsWith('-'));
+  const statement =
+    positionalArgs.length > 0
+      ? positionalArgs.join(' ')
+      : 'The James Webb Space Telescope launched on December 25, 2021.';
+
   console.log('='.repeat(78));
-  console.log(' GHOSTWRITER v2 — REAL-WORLD ACCEPTANCE TEST (STEP 5C)');
+  console.log(' GHOSTWRITER v2 — REAL-WORLD INVESTIGATION ACCEPTANCE RUNNER (STEP 5D)');
   console.log('='.repeat(78));
 
   const geminiKey = process.env['GEMINI_API_KEY'];
@@ -41,16 +88,19 @@ async function main() {
     console.log('\nSETUP INSTRUCTIONS:');
     console.log('  1. Obtain a Google Gemini API Key: https://aistudio.google.com/app/apikey');
     console.log('  2. Obtain a Search API Key:');
-    console.log('     - Brave Search: https://brave.com/search/api/');
     console.log('     - Tavily Search: https://tavily.com/');
+    console.log('     - Brave Search: https://brave.com/search/api/');
     console.log('     - Serper Google Search: https://serper.dev/');
-    console.log('  3. Export the credentials in your shell or .env:');
+    console.log('  3. Configure credentials in your environment or a root .env file:');
     console.log('     $env:GEMINI_API_KEY="your-gemini-key"');
     console.log(
-      '     $env:BRAVE_SEARCH_API_KEY="your-brave-key" (or TAVILY_API_KEY / SERPER_API_KEY)',
+      '     $env:TAVILY_API_KEY="your-tavily-key" (or BRAVE_SEARCH_API_KEY / SERPER_API_KEY)',
     );
-    console.log('     (Optional: $env:GEMINI_MODEL="gemini-2.0-flash")');
-    console.log('  4. Re-run: pnpm smoke:live\n');
+    console.log(
+      '     $env:GEMINI_MODEL="gemini-2.5-flash" (optional, defaults to supported flash)',
+    );
+    console.log('  4. Re-run:');
+    console.log('     pnpm smoke:live\n');
     console.log('CRITICAL: A skipped run is NOT a passed test. No mock data was substituted.');
     console.log('RESULT: SKIP\n');
     process.exit(0);
@@ -58,11 +108,11 @@ async function main() {
 
   // Detect which search provider is active
   let activeSearchName = 'brave';
-  if (braveKey) activeSearchName = 'brave';
-  else if (tavilyKey) activeSearchName = 'tavily';
+  if (tavilyKey) activeSearchName = 'tavily';
+  else if (braveKey) activeSearchName = 'brave';
   else if (serperKey) activeSearchName = 'serper';
 
-  const configuredModel = process.env['GEMINI_MODEL'] ?? 'gemini-2.0-flash';
+  const configuredModel = process.env['GEMINI_MODEL'] ?? 'gemini-2.5-flash';
 
   console.log('\n[ACTIVE REAL PROVIDERS]');
   console.log(`  - LLM Provider:        Google Gemini (Model: ${configuredModel})`);
@@ -72,8 +122,6 @@ async function main() {
   );
   console.log('  - Mock Data Fallback:  DISABLED (Real provider execution only)');
 
-  const statement =
-    process.argv[2]?.trim() || 'The James Webb Space Telescope launched on December 25, 2021.';
   console.log(`\n[TARGET INVESTIGATION STATEMENT]`);
   console.log(`  "${statement}"\n`);
 
@@ -98,7 +146,12 @@ async function main() {
       status: 'FAIL',
       detail: 'Pending execution',
     },
-    { id: '6', name: 'Traceable citation record', status: 'FAIL', detail: 'Pending execution' },
+    {
+      id: '6',
+      name: 'Traceable citation record',
+      status: 'FAIL',
+      detail: 'Pending execution',
+    },
     {
       id: '7',
       name: 'Evidence-grounded verdict or explicitly undetermined',
@@ -132,7 +185,6 @@ async function main() {
     }
 
     // Check 2: Real search API response
-    // Evaluated by checking if candidates were found or sources retrieved
     if (
       result.report.sources.length > 0 ||
       result.pipelineRun.stageHistory.some(
@@ -261,6 +313,32 @@ async function main() {
     }
 
     const allPassed = checks.every((c) => c.status === 'PASS');
+
+    // Safe Diagnostic Output if requested or if checks failed
+    if (isDiagnostics || !allPassed) {
+      console.log('\n' + '-'.repeat(78));
+      console.log(' SAFE DIAGNOSTIC LOG (STEP 5D)');
+      console.log('-'.repeat(78));
+      if (result.diagnostics && result.diagnostics.length > 0) {
+        for (const diag of result.diagnostics) {
+          console.log(`\nSource URL:           ${diag.sourceUrl}`);
+          console.log(`Snapshot Length:      ${diag.snapshotLength} characters`);
+          console.log(`Relevant Keywords:    ${diag.hasRelevantKeywords ? 'YES' : 'NO'}`);
+          console.log(`LLM Candidate Quotes: ${diag.llmCandidateQuotationCount}`);
+          console.log(`Proposed Quote:       ${diag.proposedQuoteBounded ?? '(none proposed)'}`);
+          console.log(`Match Result:         ${diag.matchResult}`);
+          if (diag.matchedOffsetRange) {
+            console.log(
+              `Matched Offsets:      [${diag.matchedOffsetRange[0]}, ${diag.matchedOffsetRange[1]}]`,
+            );
+          }
+          console.log(`Divergence Snippet:   ${diag.divergenceNotesSnippet}`);
+        }
+      } else {
+        console.log('No comparison diagnostic entries recorded.');
+      }
+    }
+
     if (allPassed) {
       console.log('\n' + '='.repeat(78));
       console.log(' RESULT: PASS — All real-world acceptance criteria verified.');

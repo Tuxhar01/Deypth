@@ -20,18 +20,118 @@ export interface ComparisonModelResponse {
   divergenceNotes: string;
 }
 
+export interface SafeComparisonDiagnostic {
+  sourceId: string;
+  sourceUrl: string;
+  snapshotLength: number;
+  hasRelevantKeywords: boolean;
+  llmCandidateQuotationCount: number;
+  proposedQuoteBounded?: string;
+  matchResult:
+    'EXACT_MATCH' | 'NORMALIZED_MATCH' | 'REJECTED_NOT_IN_SNAPSHOT' | 'NO_QUOTE_PROPOSED';
+  matchedOffsetRange?: [number, number];
+  divergenceNotesSnippet: string;
+}
+
+/**
+ * Selects a relevant, bounded excerpt from the source snapshot to pass to the LLM.
+ *
+ * For snapshots <= 60,000 characters (~15k tokens), returns the entire snapshot.
+ * For larger documents, keeps the header context (first 10k chars) and gathers
+ * paragraphs matching keywords from the claim up to 60,000 characters.
+ */
+export function extractRelevantExcerpt(
+  snapshotText: string,
+  claimText: string,
+  maxExcerptLength: number = 60000,
+): string {
+  if (snapshotText.length <= maxExcerptLength) {
+    return snapshotText;
+  }
+
+  // Extract key search terms from the claim (length >= 3, non-stopwords)
+  const words = claimText
+    .split(/\s+/)
+    .map((w) => w.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase())
+    .filter((w) => w.length >= 3);
+
+  const stopWords = new Set([
+    'the',
+    'and',
+    'for',
+    'that',
+    'this',
+    'with',
+    'from',
+    'was',
+    'were',
+    'about',
+    'into',
+    'been',
+  ]);
+  const keywords = words.filter((w) => !stopWords.has(w));
+
+  if (keywords.length === 0) {
+    return snapshotText.slice(0, maxExcerptLength) + '\n\n[... content truncated ...]';
+  }
+
+  const paragraphs = snapshotText.split(/\n\n+/);
+  const selectedParagraphs: string[] = [];
+  let currentLength = 0;
+
+  // Include leading paragraphs (first ~10,000 characters) for context
+  let i = 0;
+  while (i < paragraphs.length && currentLength < 10000) {
+    const p = paragraphs[i]!;
+    selectedParagraphs.push(p);
+    currentLength += p.length + 2;
+    i++;
+  }
+
+  // Scan remaining paragraphs for keyword matches
+  for (let j = i; j < paragraphs.length; j++) {
+    const p = paragraphs[j]!;
+    const lowerP = p.toLowerCase();
+    const matchesKeyword = keywords.some((kw) => lowerP.includes(kw));
+
+    if (matchesKeyword) {
+      if (currentLength + p.length + 50 > maxExcerptLength) {
+        break;
+      }
+      selectedParagraphs.push(p);
+      currentLength += p.length + 2;
+    }
+  }
+
+  return selectedParagraphs.join('\n\n') + '\n\n[... content truncated ...]';
+}
+
 export class ClaimSourceComparisonStage implements IClaimSourceComparator {
+  public diagnostics: SafeComparisonDiagnostic[] = [];
+
   constructor(
     private llmProvider: ILLMProvider,
     private snapshotsBySourceId: Map<string, string>,
   ) {}
 
-  private findSpanInSnapshot(
+  findSpanInSnapshot(
     sourceId: string,
     snapshotText: string,
     candidateQuote: string,
   ): EvidenceSpan | null {
-    const trimmed = candidateQuote.trim();
+    let trimmed = candidateQuote.trim();
+    if (!trimmed || trimmed.length < 5) return null;
+
+    // 0. Clean wrapping quotation marks or markdown bullets
+    if (
+      (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")) ||
+      (trimmed.startsWith('“') && trimmed.endsWith('”')) ||
+      (trimmed.startsWith('‘') && trimmed.endsWith('’'))
+    ) {
+      trimmed = trimmed.slice(1, -1).trim();
+    }
+    trimmed = trimmed.replace(/^[-*•]\s+/, '').trim();
     if (!trimmed || trimmed.length < 5) return null;
 
     // 1. Try exact match first
@@ -52,7 +152,7 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
       };
     }
 
-    // 2. Try normalized match
+    // 2. Try normalized match (Unicode smart quotes, dashes, whitespace collapsing)
     const normMatches = findAllNormalizedOccurrences(snapshotText, trimmed);
     if (normMatches.length > 0) {
       const match = normMatches[0]!;
@@ -70,20 +170,107 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
       };
     }
 
+    // 3. Try without trailing punctuation (e.g. model added or omitted trailing period/comma)
+    const withoutTrailingPunct = trimmed.replace(/[.,;:!?]+$/, '').trim();
+    if (withoutTrailingPunct !== trimmed && withoutTrailingPunct.length >= 5) {
+      const exactPunct = findAllExactOccurrences(snapshotText, withoutTrailingPunct);
+      if (exactPunct.length > 0) {
+        const match = exactPunct[0]!;
+        const exactText = match.extractedSlice;
+        const spanHashSha256 = createHash('sha256').update(exactText, 'utf8').digest('hex');
+        return {
+          id: crypto.randomUUID(),
+          sourceId,
+          exactText,
+          startOffset: match.startOffset,
+          endOffset: match.endOffset,
+          spanHashSha256,
+          origin: 'EXTERNAL_UNTRUSTED',
+        };
+      }
+      const normPunct = findAllNormalizedOccurrences(snapshotText, withoutTrailingPunct);
+      if (normPunct.length > 0) {
+        const match = normPunct[0]!;
+        const exactText = match.extractedSlice;
+        const spanHashSha256 = createHash('sha256').update(exactText, 'utf8').digest('hex');
+        return {
+          id: crypto.randomUUID(),
+          sourceId,
+          exactText,
+          startOffset: match.startOffset,
+          endOffset: match.endOffset,
+          spanHashSha256,
+          origin: 'EXTERNAL_UNTRUSTED',
+        };
+      }
+    }
+
+    // 4. If candidateQuote has multiple sentences or clauses, check each sentence/clause segment
+    const segments = trimmed
+      .split(/(?<=[.!?])\s+|\n+/)
+      .map((s) =>
+        s
+          .trim()
+          .replace(/[.,;:!?]+$/, '')
+          .trim(),
+      )
+      .filter((s) => s.length >= 10);
+
+    for (const seg of segments) {
+      const segExact = findAllExactOccurrences(snapshotText, seg);
+      if (segExact.length > 0) {
+        const match = segExact[0]!;
+        const exactText = match.extractedSlice;
+        const spanHashSha256 = createHash('sha256').update(exactText, 'utf8').digest('hex');
+        return {
+          id: crypto.randomUUID(),
+          sourceId,
+          exactText,
+          startOffset: match.startOffset,
+          endOffset: match.endOffset,
+          spanHashSha256,
+          origin: 'EXTERNAL_UNTRUSTED',
+        };
+      }
+      const segNorm = findAllNormalizedOccurrences(snapshotText, seg);
+      if (segNorm.length > 0) {
+        const match = segNorm[0]!;
+        const exactText = match.extractedSlice;
+        const spanHashSha256 = createHash('sha256').update(exactText, 'utf8').digest('hex');
+        return {
+          id: crypto.randomUUID(),
+          sourceId,
+          exactText,
+          startOffset: match.startOffset,
+          endOffset: match.endOffset,
+          spanHashSha256,
+          origin: 'EXTERNAL_UNTRUSTED',
+        };
+      }
+    }
+
     return null;
   }
 
   async executeStage(input: ClaimSourceComparisonInput): Promise<ClaimSourceComparisonOutput> {
     const comparisons: ClaimSourceComparison[] = [];
+    this.diagnostics = [];
 
     for (const claim of input.claims) {
       for (const source of input.sources) {
         const snapshotText = this.snapshotsBySourceId.get(source.id);
         if (!snapshotText) continue;
 
-        // Truncate to sensible length for LLM context window (first ~6000 chars)
-        const excerpt =
-          snapshotText.length > 6000 ? snapshotText.slice(0, 6000) + '...' : snapshotText;
+        // Use smart excerpt selection: full text for <= 60k chars, keyword windows for larger
+        const excerpt = extractRelevantExcerpt(snapshotText, claim.claimText, 60000);
+
+        // Check if snapshot contains relevant keywords from the claim
+        const lowerSnapshot = snapshotText.toLowerCase();
+        const words = claim.claimText
+          .split(/\s+/)
+          .map((w) => w.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase())
+          .filter((w) => w.length >= 3);
+        const hasRelevantKeywords = words.some((w) => lowerSnapshot.includes(w));
 
         const prompt = `You are a forensic evidence comparison agent.
 Analyze whether the source excerpt below provides evidence regarding this claim.
@@ -97,7 +284,12 @@ ${excerpt}
 
 Instructions:
 1. If the source provides direct evidence, extract a VERBATIM quotation from the excerpt into "proposedQuote".
-   CRITICAL: The quote MUST exist word-for-word in the excerpt. Do not paraphrase or edit.
+   CRITICAL RULES FOR "proposedQuote":
+   - The quote MUST be an exact, word-for-word substring copied directly from the excerpt above.
+   - Do NOT paraphrase, rephrase, standardize dates, or edit any words.
+   - If the excerpt uses abbreviations (e.g. "Dec. 25th 2021" or "Dec 25, 2021"), copy the exact characters as they appear in the excerpt. Do not change them to "December 25, 2021".
+   - Do NOT add introductory words or commentary.
+   - If no direct quotation is found in the excerpt, omit "proposedQuote".
 2. Indicate stance: "SUPPORTS", "CONTRADICTS", or "INSUFFICIENT".
 3. Indicate relevance: "DIRECTLY_RELEVANT", "TANGENTIAL", or "IRRELEVANT".
 4. Indicate whether the quotation actually substantiates the proposed stance in "quoteSupportsVerdict" (true/false).
@@ -105,7 +297,7 @@ Instructions:
 6. Provide a clear, objective analysis in "divergenceNotes".`;
 
         const schemaDescription = `{
-  "proposedQuote": "string (verbatim quotation from source, or omit if none)",
+  "proposedQuote": "string (exact verbatim quotation copied from excerpt, or omit if none)",
   "stance": "SUPPORTS" | "CONTRADICTS" | "INSUFFICIENT",
   "relevance": "DIRECTLY_RELEVANT" | "TANGENTIAL" | "IRRELEVANT",
   "quoteSupportsVerdict": "boolean (whether quote directly proves or disproves the claim)",
@@ -146,6 +338,9 @@ Instructions:
             ' [Evaluation: Quotation is tangential/irrelevant or does not substantiate the verdict.]';
         }
 
+        let matchResult: SafeComparisonDiagnostic['matchResult'] = 'NO_QUOTE_PROPOSED';
+        let matchedOffsetRange: [number, number] | undefined;
+
         // Attempt deterministic location of proposed quote in snapshot
         if (response.proposedQuote) {
           const verifiedSpan = this.findSpanInSnapshot(
@@ -155,7 +350,13 @@ Instructions:
           );
           if (verifiedSpan) {
             matchedSpans.push(verifiedSpan);
+            matchedOffsetRange = [verifiedSpan.startOffset, verifiedSpan.endOffset];
+            const isExact =
+              snapshotText.slice(verifiedSpan.startOffset, verifiedSpan.endOffset) ===
+              response.proposedQuote.trim();
+            matchResult = isExact ? 'EXACT_MATCH' : 'NORMALIZED_MATCH';
           } else {
+            matchResult = 'REJECTED_NOT_IN_SNAPSHOT';
             divergenceNotes += ` [Notice: Proposed quotation "${response.proposedQuote.slice(0, 50)}..." could not be located in source snapshot and was excluded.]`;
           }
         }
@@ -184,6 +385,31 @@ Instructions:
         };
 
         comparisons.push(comparison);
+
+        // Record safe diagnostic entry
+        const diag: SafeComparisonDiagnostic = {
+          sourceId: source.id,
+          sourceUrl: source.url,
+          snapshotLength: snapshotText.length,
+          hasRelevantKeywords,
+          llmCandidateQuotationCount: response.proposedQuote ? 1 : 0,
+          proposedQuoteBounded: response.proposedQuote
+            ? response.proposedQuote.slice(0, 100)
+            : undefined,
+          matchResult,
+          matchedOffsetRange,
+          divergenceNotesSnippet: divergenceNotes.slice(0, 120),
+        };
+        this.diagnostics.push(diag);
+
+        if (
+          process.env['GHOSTWRITER_DIAGNOSTICS'] === 'true' ||
+          process.env['DEBUG_DIAGNOSTICS'] === 'true'
+        ) {
+          console.log(
+            `[DIAGNOSTIC] Source: ${source.url} | SnapLen: ${snapshotText.length} | Match: ${matchResult} | Quote: ${diag.proposedQuoteBounded ?? '(none)'}`,
+          );
+        }
       }
     }
 

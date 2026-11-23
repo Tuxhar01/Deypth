@@ -18,7 +18,10 @@ import {
 } from '@ghostwriter/providers';
 import { ClaimExtractionStage } from './stages/claim-extraction';
 import { ClaimRelationshipAnalysisStage } from './stages/claim-relationship-analysis';
-import { ClaimSourceComparisonStage } from './stages/claim-source-comparison';
+import {
+  ClaimSourceComparisonStage,
+  type SafeComparisonDiagnostic,
+} from './stages/claim-source-comparison';
 import { DeterministicVerificationStage } from './stages/deterministic-verification';
 import { EvidenceCollectionStage } from './stages/evidence-collection';
 import { InputIngestionStage } from './stages/input-ingestion';
@@ -44,6 +47,7 @@ export interface InvestigationExecutionResult {
   persisted: boolean;
   persistenceStatus: 'PERSISTED' | 'TRANSIENT_NON_PERSISTED' | 'PERSISTENCE_FAILED';
   pipelineRun: PipelineRun;
+  diagnostics?: SafeComparisonDiagnostic[];
 }
 
 export class InvestigationPipeline {
@@ -300,6 +304,7 @@ export class InvestigationPipeline {
       persisted: persistenceResult.persisted,
       persistenceStatus: persistenceResult.persistenceStatus,
       pipelineRun,
+      diagnostics: comparisonStage.diagnostics,
     };
   }
 }

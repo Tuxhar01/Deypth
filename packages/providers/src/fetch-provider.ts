@@ -28,7 +28,7 @@ export function extractTextFromHtml(html: string): string {
 
   // 2. Add newlines around block elements for readability
   text = text.replace(
-    /<\/(p|div|h[1-6]|li|blockquote|pre|tr|article|section|header|footer)>/gi,
+    /<\/(p|div|h[1-6]|li|blockquote|pre|tr|td|th|dd|dt|article|section|header|footer)>/gi,
     '\n',
   );
   text = text.replace(/<(br|hr)\s*\/?>/gi, '\n');
@@ -45,7 +45,21 @@ export function extractTextFromHtml(html: string): string {
     .replace(/&quot;/gi, '"')
     .replace(/&#39;/gi, "'")
     .replace(/&mdash;/gi, '—')
-    .replace(/&ndash;/gi, '–');
+    .replace(/&ndash;/gi, '–')
+    .replace(/&#8211;/g, '–')
+    .replace(/&#8212;/g, '—')
+    .replace(/&#8216;/g, '‘')
+    .replace(/&#8217;/g, '’')
+    .replace(/&#8220;/g, '“')
+    .replace(/&#8221;/g, '”')
+    .replace(/&#(\d+);/g, (_, dec) => {
+      try {
+        const code = parseInt(dec, 10);
+        return code > 0 && code < 65536 ? String.fromCharCode(code) : ' ';
+      } catch {
+        return ' ';
+      }
+    });
 
   // 5. Clean up redundant whitespace while preserving paragraph structure
   const lines = text

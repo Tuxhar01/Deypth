@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import fs from 'node:fs';
+import path from 'node:path';
 import { Pool } from 'pg';
 import { InvestigationPipeline, type InvestigationPipelineOptions } from '@ghostwriter/pipeline';
 import {
@@ -11,6 +13,37 @@ import {
 } from '@ghostwriter/providers';
 import { MigrationRunner, parseDatabaseConfig, PgDatabaseClient } from '@ghostwriter/db';
 
+function loadEnvFile(envPath: string) {
+  if (fs.existsSync(envPath)) {
+    try {
+      const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#')) continue;
+        const eqIdx = trimmed.indexOf('=');
+        if (eqIdx > 0) {
+          const key = trimmed.slice(0, eqIdx).trim();
+          let val = trimmed.slice(eqIdx + 1).trim();
+          if (
+            (val.startsWith('"') && val.endsWith('"')) ||
+            (val.startsWith("'") && val.endsWith("'"))
+          ) {
+            val = val.slice(1, -1);
+          }
+          if (!process.env[key] && val.length > 0) {
+            process.env[key] = val;
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+}
+
+loadEnvFile(path.resolve(process.cwd(), '.env'));
+loadEnvFile(path.resolve(process.cwd(), '.env.local'));
+
 async function main() {
   const args = process.argv.slice(2);
 
@@ -22,13 +55,15 @@ USAGE:
   pnpm investigate "<statement to investigate>" [options]
 
 OPTIONS:
-  --mock       Force deterministic mock provider execution (offline / demo mode)
-  --json       Output raw structured JSON report
-  --help, -h   Show this help message
+  --mock         Force deterministic mock provider execution (offline / demo mode)
+  --json         Output raw structured JSON report
+  --diagnostics  Output safe comparison & span matching diagnostics
+  --help, -h     Show this help message
 
 ENVIRONMENT VARIABLES:
   GEMINI_API_KEY         Google Gemini API Key (required for live AI)
   BRAVE_SEARCH_API_KEY   Brave Search API Key (or TAVILY_API_KEY / SERPER_API_KEY)
+  GEMINI_MODEL           Gemini model override (default: gemini-2.0-flash / gemini-2.5-flash)
   DATABASE_URL           PostgreSQL connection string (optional; enables persistence)
 
 EXAMPLES:
@@ -40,6 +75,7 @@ EXAMPLES:
 
   const isMock = args.includes('--mock');
   const isJson = args.includes('--json');
+  const isDiagnostics = args.includes('--diagnostics') || args.includes('-d');
   const statement = args
     .filter((a) => !a.startsWith('--') && !a.startsWith('-'))
     .join(' ')
@@ -196,6 +232,21 @@ EXAMPLES:
 
       console.log('\n[EXECUTIVE SUMMARY]');
       console.log(` ${result.report.executiveSummary}`);
+
+      if (isDiagnostics && result.diagnostics && result.diagnostics.length > 0) {
+        console.log('\n[SAFE COMPARISON DIAGNOSTICS]');
+        for (const diag of result.diagnostics) {
+          console.log(` • Source URL:     ${diag.sourceUrl}`);
+          console.log(`   Snapshot Length: ${diag.snapshotLength} chars`);
+          console.log(`   Match Result:    ${diag.matchResult}`);
+          console.log(`   Proposed Quote:  ${diag.proposedQuoteBounded ?? '(none)'}`);
+          if (diag.matchedOffsetRange) {
+            console.log(
+              `   Offsets:         [${diag.matchedOffsetRange[0]}, ${diag.matchedOffsetRange[1]}]`,
+            );
+          }
+        }
+      }
       console.log('='.repeat(78));
     }
   } catch (err: unknown) {
