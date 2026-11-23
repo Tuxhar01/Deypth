@@ -154,8 +154,11 @@ export class SafeContentFetchProvider implements IContentFetchProvider {
           path: parsed.pathname + parsed.search,
           method: 'GET',
           headers: {
-            'User-Agent': 'Ghostwriter-Investigator/2.0 (Security & Context Verification)',
-            Accept: 'text/html,text/plain,application/xhtml+xml,application/json;q=0.9,*/*;q=0.5',
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 (compatible; Ghostwriter/2.0)',
+            Accept:
+              'text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,application/json;q=0.5,*/*;q=0.1',
+            'Accept-Language': 'en-US,en;q=0.9',
             Connection: 'close',
           },
           // Connection-time socket lookup hook — enforces that the socket connects ONLY

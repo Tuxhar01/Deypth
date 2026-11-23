@@ -251,12 +251,12 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
         }
       }
 
-      // 4b. Contradictory sources: both authoritative support and authoritative contradiction exist
+      // 4b. Conflicting credible evidence: both authoritative support and authoritative contradiction exist
       if (authoritativeSupport.length > 0 && authoritativeContradict.length > 0) {
-        claim.factualStatus = 'PARTIALLY_ACCURATE';
+        claim.factualStatus = 'UNVERIFIABLE';
         claim.framingStatus = 'UNDETERMINED';
         const conflictMsg =
-          'Contradictory evidence: independent authoritative sources provide conflicting assertions on this claim.';
+          'Conflicting credible evidence: independent authoritative sources provide conflicting assertions on this claim; status is disputed and remains unverifiable.';
         claim.contextNotes = claim.contextNotes
           ? `${claim.contextNotes}; ${conflictMsg}`
           : conflictMsg;

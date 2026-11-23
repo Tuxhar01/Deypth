@@ -61,6 +61,33 @@ describe('GeminiLLMProvider', () => {
     expect(result).toBe('Paris is the capital of France.');
   });
 
+  it('respects GEMINI_MODEL environment variable and options.model', async () => {
+    let capturedUrl = '';
+    const mockFetch = async (url: string | URL | Request) => {
+      capturedUrl = String(url);
+      return new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: 'response' }] } }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    };
+
+    const originalModel = process.env['GEMINI_MODEL'];
+    process.env['GEMINI_MODEL'] = 'gemini-2.5-pro-custom';
+    try {
+      const provider = new GeminiLLMProvider({
+        apiKey: 'test-api-key',
+        fetchFn: mockFetch as unknown as typeof fetch,
+      });
+      await provider.generateText('hello');
+      expect(capturedUrl).toContain('models/gemini-2.5-pro-custom:generateContent');
+    } finally {
+      if (originalModel) process.env['GEMINI_MODEL'] = originalModel;
+      else delete process.env['GEMINI_MODEL'];
+    }
+  });
+
   it('generates structured output and strips markdown codeblock fences', async () => {
     const mockFetch = async () => {
       return new Response(

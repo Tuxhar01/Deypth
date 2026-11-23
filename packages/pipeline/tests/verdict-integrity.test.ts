@@ -55,7 +55,7 @@ The company reported 10 million in revenue during Q3. The weather was unusually 
     expect(result.report.uncertaintyNotes).toContain('tangential');
   });
 
-  it('Scenario 2: Contradictory authoritative sources produce PARTIALLY_ACCURATE with explicit conflict notice', async () => {
+  it('Scenario 2: Contradictory authoritative sources produce UNVERIFIABLE with explicit conflict notice', async () => {
     const statement = 'Quantum computers have broken AES-256 encryption.';
     const urlAcademic = 'https://nature.com/articles/quantum-crypto';
     const urlNews = 'https://apnews.com/tech/quantum-breakthrough';
@@ -120,10 +120,10 @@ Researchers claimed quantum computers have broken AES-256 encryption in a contes
     const result = await pipeline.runInvestigation(statement);
     const claim = result.report.claims[0]!;
 
-    expect(claim.factualStatus).toBe('PARTIALLY_ACCURATE');
+    expect(claim.factualStatus).toBe('UNVERIFIABLE');
     expect(claim.framingStatus).toBe('UNDETERMINED');
-    expect(claim.contextNotes).toContain('Contradictory evidence');
-    expect(result.report.uncertaintyNotes).toContain('Contradictory evidence');
+    expect(claim.contextNotes).toContain('Conflicting credible evidence');
+    expect(result.report.uncertaintyNotes).toContain('Conflicting credible evidence');
   });
 
   it('Scenario 3: Unreliable/unverified source with exact quote does NOT unilaterally certify truth', async () => {

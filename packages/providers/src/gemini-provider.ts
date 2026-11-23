@@ -35,7 +35,7 @@ export class GeminiLLMProvider implements ILLMProvider {
 
   constructor(options: GeminiLLMProviderOptions = {}) {
     this.apiKey = options.apiKey;
-    this.model = options.model ?? 'gemini-2.0-flash';
+    this.model = options.model ?? process.env['GEMINI_MODEL'] ?? 'gemini-2.0-flash';
     this.baseUrl = (options.baseUrl ?? 'https://generativelanguage.googleapis.com').replace(
       /\/+$/,
       '',
