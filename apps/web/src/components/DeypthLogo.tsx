@@ -24,7 +24,7 @@ export function DeypthLogo({
   const currentSize = SIZE_MAP[size] ?? SIZE_MAP.md;
 
   return (
-    <div className={`deypth-brand-lockup brand-mark ${currentSize.className} ${className}`.trim()}>
+    <div className={`deypth-brand-lockup ${currentSize.className} ${className}`.trim()}>
       {variant !== 'wordmark' && (
         <span className="deypth-symbol-wrap" aria-hidden="true">
           {/* Using the approved folded ribbon D symbol with transparent background */}

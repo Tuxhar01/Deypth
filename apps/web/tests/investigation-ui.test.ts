@@ -521,7 +521,9 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
   it('19. Site Header & Footer: renders clean navigation, brand crosshairs, and minimal footer', () => {
     const html = renderToString(React.createElement(HomePage));
 
-    expect(html).toContain('brand-mark');
+    expect(html).toContain('deypth-brand-lockup');
+    expect(html).toContain('deypth-wordmark');
+    expect(html).toContain('deypth-symbol-img');
     expect(html).toContain('Investigation');
     expect(html).toContain('How It Works');
     expect(html).toContain('Methodology');
@@ -585,5 +587,21 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
     // Verify Deypth branding and CTA presence
     expect(html).toContain('Deypth');
     expect(html).toContain('btn-header-cta');
+    expect(html).toContain('header-brand');
+    expect(html).toContain('mobile-menu-btn');
+
+    // Verify no duplicate IDs exist across the rendered page
+    const idMatches: string[] = [...html.matchAll(/\sid="([^"]+)"/g)]
+      .map((m) => m[1])
+      .filter((id): id is string => typeof id === 'string');
+    const idSet = new Set<string>();
+    const duplicates: string[] = [];
+    for (const id of idMatches) {
+      if (idSet.has(id)) {
+        duplicates.push(id);
+      }
+      idSet.add(id);
+    }
+    expect(duplicates).toEqual([]);
   });
 });

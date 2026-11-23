@@ -21,14 +21,16 @@ export function SiteHeader() {
     <header className="site-header" role="banner">
       <div className="header-inner">
         {/* Brand Identity */}
-        <a
-          href="#main-content"
-          className="brand-link"
-          onClick={() => handleScrollTo('main-content')}
-          aria-label="Deypth — Go beyond the surface (Scroll to top)"
-        >
-          <DeypthLogo variant="full" size="md" />
-        </a>
+        <div className="header-brand">
+          <a
+            href="#main-content"
+            className="brand-link"
+            onClick={() => handleScrollTo('main-content')}
+            aria-label="Deypth — Go beyond the surface (Scroll to top)"
+          >
+            <DeypthLogo variant="full" size="md" />
+          </a>
+        </div>
 
         {/* Desktop Navigation Links */}
         <nav className="desktop-nav" aria-label="Main Navigation">
