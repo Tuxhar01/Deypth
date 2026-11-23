@@ -1,0 +1,236 @@
+'use client';
+
+import React, { useState } from 'react';
+import type { InvestigationResponse } from '../lib/api-types';
+import { INVESTIGATION_STATUS_META } from '../lib/status-labels';
+import { ClaimAssessmentCard } from './ClaimAssessmentCard';
+import { EvidenceCitationCard } from './EvidenceCitationCard';
+import { SourceCard } from './SourceCard';
+
+export interface InvestigationSummaryProps {
+  response: InvestigationResponse;
+  onReset: () => void;
+}
+
+export function InvestigationSummary({ response, onReset }: InvestigationSummaryProps) {
+  const [copied, setCopied] = useState(false);
+
+  const statusMeta = INVESTIGATION_STATUS_META[response.status] ?? {
+    label: response.status,
+    description: 'Outcome reported by investigation pipeline.',
+    variant: 'info' as const,
+  };
+
+  const durationSec = (response.durationMs / 1000).toFixed(1);
+  const primaryClaim = response.claims[0];
+
+  const handleCopySummary = async () => {
+    try {
+      const textToCopy = [
+        `GHOSTWRITER v2 INVESTIGATION REPORT`,
+        `Generated: ${response.generatedAt}`,
+        `Submitted Claim: "${response.submittedText}"`,
+        `Status: ${response.status}`,
+        `Factual Assessment: ${primaryClaim?.factualStatus ?? 'N/A'}`,
+        `Framing Assessment: ${primaryClaim?.framingStatus ?? 'N/A'}`,
+        `Sources Retrieved: ${response.sources.length}`,
+        `Verified Citations: ${response.citations.length}`,
+        `Evidence Sufficient: ${response.hasSufficientEvidence ? 'Yes' : 'No'}`,
+        `Duration: ${durationSec}s`,
+        `Model: ${response.modelProvenance.actualModel}`,
+        `Summary: ${response.summary}`,
+        response.uncertaintyNotes ? `Uncertainty Notes: ${response.uncertaintyNotes}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      await navigator.clipboard.writeText(textToCopy);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      // clipboard might not be available
+    }
+  };
+
+  return (
+    <section aria-labelledby="investigation-result-heading" className="investigation-results-wrap">
+      {/* Top Banner / Status Overview */}
+      <div className={`status-banner banner-${statusMeta.variant}`}>
+        <div className="banner-header">
+          <div className="banner-title-group">
+            <span className={`status-indicator-dot dot-${statusMeta.variant}`} aria-hidden="true" />
+            <h2 id="investigation-result-heading" className="banner-status-title">
+              {statusMeta.label}
+            </h2>
+          </div>
+          <span className="banner-timestamp">
+            {new Date(response.generatedAt).toLocaleString()}
+          </span>
+        </div>
+        <p className="banner-description">{statusMeta.description}</p>
+
+        {response.status === 'PARTIAL_FAILURE' && (
+          <div className="partial-failure-warning-box" role="alert">
+            <p className="warning-title">Partial Upstream Provider Incident:</p>
+            <p className="warning-text">
+              One or more external candidate sources could not be processed due to transient
+              upstream AI provider errors (e.g. temporary service demand spikes). The report below
+              reflects verified evidence successfully recovered from remaining independent sources.
+            </p>
+          </div>
+        )}
+
+        {response.status === 'INSUFFICIENT_EVIDENCE' && (
+          <div className="insufficient-evidence-box">
+            <p className="insufficient-title">Evidence Notice:</p>
+            <p className="insufficient-text">
+              The search and retrieval pipeline did not identify independent quotations with
+              sufficient certainty to corroborate or refute the claim. <strong>Note:</strong> Lack
+              of evidence is not proof that the statement is false.
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* Primary Metrics Grid */}
+      <div className="metrics-grid" aria-label="Investigation summary metrics">
+        <div className="metric-card">
+          <span className="metric-label">Factual Status</span>
+          <span className="metric-value-text">{primaryClaim?.factualStatus ?? 'N/A'}</span>
+          <span className="metric-caption">Atomic claim assessment</span>
+        </div>
+
+        <div className="metric-card">
+          <span className="metric-label">Framing Status</span>
+          <span className="metric-value-text">{primaryClaim?.framingStatus ?? 'N/A'}</span>
+          <span className="metric-caption">Context &amp; omission check</span>
+        </div>
+
+        <div className="metric-card">
+          <span className="metric-label">Verified Citations</span>
+          <span className="metric-value-number">{response.citations.length}</span>
+          <span className="metric-caption">Byte-level verified</span>
+        </div>
+
+        <div className="metric-card">
+          <span className="metric-label">Sources Retrieved</span>
+          <span className="metric-value-number">{response.sources.length}</span>
+          <span className="metric-caption">Independent HTTPS snapshots</span>
+        </div>
+      </div>
+
+      {/* Executive Summary */}
+      <div className="executive-summary-card">
+        <h3 className="section-title">Investigation Summary</h3>
+        <p className="summary-paragraph">{response.summary}</p>
+
+        {response.uncertaintyNotes && (
+          <div className="uncertainty-callout">
+            <h4 className="uncertainty-title">Uncertainty &amp; Ambiguity Notes</h4>
+            <p className="uncertainty-text">{response.uncertaintyNotes}</p>
+          </div>
+        )}
+
+        <div className="metadata-footnote-row">
+          <span className="footnote-item">
+            <strong>Duration:</strong> {`${durationSec}s`}
+          </span>
+          <span className="footnote-item">
+            <strong>Model:</strong> {response.modelProvenance.actualModel}
+          </span>
+          <span className="footnote-item">
+            <strong>Persistence:</strong> {response.persistenceStatus}
+          </span>
+          <span className="footnote-item">
+            <strong>Evidence Sufficient:</strong> {response.hasSufficientEvidence ? 'Yes' : 'No'}
+          </span>
+        </div>
+      </div>
+
+      {/* Claim Breakdown */}
+      <div className="claims-section">
+        <h3 className="section-title">{`Extracted Claims (${response.claims.length})`}</h3>
+        <p className="section-subtitle">
+          Statements evaluated separately for factual veracity and framing fidelity:
+        </p>
+        <div className="claims-list">
+          {response.claims.map((claim, idx) => (
+            <ClaimAssessmentCard key={claim.id} claim={claim} index={idx} />
+          ))}
+        </div>
+      </div>
+
+      {/* Citations Section */}
+      <div className="citations-section">
+        <div className="section-header-row">
+          <div>
+            <h3 className="section-title">
+              {`Verified Evidence Citations (${response.citations.length})`}
+            </h3>
+            <p className="section-subtitle">
+              Every quotation below is deterministically verified byte-by-byte against its immutable
+              snapshot:
+            </p>
+          </div>
+        </div>
+
+        {response.citations.length > 0 ? (
+          <div className="citations-list">
+            {response.citations.map((citation, idx) => (
+              <EvidenceCitationCard key={citation.id} citation={citation} index={idx} />
+            ))}
+          </div>
+        ) : (
+          <div className="no-citations-card">
+            <p className="no-citations-title">Zero Verified Citations</p>
+            <p className="no-citations-text">
+              No exact or normalized quotation spans could be deterministically verified for this
+              claim from the retrieved sources. Ghostwriter never fabricates citations when
+              corroboration is missing.
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* Sources Section */}
+      <div className="sources-section">
+        <h3 className="section-title">{`Retrieved Web Sources (${response.sources.length})`}</h3>
+        <p className="section-subtitle">
+          Public HTTPS pages discovered and snapshotted during the investigation:
+        </p>
+        {response.sources.length > 0 ? (
+          <div className="sources-grid">
+            {response.sources.map((src, idx) => (
+              <SourceCard key={src.id} source={src} index={idx} />
+            ))}
+          </div>
+        ) : (
+          <div className="no-sources-card">
+            <p className="no-sources-text">No independent public sources were retrieved.</p>
+          </div>
+        )}
+      </div>
+
+      {/* Follow-up Actions Footer */}
+      <div className="summary-actions-footer">
+        <button
+          type="button"
+          onClick={onReset}
+          className="btn btn-primary btn-reset"
+          aria-label="Investigate another claim"
+        >
+          Investigate Another Claim
+        </button>
+
+        <button
+          type="button"
+          onClick={handleCopySummary}
+          className="btn btn-secondary btn-copy"
+          aria-label="Copy concise investigation report summary"
+        >
+          {copied ? 'Copied to Clipboard!' : 'Copy Report Summary'}
+        </button>
+      </div>
+    </section>
+  );
+}

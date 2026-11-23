@@ -1,0 +1,76 @@
+'use client';
+
+import React from 'react';
+import type { FrontendSourceSummary } from '../lib/api-types';
+import { SOURCE_TRUST_TIER_META } from '../lib/status-labels';
+
+export interface SourceCardProps {
+  source: FrontendSourceSummary;
+  index: number;
+}
+
+export function SourceCard({ source, index }: SourceCardProps) {
+  const trustMeta = SOURCE_TRUST_TIER_META[source.trustTier] ?? {
+    label: source.trustTier,
+    badge: 'Source',
+  };
+
+  let formattedDate = source.retrievedAt;
+  try {
+    const d = new Date(source.retrievedAt);
+    if (!isNaN(d.getTime())) {
+      formattedDate = d.toLocaleString();
+    }
+  } catch {
+    // fallback
+  }
+
+  return (
+    <div className="source-card">
+      <div className="source-card-header">
+        <span className="source-index-pill">{`Source #${index + 1}`}</span>
+        <span className="badge-trust-tier" title={`Classification: ${trustMeta.label}`}>
+          {trustMeta.badge}
+        </span>
+      </div>
+
+      <h4 className="source-title">{source.title || 'Untitled Source'}</h4>
+
+      <div className="source-url-row">
+        <a
+          href={source.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="source-external-link"
+          title={`Open ${source.url} in new tab`}
+        >
+          <span className="source-url-text">{source.url}</span>
+          <span className="external-icon" aria-hidden="true">
+            ↗
+          </span>
+        </a>
+      </div>
+
+      <div className="source-meta-row">
+        <span className="source-meta-item">
+          <strong>Retrieved:</strong> {formattedDate}
+        </span>
+        <span className="source-meta-item">
+          <strong>Tier:</strong> {trustMeta.label}
+        </span>
+      </div>
+
+      <details className="source-hash-disclosure">
+        <summary className="source-hash-summary">Snapshot SHA-256 Hash</summary>
+        <div className="source-hash-content">
+          <code className="mono-hash">{source.snapshotHashSha256}</code>
+          <p className="source-hash-disclaimer">
+            This cryptographic hash proves the exact HTML/text snapshot preserved in memory during
+            verification. Editorial trust tiers describe domain authority, not absolute
+            infallibility.
+          </p>
+        </div>
+      </details>
+    </div>
+  );
+}

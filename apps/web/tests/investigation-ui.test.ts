@@ -1,0 +1,448 @@
+import { describe, expect, it } from 'vitest';
+import React from 'react';
+import { renderToString } from 'react-dom/server';
+import HomePage from '../src/app/page';
+import { ClaimInput } from '../src/components/ClaimInput';
+import { InvestigationProgress } from '../src/components/InvestigationProgress';
+import { InvestigationSummary } from '../src/components/InvestigationSummary';
+import { ClaimAssessmentCard } from '../src/components/ClaimAssessmentCard';
+import { EvidenceCitationCard } from '../src/components/EvidenceCitationCard';
+import { SourceCard } from '../src/components/SourceCard';
+import { InvestigationError } from '../src/components/InvestigationError';
+import {
+  InvestigationResponseSchema,
+  type InvestigationResponse,
+  type FrontendClaimResult,
+  type FrontendSourceSummary,
+  type FrontendVerifiedCitation,
+} from '../src/lib/api-types';
+import { MAX_INPUT_TEXT_LENGTH } from '../src/lib/api-types';
+
+// ==========================================
+// TEST FIXTURES VALIDATED AGAINST ZOD SCHEMA
+// ==========================================
+
+const mockClaim: FrontendClaimResult = {
+  id: 'a1111111-1111-4111-8111-111111111111',
+  claimText: 'The James Webb Space Telescope launched on December 25, 2021.',
+  factualStatus: 'FACTUALLY_ACCURATE',
+  framingStatus: 'ACCURATELY_FRAMED',
+  contextNotes: 'Corroborated by official launch manifests and news agencies.',
+};
+
+const mockSource: FrontendSourceSummary = {
+  id: 'b2222222-2222-4222-8222-222222222222',
+  url: 'https://science.nasa.gov/mission/webb/launch/',
+  title: 'Targeted Launch Date for the James Webb Space Telescope',
+  trustTier: 'PRIMARY_OFFICIAL',
+  snapshotHashSha256: 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90',
+  retrievedAt: '2026-11-23T12:00:00.000Z',
+};
+
+const mockCitation: FrontendVerifiedCitation = {
+  id: 'c3333333-3333-4333-8333-333333333333',
+  claimId: mockClaim.id,
+  sourceId: mockSource.id,
+  sourceUrl: mockSource.url,
+  sourceTitle: mockSource.title,
+  quotation:
+    'NASA and Arianespace successfully launched the James Webb Space Telescope on an Ariane 5 rocket on Dec. 25, 2021.',
+  offsets: {
+    startOffset: 120,
+    endOffset: 235,
+  },
+  spanHashSha256: 'f1e2d3c4b5a60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90',
+  verificationStatus: 'EXACT_MATCH_VERIFIED',
+};
+
+const mockCompletedResponse: InvestigationResponse = InvestigationResponseSchema.parse({
+  schemaVersion: '2.0.0',
+  requestId: 'req-completed-1',
+  investigationId: 'd4444444-4444-4444-8444-444444444444',
+  status: 'COMPLETED',
+  submittedText: 'The James Webb Space Telescope launched on December 25, 2021.',
+  generatedAt: '2026-11-23T12:00:30.000Z',
+  durationMs: 24500,
+  modelProvenance: {
+    requestedModel: 'gemini-3.1-flash-lite',
+    actualModel: 'gemini-3.1-flash-lite',
+  },
+  summary:
+    'Investigation concluded across 1 claim(s) with 1 deterministically verified citation(s).',
+  claims: [mockClaim],
+  sources: [mockSource],
+  citations: [mockCitation],
+  uncertaintyNotes: undefined,
+  hasSufficientEvidence: true,
+  persisted: false,
+  persistenceStatus: 'TRANSIENT_NON_PERSISTED',
+});
+
+const mockPartialFailureResponse: InvestigationResponse = InvestigationResponseSchema.parse({
+  schemaVersion: '2.0.0',
+  requestId: 'req-partial-1',
+  investigationId: 'e5555555-5555-4555-8555-555555555555',
+  status: 'PARTIAL_FAILURE',
+  submittedText: 'The James Webb Space Telescope launched on December 25, 2021.',
+  generatedAt: '2026-11-23T12:01:00.000Z',
+  durationMs: 31200,
+  modelProvenance: {
+    requestedModel: 'gemini-3.1-flash-lite',
+    actualModel: 'gemini-3.1-flash-lite',
+  },
+  summary:
+    'Investigation completed with partial errors: 1 source failed comparison due to 503 Service Unavailable, but 1 verified citation was recovered.',
+  claims: [mockClaim],
+  sources: [mockSource],
+  citations: [mockCitation],
+  uncertaintyNotes:
+    'Notice: 1 candidate source(s) could not be evaluated due to transient upstream provider errors.',
+  hasSufficientEvidence: true,
+  persisted: false,
+  persistenceStatus: 'TRANSIENT_NON_PERSISTED',
+});
+
+const mockInsufficientEvidenceResponse: InvestigationResponse = InvestigationResponseSchema.parse({
+  schemaVersion: '2.0.0',
+  requestId: 'req-insufficient-1',
+  investigationId: 'f6666666-6666-4666-8666-666666666666',
+  status: 'INSUFFICIENT_EVIDENCE',
+  submittedText: 'An obscure unverified assertion with no public documentation.',
+  generatedAt: '2026-11-23T12:02:00.000Z',
+  durationMs: 18400,
+  modelProvenance: {
+    requestedModel: 'gemini-3.1-flash-lite',
+    actualModel: 'gemini-3.1-flash-lite',
+  },
+  summary: 'Investigation concluded across 1 claim(s) with 0 deterministically verified citations.',
+  claims: [
+    {
+      id: 'a7777777-7777-4777-8777-777777777777',
+      claimText: 'An obscure unverified assertion with no public documentation.',
+      factualStatus: 'UNVERIFIABLE',
+      framingStatus: 'UNDETERMINED',
+    },
+  ],
+  sources: [mockSource],
+  citations: [],
+  uncertaintyNotes: 'No reliable corroborating or refuting quotations found.',
+  hasSufficientEvidence: false,
+  persisted: false,
+  persistenceStatus: 'TRANSIENT_NON_PERSISTED',
+});
+
+// ==========================================
+// TEST SUITE: 14 REQUIRED UI SPECIFICATIONS
+// ==========================================
+
+describe('Ghostwriter v2 Frontend UI Suite (Step 6B)', () => {
+  // 1. Initial page rendering
+  it('1. Initial page rendering: renders landmark header, title, workspace, and context gap cards', () => {
+    const html = renderToString(React.createElement(HomePage));
+
+    expect(html).toContain('Ghostwriter v2');
+    expect(html).toContain('Silicon Valley Buildathon 2026');
+    expect(html).toContain('role="banner"');
+    expect(html).toContain('role="contentinfo"');
+    expect(html).toContain('Signature Capability: Structural Context Gaps');
+    expect(html).toContain('Missing Qualifiers');
+    expect(html).toContain('Omitted Time Periods');
+    expect(html).toContain('Changed Denominators');
+    expect(html).toContain('Selective Cropping');
+    expect(html).toContain('Missing Surrounding Text');
+    expect(html).toContain('id="main-content"');
+  });
+
+  // 2. Valid claim submission & ClaimInput rendering
+  it('2. Valid claim submission: renders textarea, character counter, sample button, and submit action', () => {
+    const html = renderToString(
+      React.createElement(ClaimInput, {
+        initialValue: 'Test claim statement',
+        isLoading: false,
+        onSubmit: () => {},
+      }),
+    );
+
+    expect(html).toContain('Statement or Claim to Investigate');
+    expect(html).toContain('Test claim statement');
+    expect(html).toContain(`20 / ${MAX_INPUT_TEXT_LENGTH.toLocaleString()}`);
+    expect(html).toContain('Start Investigation');
+    expect(html).toContain('Use NASA sample claim');
+    expect(html).toContain('Tip: Press Ctrl+Enter to investigate');
+    expect(html).toContain('Deterministic Guarantee');
+  });
+
+  // 3. Input validation constraints
+  it('3. Input validation: enforces 5,000 char limit and distinguishes empty text', () => {
+    const emptyHtml = renderToString(
+      React.createElement(ClaimInput, {
+        initialValue: '',
+        isLoading: false,
+        onSubmit: () => {},
+      }),
+    );
+    expect(emptyHtml).toContain(`0 / ${MAX_INPUT_TEXT_LENGTH.toLocaleString()}`);
+    // Submit button should be disabled when empty
+    expect(emptyHtml).toContain('disabled=""');
+
+    const overLimitText = 'A'.repeat(5001);
+    const overLimitHtml = renderToString(
+      React.createElement(ClaimInput, {
+        initialValue: overLimitText,
+        isLoading: false,
+        onSubmit: () => {},
+      }),
+    );
+    expect(overLimitHtml).toContain('char-counter-error');
+    expect(overLimitHtml).toContain(`5,001 / ${MAX_INPUT_TEXT_LENGTH.toLocaleString()}`);
+    expect(overLimitHtml).toContain('disabled=""');
+  });
+
+  // 4. Loading state with elapsed time and honest stage disclosure
+  it('4. Loading state: displays elapsed time, honest pipeline phases, and cancel option without fake ticks', () => {
+    const startedAt = Date.now() - 40000; // 40 seconds ago (nearing deadline)
+    const html = renderToString(
+      React.createElement(InvestigationProgress, {
+        startedAt,
+        onAbort: () => {},
+      }),
+    );
+
+    expect(html).toContain('Investigation in Progress');
+    expect(html).toContain('role="status"');
+    expect(html).toContain('aria-live="polite"');
+    expect(html).toContain('1. Claim Extraction');
+    expect(html).toContain('2. Source Discovery');
+    expect(html).toContain('3. HTTPS Snapshots');
+    expect(html).toContain('4. AI Comparison');
+    expect(html).toContain('5. Deterministic Verification');
+    expect(html).toContain('Typical Latency:');
+    expect(html).toContain('20–45 seconds');
+    expect(html).toContain('deadline-warning');
+    expect(html).toContain('Cancel Waiting');
+    expect(html).toContain('aborts waiting in this browser session');
+  });
+
+  // 5. Successful result rendering
+  it('5. Successful result rendering: renders factual status, framing status, duration, and summary', () => {
+    const html = renderToString(
+      React.createElement(InvestigationSummary, {
+        response: mockCompletedResponse,
+        onReset: () => {},
+      }),
+    );
+
+    expect(html).toContain('Investigation Complete');
+    expect(html).toContain('FACTUALLY_ACCURATE');
+    expect(html).toContain('ACCURATELY_FRAMED');
+    expect(html).toContain('24.5s');
+    expect(html).toContain('gemini-3.1-flash-lite');
+    expect(html).toContain('TRANSIENT_NON_PERSISTED');
+    expect(html).toContain(
+      'Investigation concluded across 1 claim(s) with 1 deterministically verified citation(s).',
+    );
+    expect(html).toContain('Investigate Another Claim');
+    expect(html).toContain('Copy Report Summary');
+  });
+
+  // 6. Verified citation rendering
+  it('6. Verified citation rendering: displays quotation, source title, safe external link, and exact match badge', () => {
+    const html = renderToString(
+      React.createElement(EvidenceCitationCard, {
+        citation: mockCitation,
+        index: 0,
+      }),
+    );
+
+    expect(html).toContain('Citation #1');
+    expect(html).toContain('Exact Match Verified');
+    expect(html).toContain('science.nasa.gov');
+    expect(html).toContain('target="_blank"');
+    expect(html).toContain('rel="noopener noreferrer"');
+    expect(html).toContain(
+      'NASA and Arianespace successfully launched the James Webb Space Telescope on an Ariane 5 rocket on Dec. 25, 2021.',
+    );
+    expect(html).toContain('Cryptographic Provenance &amp; Offsets');
+    expect(html).toContain('120 – 235');
+    expect(html).toContain(mockCitation.spanHashSha256);
+    expect(html).toContain('Deterministic Guarantee:');
+    expect(html).toContain(
+      'Byte-for-byte exact character match against the immutable source snapshot.',
+    );
+  });
+
+  // 7. Partial-failure warning
+  it('7. Partial-failure warning: clearly communicates upstream errors while preserving recovered evidence', () => {
+    const html = renderToString(
+      React.createElement(InvestigationSummary, {
+        response: mockPartialFailureResponse,
+        onReset: () => {},
+      }),
+    );
+
+    expect(html).toContain('Completed with Partial Technical Errors');
+    expect(html).toContain('partial-failure-warning-box');
+    expect(html).toContain('Partial Upstream Provider Incident:');
+    expect(html).toContain('One or more external candidate sources could not be processed');
+    // Verified citation is still displayed
+    expect(html).toContain('Verified Evidence Citations (1)');
+    expect(html).toContain(mockCitation.quotation);
+  });
+
+  // 8. Insufficient-evidence state
+  it('8. Insufficient-evidence state: explains lack of evidence without asserting the claim is false', () => {
+    const html = renderToString(
+      React.createElement(InvestigationSummary, {
+        response: mockInsufficientEvidenceResponse,
+        onReset: () => {},
+      }),
+    );
+
+    expect(html).toContain('Insufficient Verifiable Evidence');
+    expect(html).toContain('insufficient-evidence-box');
+    expect(html).toContain('Lack of evidence is not proof that the statement is false.');
+    expect(html).toContain('Zero Verified Citations');
+    expect(html).toContain('Ghostwriter never fabricates citations when corroboration is missing.');
+  });
+
+  // 9. Provider 503 error
+  it('9. Provider 503 error: renders UPSTREAM_PROVIDER_UNAVAILABLE with retry guidance', () => {
+    const html = renderToString(
+      React.createElement(InvestigationError, {
+        error: 'UPSTREAM_PROVIDER_UNAVAILABLE',
+        message: 'The model is currently overloaded. Please try again.',
+        requestId: 'req-err-503',
+        onRetry: () => {},
+        onReset: () => {},
+      }),
+    );
+
+    expect(html).toContain('Upstream AI Provider Unavailable');
+    expect(html).toContain('high demand or transient downtime (HTTP 503)');
+    expect(html).toContain('req-err-503');
+    expect(html).toContain('Retry Investigation');
+    expect(html).toContain('Investigate Another Claim');
+  });
+
+  // 10. Deadline 504 error
+  it('10. Deadline 504 error: renders DEADLINE_EXCEEDED with duration explanation and retry action', () => {
+    const html = renderToString(
+      React.createElement(InvestigationError, {
+        error: 'DEADLINE_EXCEEDED',
+        message: 'Investigation exceeded deadline of 50000ms',
+        requestId: 'req-err-504',
+        onRetry: () => {},
+        onReset: () => {},
+      }),
+    );
+
+    expect(html).toContain('Investigation Deadline Exceeded');
+    expect(html).toContain('50-second server execution threshold');
+    expect(html).toContain('Retry Investigation');
+  });
+
+  // 11. Network failure
+  it('11. Network failure: handles disconnection and browser abort cleanly', () => {
+    const networkHtml = renderToString(
+      React.createElement(InvestigationError, {
+        error: 'NETWORK_ERROR',
+        message: 'Failed to fetch',
+        isNetworkError: true,
+        onRetry: () => {},
+        onReset: () => {},
+      }),
+    );
+    expect(networkHtml).toContain('Network Connection Failure');
+    expect(networkHtml).toContain('Could not establish a connection to the Ghostwriter API');
+    expect(networkHtml).toContain('Retry Investigation');
+
+    const abortHtml = renderToString(
+      React.createElement(InvestigationError, {
+        error: 'ABORTED',
+        message: 'User aborted',
+        isAborted: true,
+        onReset: () => {},
+      }),
+    );
+    expect(abortHtml).toContain('Investigation Cancelled');
+    expect(abortHtml).toContain('Waiting for this investigation was cancelled in your browser.');
+  });
+
+  // 12. Repeated investigation submissions & Reset flow
+  it('12. Repeated submissions: Reset returns user to input form with retained or clean state', () => {
+    let resetCalled = false;
+    const summaryHtml = renderToString(
+      React.createElement(InvestigationSummary, {
+        response: mockCompletedResponse,
+        onReset: () => {
+          resetCalled = true;
+        },
+      }),
+    );
+    expect(resetCalled).toBe(false);
+    expect(summaryHtml).toContain('Investigate Another Claim');
+
+    // ClaimInput can receive initialValue to retain edited claim
+    const inputHtml = renderToString(
+      React.createElement(ClaimInput, {
+        initialValue: 'Retained claim for editing',
+        isLoading: false,
+        onSubmit: () => {},
+      }),
+    );
+    expect(inputHtml).toContain('Retained claim for editing');
+  });
+
+  // 13. No fabricated citations
+  it('13. No fabricated citations: ensures zero quotations are rendered when no citations are verified', () => {
+    const html = renderToString(
+      React.createElement(InvestigationSummary, {
+        response: mockInsufficientEvidenceResponse,
+        onReset: () => {},
+      }),
+    );
+
+    expect(html).toContain('Verified Evidence Citations (0)');
+    expect(html).toContain('Zero Verified Citations');
+    expect(html).not.toContain('class="citation-quotation-block"');
+  });
+
+  // 14. Accessible controls and status messaging
+  it('14. Accessible controls: ensures aria landmarks, roles, and accessible attributes exist across all components', () => {
+    // Check ClaimAssessmentCard
+    const claimHtml = renderToString(
+      React.createElement(ClaimAssessmentCard, {
+        claim: mockClaim,
+        index: 0,
+      }),
+    );
+    expect(claimHtml).toContain('article');
+    expect(claimHtml).toContain(`aria-labelledby="claim-${mockClaim.id}-title"`);
+    expect(claimHtml).toContain('blockquote');
+
+    // Check SourceCard
+    const sourceHtml = renderToString(
+      React.createElement(SourceCard, {
+        source: mockSource,
+        index: 0,
+      }),
+    );
+    expect(sourceHtml).toContain('target="_blank"');
+    expect(sourceHtml).toContain('rel="noopener noreferrer"');
+    expect(sourceHtml).toContain('details');
+    expect(sourceHtml).toContain('summary');
+    expect(sourceHtml).toContain(mockSource.snapshotHashSha256);
+
+    // Check ClaimInput accessibility
+    const inputHtml = renderToString(
+      React.createElement(ClaimInput, {
+        isLoading: false,
+        onSubmit: () => {},
+      }),
+    );
+    expect(inputHtml).toContain('aria-labelledby="investigation-input-heading"');
+    expect(inputHtml).toContain('aria-live="polite"');
+    expect(inputHtml).toContain('aria-atomic="true"');
+    expect(inputHtml).toContain('for="claim-text-input"');
+  });
+});

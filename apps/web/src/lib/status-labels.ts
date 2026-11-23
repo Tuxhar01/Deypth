@@ -1,0 +1,261 @@
+import type {
+  FactualStatus,
+  FramingStatus,
+  SourceTrustTier,
+  VerificationStatus,
+} from '@ghostwriter/core';
+
+export interface StatusMeta {
+  label: string;
+  description: string;
+  variant: 'success' | 'warning' | 'danger' | 'info' | 'neutral';
+}
+
+/**
+ * Human-readable mapping for FactualStatus values.
+ */
+export const FACTUAL_STATUS_META: Record<FactualStatus, StatusMeta> = {
+  FACTUALLY_ACCURATE: {
+    label: 'Factually Accurate',
+    description:
+      'Atomic assertions in this claim are corroborated by verified quotations in independent sources.',
+    variant: 'success',
+  },
+  FACTUALLY_INACCURATE: {
+    label: 'Factually Inaccurate',
+    description:
+      'Verified quotations in independent sources directly contradict key assertions in this claim.',
+    variant: 'danger',
+  },
+  PARTIALLY_ACCURATE: {
+    label: 'Partially Accurate',
+    description:
+      'Some assertions are supported by evidence, but critical details or figures are disputed or incorrect.',
+    variant: 'warning',
+  },
+  UNVERIFIABLE: {
+    label: 'Could Not Verify',
+    description:
+      'Available public evidence was insufficient or too ambiguous to confirm or refute this assertion.',
+    variant: 'neutral',
+  },
+};
+
+/**
+ * Human-readable mapping for FramingStatus values.
+ */
+export const FRAMING_STATUS_META: Record<FramingStatus, StatusMeta> = {
+  ACCURATELY_FRAMED: {
+    label: 'Accurately Framed',
+    description:
+      'The presentation preserves original context without omitting critical qualifiers, dates, or denominators.',
+    variant: 'success',
+  },
+  MISLEADING_OMISSION: {
+    label: 'Misleading Omission',
+    description:
+      'Key context or qualifiers were omitted, leading to an altered perception of the underlying facts.',
+    variant: 'warning',
+  },
+  DECONTEXTUALIZED: {
+    label: 'Decontextualized',
+    description:
+      'The statement extracts real facts or quotes but isolates them from the context necessary to understand them.',
+    variant: 'warning',
+  },
+  EXAGGERATED_MAGNITUDE: {
+    label: 'Exaggerated Magnitude',
+    description:
+      'The assertion overstates the scope, certainty, impact, or significance of the underlying finding.',
+    variant: 'warning',
+  },
+  DISTORTED_DENOMINATOR: {
+    label: 'Distorted Denominator',
+    description:
+      'Presents raw numbers without the relevant population, baseline, or denominator needed for accurate comparison.',
+    variant: 'warning',
+  },
+  UNDETERMINED: {
+    label: 'Framing Undetermined',
+    description:
+      'Evidence is insufficient to reach an objective conclusion regarding contextual framing.',
+    variant: 'neutral',
+  },
+};
+
+/**
+ * Human-readable mapping for SourceTrustTier values.
+ */
+export const SOURCE_TRUST_TIER_META: Record<SourceTrustTier, { label: string; badge: string }> = {
+  PRIMARY_OFFICIAL: {
+    label: 'Primary / Official Source',
+    badge: 'Official',
+  },
+  PEER_REVIEWED_ACADEMIC: {
+    label: 'Peer-Reviewed Academic',
+    badge: 'Academic',
+  },
+  REPUTABLE_NEWS_AGENCY: {
+    label: 'Reputable News Agency',
+    badge: 'News',
+  },
+  SECONDARY_REPORTING: {
+    label: 'Secondary Reporting',
+    badge: 'Secondary',
+  },
+  SELF_PUBLISHED_OR_SOCIAL: {
+    label: 'Self-Published / Social Media',
+    badge: 'Social',
+  },
+  UNKNOWN_UNVERIFIED: {
+    label: 'Unclassified Web Source',
+    badge: 'Web',
+  },
+};
+
+/**
+ * Human-readable mapping for VerificationStatus values.
+ */
+export const VERIFICATION_STATUS_META: Record<
+  VerificationStatus,
+  { label: string; description: string; isVerified: boolean }
+> = {
+  EXACT_MATCH_VERIFIED: {
+    label: 'Exact Match Verified',
+    description: 'Byte-for-byte exact character match against the immutable source snapshot.',
+    isVerified: true,
+  },
+  NORMALIZED_MATCH_VERIFIED: {
+    label: 'Normalized Match Verified',
+    description:
+      'Matches source snapshot after normalizing non-semantic whitespace and punctuation.',
+    isVerified: true,
+  },
+  OFFSET_MISMATCH: {
+    label: 'Offset Mismatch',
+    description: 'Quotation offsets do not align with snapshot content.',
+    isVerified: false,
+  },
+  HASH_MISMATCH: {
+    label: 'Hash Mismatch',
+    description: 'Span cryptographic hash does not match computed snapshot hash.',
+    isVerified: false,
+  },
+  SOURCE_UNREACHABLE: {
+    label: 'Source Unreachable',
+    description: 'Original source could not be retrieved during verification.',
+    isVerified: false,
+  },
+  SOURCE_SNAPSHOT_MISMATCH: {
+    label: 'Snapshot Mismatch',
+    description: 'Stored snapshot differs from retrieved source state.',
+    isVerified: false,
+  },
+  AMBIGUOUS_MATCH: {
+    label: 'Ambiguous Match',
+    description: 'Quotation occurs in multiple conflicting locations in the source.',
+    isVerified: false,
+  },
+  PARTIAL_WORD_MATCH: {
+    label: 'Partial Word Match',
+    description: 'Quotation truncates word boundaries.',
+    isVerified: false,
+  },
+  UNVERIFIED: {
+    label: 'Unverified',
+    description: 'Quotation has not completed deterministic verification.',
+    isVerified: false,
+  },
+};
+
+/**
+ * Human-readable mapping for investigation outcome status.
+ */
+export const INVESTIGATION_STATUS_META: Record<
+  'COMPLETED' | 'INSUFFICIENT_EVIDENCE' | 'PARTIAL_FAILURE' | 'FAILED',
+  { label: string; description: string; variant: 'success' | 'warning' | 'info' | 'danger' }
+> = {
+  COMPLETED: {
+    label: 'Investigation Complete',
+    description:
+      'Public sources retrieved, analyzed, and supported by deterministically verified citations.',
+    variant: 'success',
+  },
+  PARTIAL_FAILURE: {
+    label: 'Completed with Partial Technical Errors',
+    description:
+      'Verified citations were recovered, but one or more sources could not be analyzed due to transient provider issues.',
+    variant: 'warning',
+  },
+  INSUFFICIENT_EVIDENCE: {
+    label: 'Insufficient Verifiable Evidence',
+    description:
+      'Searches executed, but independent sources did not yield corroborating or refuting quotations.',
+    variant: 'info',
+  },
+  FAILED: {
+    label: 'Investigation Failed',
+    description: 'The investigation encountered an irrecoverable server or pipeline error.',
+    variant: 'danger',
+  },
+};
+
+/**
+ * Human-readable mapping for known backend error codes.
+ */
+export const ERROR_CODE_META: Record<
+  string,
+  { title: string; explanation: string; retryable: boolean }
+> = {
+  UPSTREAM_PROVIDER_UNAVAILABLE: {
+    title: 'Upstream AI Provider Unavailable',
+    explanation:
+      'The AI analysis service is experiencing high demand or transient downtime (HTTP 503). You can try again in a few moments.',
+    retryable: true,
+  },
+  DEADLINE_EXCEEDED: {
+    title: 'Investigation Deadline Exceeded',
+    explanation:
+      'The investigation took longer than the 50-second server execution threshold while searching and analyzing sources. You can retry the request.',
+    retryable: true,
+  },
+  PROVIDER_RATE_LIMIT: {
+    title: 'Upstream Rate Limit Reached',
+    explanation:
+      'The external model provider rate limit was exceeded. Please wait a short moment before retrying.',
+    retryable: true,
+  },
+  SERVER_BUSY: {
+    title: 'Server at Capacity',
+    explanation:
+      'The server is currently processing the maximum number of concurrent investigations. Please try again in 5–10 seconds.',
+    retryable: true,
+  },
+  CONFIGURATION_ERROR: {
+    title: 'Server Configuration Incomplete',
+    explanation:
+      'Required API credentials (GEMINI_API_KEY, TAVILY_API_KEY) are missing or invalid on the server.',
+    retryable: false,
+  },
+  PROVIDER_AUTH_ERROR: {
+    title: 'Provider Authentication Failed',
+    explanation: 'The configured model or search API key was rejected by the upstream service.',
+    retryable: false,
+  },
+  VALIDATION_ERROR: {
+    title: 'Invalid Claim Input',
+    explanation:
+      'The submitted text did not pass validation (empty, whitespace-only, or exceeded 5,000 characters).',
+    retryable: false,
+  },
+  MALFORMED_JSON: {
+    title: 'Malformed Request',
+    explanation: 'The request body could not be parsed as valid JSON.',
+    retryable: false,
+  },
+  INTERNAL_ERROR: {
+    title: 'Internal Server Error',
+    explanation: 'An unexpected internal error occurred during the investigation pipeline.',
+    retryable: true,
+  },
+};

@@ -1,4 +1,6 @@
+import React from 'react';
 import { CONTEXT_GAP_DESCRIPTIONS } from '@ghostwriter/core';
+import { InvestigationWorkspace } from '../components/InvestigationWorkspace';
 
 export default function HomePage() {
   const categories = [
@@ -30,25 +32,33 @@ export default function HomePage() {
   ];
 
   return (
-    <main className="container">
-      <header className="header">
+    <main className="container" id="main-content">
+      {/* Header Landmark */}
+      <header className="header" role="banner">
         <div className="badge">Silicon Valley Buildathon 2026</div>
         <h1 className="title">Ghostwriter v2</h1>
         <p className="subtitle">
-          An investigation platform engineered to identify omitted, outdated, or manipulated context
-          in circulating digital claims. Reconstructing what was lost between original evidence and
-          viral narratives.
+          An evidence-grounded claim investigation platform. Reconstructing missing context, omitted
+          evidence, and misleading framing with deterministic quotation verification.
         </p>
       </header>
 
-      <section>
-        <h2 style={{ fontSize: '1.5rem', marginBottom: '1rem', color: '#f3f4f6' }}>
-          Signature Capability: Missing Context Detection
-        </h2>
-        <p style={{ color: '#9ca3af', marginBottom: '1.5rem' }}>
-          Rather than reducing claims to simplistic binary true/false verdicts, Ghostwriter detects
-          the five primary categories of structural context gaps:
-        </p>
+      {/* Core Interactive Investigation Workspace */}
+      <section aria-label="Claim Investigation Area" className="workspace-section">
+        <InvestigationWorkspace />
+      </section>
+
+      {/* Signature Capabilities / Architectural Principles */}
+      <section aria-labelledby="capabilities-heading" className="capabilities-section">
+        <div className="capabilities-header">
+          <h2 id="capabilities-heading" className="section-title">
+            Signature Capability: Structural Context Gaps
+          </h2>
+          <p className="section-description">
+            Rather than reducing claims to simplistic true/false scores, Ghostwriter systematically
+            detects the five primary categories of contextual omission:
+          </p>
+        </div>
 
         <div className="grid">
           {categories.map((cat) => (
@@ -60,19 +70,24 @@ export default function HomePage() {
         </div>
       </section>
 
-      <div className="status-box">
+      {/* Architectural Guarantee Status Box */}
+      <section aria-labelledby="foundation-heading" className="status-box">
         <div className="status-title">
-          <span className="status-dot"></span>
-          <span>Foundation Initialized (Step 1)</span>
+          <span className="status-dot" aria-hidden="true" />
+          <h2 id="foundation-heading" className="status-heading">
+            Live Investigation Engine (Step 6B)
+          </h2>
         </div>
         <p className="status-text">
-          The TypeScript monorepo, pipeline contracts, deterministic verification interfaces, and
-          testing harness are established. Per design specification, investigation pipelines,
-          models, and analysis engines remain staged for subsequent implementation steps.
+          Connected to the Next.js App Router investigation backend (
+          <code>POST /api/investigations</code>). Integrates real search via Tavily, HTTPS source
+          retrieval with SSRF protection, immutable SHA-256 snapshot hashing, and deterministic
+          byte-exact verification before evaluating factual status and framing fidelity.
         </p>
-      </div>
+      </section>
 
-      <footer className="footer">
+      {/* Footer Landmark */}
+      <footer className="footer" role="contentinfo">
         <span>Target Submission: December 15, 2026</span>
         <span>Deterministic Evidence Verification Architecture</span>
       </footer>

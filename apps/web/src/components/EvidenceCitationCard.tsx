@@ -1,0 +1,105 @@
+'use client';
+
+import React from 'react';
+import type { FrontendVerifiedCitation } from '../lib/api-types';
+import { VERIFICATION_STATUS_META } from '../lib/status-labels';
+
+export interface EvidenceCitationCardProps {
+  citation: FrontendVerifiedCitation;
+  index: number;
+}
+
+export function EvidenceCitationCard({ citation, index }: EvidenceCitationCardProps) {
+  const verificationMeta = VERIFICATION_STATUS_META[citation.verificationStatus] ?? {
+    label: citation.verificationStatus,
+    description: 'Unknown verification status.',
+    isVerified: false,
+  };
+
+  const isExact = citation.verificationStatus === 'EXACT_MATCH_VERIFIED';
+
+  // Format domain safely from URL
+  let domain = citation.sourceUrl;
+  try {
+    const parsed = new URL(citation.sourceUrl);
+    domain = parsed.hostname;
+  } catch {
+    // fallback to raw URL
+  }
+
+  return (
+    <article aria-labelledby={`citation-${citation.id}-title`} className="evidence-citation-card">
+      <div className="citation-header">
+        <div className="citation-header-left">
+          <span className="citation-index-pill">{`Citation #${index + 1}`}</span>
+          <span
+            className={`badge-verification ${isExact ? 'badge-exact-verified' : 'badge-normalized-verified'}`}
+            title={verificationMeta.description}
+          >
+            {verificationMeta.label}
+          </span>
+        </div>
+
+        <div className="citation-source-domain">
+          <span className="domain-label">Source Outlet:</span>
+          <a
+            href={citation.sourceUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="external-source-link"
+            title={`Open ${citation.sourceUrl} in a new tab`}
+          >
+            {domain}
+            <span className="external-icon" aria-hidden="true">
+              ↗
+            </span>
+          </a>
+        </div>
+      </div>
+
+      <div className="citation-source-title-row">
+        <h4 id={`citation-${citation.id}-title`} className="citation-source-title">
+          {citation.sourceTitle || 'Untitled Source Document'}
+        </h4>
+      </div>
+
+      <blockquote className="citation-quotation-block">
+        <p className="quotation-text">&ldquo;{citation.quotation}&rdquo;</p>
+      </blockquote>
+
+      <div className="citation-verification-note">
+        <p className="verification-explanation-text">
+          <strong>Deterministic Guarantee:</strong> {verificationMeta.description}
+        </p>
+      </div>
+
+      <details className="citation-provenance-disclosure">
+        <summary className="provenance-summary">Cryptographic Provenance &amp; Offsets</summary>
+        <div className="provenance-content">
+          <div className="provenance-row">
+            <span className="provenance-label">Byte / Char Offsets:</span>
+            <code className="provenance-code">
+              {`[${citation.offsets.startOffset.toLocaleString()} – ${citation.offsets.endOffset.toLocaleString()}]`}
+            </code>
+          </div>
+          <div className="provenance-row">
+            <span className="provenance-label">Span SHA-256 Hash:</span>
+            <code className="provenance-code mono-hash">{citation.spanHashSha256}</code>
+          </div>
+          <div className="provenance-row">
+            <span className="provenance-label">Referenced Source ID:</span>
+            <code className="provenance-code">{citation.sourceId}</code>
+          </div>
+          <div className="provenance-row">
+            <span className="provenance-label">Associated Claim ID:</span>
+            <code className="provenance-code">{citation.claimId}</code>
+          </div>
+          <p className="provenance-disclaimer">
+            Citation verification confirms the exact characters above are present in the retrieved
+            source snapshot. It does not certify that the source itself is universally truthful.
+          </p>
+        </div>
+      </details>
+    </article>
+  );
+}
