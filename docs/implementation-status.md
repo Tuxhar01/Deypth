@@ -1,6 +1,6 @@
 # Ghostwriter v2 — Implementation Status Matrix
 
-_Last updated: 2026-11-23 (Step 3 Deterministic Verification Engine Completed)_
+_Last updated: 2026-11-23 (Step 4 PostgreSQL Persistence & Relational Repositories Completed)_
 
 This document maintains an accurate, verifiable record of what has been implemented, what is currently mocked/stubbed, and what is planned for subsequent milestones.
 
@@ -17,7 +17,7 @@ This document maintains an accurate, verifiable record of what has been implemen
 | **Monorepo**     | pnpm Workspaces               |   ●    | Configured with `apps/*` and `packages/*`                                                                  |
 | **Monorepo**     | TypeScript Strict Mode        |   ●    | Shared `tsconfig.base.json` with strict flags enabled                                                      |
 | **Monorepo**     | ESLint & Prettier             |   ●    | ESLint 9 flat config, Prettier with check/format scripts                                                   |
-| **Monorepo**     | Vitest Test Suite             |   ●    | Workspace-wide runner; 80 passing tests across 11 test suites                                              |
+| **Monorepo**     | Vitest Test Suite             |   ●    | Workspace-wide runner; 114 passing tests across 14 test suites                                             |
 | **Domain**       | Context-Gap Taxonomies        |   ●    | 5 signature categories modeled in Zod with descriptions                                                    |
 | **Domain**       | Document & OCR Models         |   ●    | `DocumentRecord`, `NormalizedBoundingBox`, `OcrRegion`, `ScreenshotCropLimitation`                         |
 | **Domain**       | Factual vs Framing Status     |   ●    | `FactualStatus` and `FramingStatus` rigorously separated                                                   |
@@ -37,11 +37,12 @@ This document maintains an accurate, verifiable record of what has been implemen
 | **Providers**    | SSRF Security Guard           |   ●    | RFC 1918, 127.0.0.0/8, 169.254.169.254 network defense                                                     |
 | **Providers**    | LLM / Search / Fetch Adapters |   ◐    | Interface definitions complete; real adapters pending                                                      |
 | **Database**     | Database Config Schema        |   ●    | Zod validation for PostgreSQL connection strings                                                           |
-| **Database**     | Database Tables & Migrations  |   ○    | Strictly excluded from Step 3 per scope boundary                                                           |
+| **Database**     | Database Tables & Migrations  |   ●    | 14 relational tables, migrations runner, composite FKs, immutability, check constraints, pg-mem env        |
+| **Database**     | Repositories Layer            |   ●    | Typed repository interfaces and PostgreSQL implementations with transactions and Zod parsing               |
 | **Evaluation**   | Benchmark Case Schema         |   ●    | Zod schema for evaluation datasets and metrics                                                             |
 | **Evaluation**   | Test Evaluation Harness       |   ◐    | Interface definitions complete; dataset files pending                                                      |
 | **Web**          | Next.js 15 App Shell          |   ●    | App Router, placeholder page, environment validation                                                       |
-| **Web**          | Investigation UI              |   ○    | Strictly excluded from Step 3 per scope boundary                                                           |
+| **Web**          | Investigation UI              |   ○    | Strictly excluded from Step 4 per scope boundary                                                           |
 | **Pipeline**     | Live Orchestration Engine     |   ○    | Scheduled for future milestone                                                                             |
 
 ---
@@ -87,8 +88,17 @@ This document maintains an accurate, verifiable record of what has been implemen
    - 10-stage typed input/output contracts in `stage-contracts.ts`.
    - Cross-record referential integrity validator in `cross-record-validator.ts`.
 
-3. **Verification Suite**:
-   - 98 automated unit and adversarial tests across 11 test suites.
+3. **PostgreSQL Persistence & Relational Repositories (`packages/db/`)**:
+   - `001_initial_schema.sql`: 14 relational tables with primary keys, indexes, foreign keys, and composite constraints.
+   - Cross-investigation isolation enforced via composite foreign keys `(claim_id, investigation_id)` and `(source_id, investigation_id)` across comparisons, citations, and context gaps.
+   - Source snapshot immutability enforced at database and repository levels (`SnapshotImmutabilityError`).
+   - CHECK constraints on confidence calibration, citation verification bindings, and gap publishing prerequisites.
+   - Transactional migration runner with `schema_migrations` tracking.
+   - Fully typed repositories (`PgInvestigationRepository`, `PgDocumentClaimRepository`, `PgEvidenceRepository`, `PgVerificationRepository`, `PgComparisonGapRepository`, `PgPipelineRunRepository`) with Zod boundary validation.
+   - Dual-mode environment: connects to real PostgreSQL when `DATABASE_URL` is set, or runs seamlessly in an isolated `pg-mem` in-memory environment for zero-dependency CI and local test execution.
+
+4. **Verification Suite**:
+   - 114 automated unit, integration, and adversarial tests across 14 test suites.
 
 ---
 
@@ -101,13 +111,13 @@ No mock AI inference exists:
 
 ---
 
-## 4. Pending Functionality (Strict Scope Exclusions for Step 3)
+## 4. Pending Functionality (Strict Scope Exclusions for Step 4)
 
 As specified in the architectural guidelines, the following are deliberately deferred to future development phases:
 
 - Live LLM API calls and prompt templates
 - Search engine API integrations
 - Live OCR image scanning
-- Database migrations, ORM schemas (Prisma/Drizzle), and SQL tables
 - Background job runners / orchestration daemons
 - Investigation UI and interactive graph visualization
+- User authentication and authorization flows

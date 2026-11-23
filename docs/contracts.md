@@ -133,12 +133,21 @@ Referential integrity across the investigation dataset is enforced by `validateI
 
 The following constraints must be enforced by PostgreSQL foreign keys and constraints during database implementation:
 
-- `FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE`
-- `FOREIGN KEY (source_claim_id) REFERENCES claims(id) ON DELETE CASCADE`
-- `CHECK (source_claim_id <> target_claim_id)`
-- `FOREIGN KEY (source_id) REFERENCES sources(id) ON DELETE CASCADE`
-- `CHECK (start_offset < end_offset)`
-- `UNIQUE (span_hash_sha256, source_id, start_offset, end_offset)`
+## 4. Database Mapping & Invariants
+
+PostgreSQL persistence for all core domain contracts is implemented in `packages/db` via versioned migrations (`001_initial_schema.sql`). Full documentation is available in [docs/database.md](file:///c:/Users/Tushar%20Kumar/Desktop/GhostWriter/docs/database.md).
+
+Key relational mappings and constraints:
+
+- `FOREIGN KEY (document_id) REFERENCES input_documents(id) ON DELETE SET NULL`
+- `FOREIGN KEY (source_claim_id) REFERENCES atomic_claims(id) ON DELETE CASCADE`
+- `CONSTRAINT chk_no_self_reference CHECK (source_claim_id <> target_claim_id)`
+- `FOREIGN KEY (source_id) REFERENCES evidence_sources(id) ON DELETE CASCADE`
+- `CONSTRAINT chk_span_offsets CHECK (start_offset >= 0 AND end_offset > start_offset)`
+- `CONSTRAINT chk_claim_confidence_calibration CHECK ((confidence_calibrated_band IS NULL) OR (confidence_calibration_status = 'EMPIRICALLY_CALIBRATED'))`
+- `CONSTRAINT chk_citation_verified_requirements CHECK ((verification_status NOT IN ('EXACT_MATCH_VERIFIED', 'NORMALIZED_MATCH_VERIFIED')) OR (verification_record_id IS NOT NULL))`
+- `CONSTRAINT chk_gap_verified_requirements CHECK ((is_verified = FALSE) OR (original_evidence_span_id IS NOT NULL AND presented_span_id IS NOT NULL AND comparison_id IS NOT NULL))`
+- Cross-investigation composite foreign keys: `FOREIGN KEY (claim_id, investigation_id) REFERENCES atomic_claims(id, investigation_id)` and `FOREIGN KEY (source_id, investigation_id) REFERENCES evidence_sources(id, investigation_id)`.
 
 ---
 
@@ -147,3 +156,4 @@ The following constraints must be enforced by PostgreSQL foreign keys and constr
 - All schemas are designed with backward compatibility in mind.
 - Optional fields with defaults (e.g. `confidence`, `origin`, `timelineEvents`) allow schemas to evolve without breaking existing persisted state.
 - Minor version upgrades will only introduce optional fields. Breaking changes require versioned stage endpoints (e.g., `v1`, `v2`).
+- Database migrations use sequential numbering (`001_initial_schema.sql`) tracked inside `schema_migrations` with transactional rollback.

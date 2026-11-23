@@ -9,6 +9,8 @@ export default defineConfig({
       'packages/*/src/**/*.test.ts',
       'apps/*/tests/**/*.test.ts',
       'apps/*/src/**/*.test.ts',
+      'tests/**/*.test.ts',
+      'src/**/*.test.ts',
     ],
   },
 });

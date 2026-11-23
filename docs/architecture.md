@@ -104,7 +104,18 @@ sequenceDiagram
 
 ---
 
-## 5. Architectural Implementation Status
+## 5. Persistence Architecture
+
+The persistence tier (`packages/db`) implements Supabase-compatible PostgreSQL persistence for investigations, documents, claims, sources, snapshots, spans, comparisons, verification records, citations, context gaps, and pipeline telemetry:
+
+- **Immutable Snapshots**: Source snapshots are immutable; tampering or overwrite attempts raise `SnapshotImmutabilityError`.
+- **Cross-Investigation Isolation**: Enforced by composite keys `UNIQUE (id, investigation_id)` and composite foreign keys on dependent tables.
+- **Layered Invariant Defense**: PostgreSQL check constraints forbid unverified citations from claiming verified status, enforce confidence calibration prerequisites, and require verified context gaps to link to authentic spans and comparisons.
+- See [docs/database.md](file:///c:/Users/Tushar%20Kumar/Desktop/GhostWriter/docs/database.md) for full relational schema details.
+
+---
+
+## 6. Architectural Implementation Status
 
 | Component                         | Status      | Location                | Notes                                                                                            |
 | :-------------------------------- | :---------- | :---------------------- | :----------------------------------------------------------------------------------------------- |
@@ -112,9 +123,8 @@ sequenceDiagram
 | Domain Models & Contracts         | Implemented | `packages/core`         | Full Zod schemas, 10 stage contracts, integrity engine                                           |
 | Deterministic Verification Engine | Implemented | `packages/verification` | UTF-16 offset indexing, Unicode normalization, citation verification, comparison & gap enforcers |
 | Provider Interfaces & SSRF Guard  | Implemented | `packages/providers`    | LLM/Search/Fetch contracts, RFC1918/SSRF validator                                               |
-| Database Contracts & Config       | Implemented | `packages/db`           | Zod configuration schema; table schemas staged for later                                         |
+| Database Persistence & Migrations | Implemented | `packages/db`           | PostgreSQL DDL migrations, composite foreign keys, immutability, typed repositories, pg-mem env  |
 | Evaluation Dataset Schema         | Implemented | `packages/evaluation`   | Benchmark schemas & metrics contract                                                             |
 | Web Application Shell             | Implemented | `apps/web`              | Next.js App Router placeholder page & env validation                                             |
 | AI Pipeline Orchestration         | Pending     | Later Milestone         | Scheduled for implementation in subsequent steps                                                 |
-| Full Database Migrations          | Pending     | Later Milestone         | Scheduled for implementation in subsequent steps                                                 |
 | Investigation Web UI              | Pending     | Later Milestone         | Scheduled for implementation in subsequent steps                                                 |

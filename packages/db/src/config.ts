@@ -8,11 +8,6 @@ export const DatabaseConfigSchema = z.object({
 
 export type DatabaseConfig = z.infer<typeof DatabaseConfigSchema>;
 
-export interface IDatabaseClient {
-  isConnected(): Promise<boolean>;
-  disconnect(): Promise<void>;
-}
-
 export function parseDatabaseConfig(
   env: Record<string, string | undefined>,
 ): DatabaseConfig | null {
