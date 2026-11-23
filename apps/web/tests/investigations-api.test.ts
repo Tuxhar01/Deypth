@@ -1,0 +1,359 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { InvestigationPipeline } from '@ghostwriter/pipeline';
+import {
+  GeminiAuthError,
+  MockContentFetchProvider,
+  MockLLMProvider,
+  MockSearchProvider,
+  SearchAuthError,
+} from '@ghostwriter/providers';
+import {
+  InvestigationResponseSchema,
+  MAX_INPUT_TEXT_LENGTH,
+  MAX_RAW_BODY_BYTES,
+  type InvestigationErrorResponse,
+  type InvestigationResponse,
+} from '../src/lib/api-types';
+import {
+  executeInvestigationRequest,
+  resetConcurrencyForTesting,
+  tryAcquireConcurrencySlot,
+} from '../src/lib/investigation-service';
+
+function createMockPipeline(
+  options: {
+    shouldSupport?: boolean;
+    emptyResults?: boolean;
+    llmThrows?: Error;
+    searchThrows?: Error;
+  } = {},
+): InvestigationPipeline {
+  const sourceUrl = 'https://science.nasa.gov/mission/webb/';
+  const snapshotText = `NASA Spacecraft Details
+Webb launched on Dec. 25th 2021.
+It is an international program led by NASA with its partners.`;
+
+  const mockLLM = new MockLLMProvider({
+    structuredHandler: (prompt: string) => {
+      if (options.llmThrows) {
+        throw options.llmThrows;
+      }
+      if (prompt.includes('extract atomic, verifiable factual claims')) {
+        return {
+          claims: [
+            {
+              claimText: 'The James Webb Space Telescope launched on December 25, 2021.',
+              quoteInInput: 'The James Webb Space Telescope launched on December 25, 2021.',
+            },
+          ],
+        };
+      }
+      if (prompt.includes('targeted, neutral web search queries')) {
+        return {
+          queries: ['James Webb Space Telescope launch date Dec 25 2021'],
+        };
+      }
+      if (prompt.includes('forensic evidence comparison agent')) {
+        if (options.shouldSupport === false) {
+          return {
+            proposedQuote: undefined,
+            stance: 'INSUFFICIENT',
+            divergenceNotes: 'Source does not provide conclusive verification.',
+          };
+        }
+        return {
+          proposedQuote: 'Webb launched on Dec. 25th 2021.',
+          stance: 'SUPPORTS',
+          relevance: 'DIRECTLY_RELEVANT',
+          quoteSupportsVerdict: true,
+          divergenceNotes: 'The source explicitly confirms the launch date as Dec. 25th 2021.',
+        };
+      }
+      return {};
+    },
+  });
+
+  const mockSearch = new MockSearchProvider({
+    searchHandler: async () => {
+      if (options.searchThrows) {
+        throw options.searchThrows;
+      }
+      if (options.emptyResults) {
+        return [];
+      }
+      return [
+        {
+          title: 'James Webb Space Telescope - NASA Science',
+          url: sourceUrl,
+          snippet: 'Webb launched on Dec. 25th 2021.',
+        },
+      ];
+    },
+  });
+
+  const mockFetch = new MockContentFetchProvider({
+    urlMap: {
+      [sourceUrl]: { body: snapshotText },
+    },
+  });
+
+  return new InvestigationPipeline({
+    llmProvider: mockLLM,
+    searchProvider: mockSearch,
+    fetchProvider: mockFetch,
+    maxCandidatesPerClaim: 3,
+    fetchTimeoutMs: 5000,
+  });
+}
+
+describe('POST /api/investigations Endpoint Suite', () => {
+  beforeEach(() => {
+    resetConcurrencyForTesting();
+  });
+
+  it('1. Valid text request produces schema-validated, frontend-safe response', async () => {
+    const pipeline = createMockPipeline({ shouldSupport: true });
+    const payload = JSON.stringify({
+      text: 'The James Webb Space Telescope launched on December 25, 2021.',
+    });
+
+    const res = await executeInvestigationRequest(payload, 'application/json', 'req-test-1', {
+      pipeline,
+      geminiModel: 'gemini-3.1-flash-lite',
+    });
+
+    expect(res.status).toBe(200);
+
+    // Validate that response complies with InvestigationResponseSchema
+    const validated = InvestigationResponseSchema.safeParse(res.body);
+    expect(validated.success).toBe(true);
+
+    if (validated.success) {
+      const data = validated.data;
+      expect(data.schemaVersion).toBe('2.0.0');
+      expect(data.requestId).toBe('req-test-1');
+      expect(data.status).toBe('COMPLETED');
+      expect(data.submittedText).toBe(
+        'The James Webb Space Telescope launched on December 25, 2021.',
+      );
+      expect(data.claims.length).toBe(1);
+      expect(data.claims[0]?.factualStatus).toBe('FACTUALLY_ACCURATE');
+      expect(data.claims[0]?.framingStatus).toBe('ACCURATELY_FRAMED');
+      expect(data.sources.length).toBe(1);
+      expect(data.sources[0]?.url).toBe('https://science.nasa.gov/mission/webb/');
+      expect(data.sources[0]?.trustTier).toBe('PRIMARY_OFFICIAL');
+      expect(data.citations.length).toBe(1);
+      expect(data.citations[0]?.quotation).toBe('Webb launched on Dec. 25th 2021.');
+      expect(data.citations[0]?.verificationStatus).toBe('EXACT_MATCH_VERIFIED');
+      expect(data.modelProvenance.requestedModel).toBe('gemini-3.1-flash-lite');
+      expect(data.modelProvenance.actualModel).toBe('gemini-3.1-flash-lite');
+    }
+  });
+
+  it('2. Empty or whitespace-only input returns 400 VALIDATION_ERROR', async () => {
+    const emptyPayload = JSON.stringify({ text: '' });
+    const res1 = await executeInvestigationRequest(emptyPayload, 'application/json', 'req-test-2a');
+    expect(res1.status).toBe(400);
+    const err1 = res1.body as InvestigationErrorResponse;
+    expect(err1.error).toBe('VALIDATION_ERROR');
+
+    const whitespacePayload = JSON.stringify({ text: '    \n\t  ' });
+    const res2 = await executeInvestigationRequest(
+      whitespacePayload,
+      'application/json',
+      'req-test-2b',
+    );
+    expect(res2.status).toBe(400);
+    const err2 = res2.body as InvestigationErrorResponse;
+    expect(err2.error).toBe('VALIDATION_ERROR');
+  });
+
+  it('3. Oversized text input (>5,000 characters) returns 400 VALIDATION_ERROR', async () => {
+    const hugeText = 'A'.repeat(MAX_INPUT_TEXT_LENGTH + 1);
+    const payload = JSON.stringify({ text: hugeText });
+    const res = await executeInvestigationRequest(payload, 'application/json', 'req-test-3');
+    expect(res.status).toBe(400);
+    const err = res.body as InvestigationErrorResponse;
+    expect(err.error).toBe('VALIDATION_ERROR');
+    expect(err.message).toContain('exceeds maximum allowed length');
+  });
+
+  it('4. Oversized raw body (>32 KB) returns 413 PAYLOAD_TOO_LARGE', async () => {
+    const largePadding = 'x'.repeat(MAX_RAW_BODY_BYTES + 50);
+    const payload = JSON.stringify({ text: 'valid short claim', padding: largePadding });
+    const res = await executeInvestigationRequest(payload, 'application/json', 'req-test-4');
+    expect(res.status).toBe(413);
+    const err = res.body as InvestigationErrorResponse;
+    expect(err.error).toBe('PAYLOAD_TOO_LARGE');
+  });
+
+  it('5. Malformed JSON returns 400 MALFORMED_JSON', async () => {
+    const brokenJson = '{"text": "The Moon landing", broken...';
+    const res = await executeInvestigationRequest(brokenJson, 'application/json', 'req-test-5');
+    expect(res.status).toBe(400);
+    const err = res.body as InvestigationErrorResponse;
+    expect(err.error).toBe('MALFORMED_JSON');
+  });
+
+  it('6. Unsupported content type returns 415 UNSUPPORTED_MEDIA_TYPE', async () => {
+    const payload = JSON.stringify({ text: 'Valid text' });
+    const res1 = await executeInvestigationRequest(payload, 'text/plain', 'req-test-6a');
+    expect(res1.status).toBe(415);
+    const err1 = res1.body as InvestigationErrorResponse;
+    expect(err1.error).toBe('UNSUPPORTED_MEDIA_TYPE');
+
+    const res2 = await executeInvestigationRequest(payload, null, 'req-test-6b');
+    expect(res2.status).toBe(415);
+    const err2 = res2.body as InvestigationErrorResponse;
+    expect(err2.error).toBe('UNSUPPORTED_MEDIA_TYPE');
+  });
+
+  it('7. Missing API credentials returns 503 CONFIGURATION_ERROR', async () => {
+    const origGemini = process.env['GEMINI_API_KEY'];
+    const origTavily = process.env['TAVILY_API_KEY'];
+    const origBrave = process.env['BRAVE_SEARCH_API_KEY'];
+    const origSerper = process.env['SERPER_API_KEY'];
+
+    try {
+      delete process.env['GEMINI_API_KEY'];
+      delete process.env['TAVILY_API_KEY'];
+      delete process.env['BRAVE_SEARCH_API_KEY'];
+      delete process.env['SERPER_API_KEY'];
+
+      const payload = JSON.stringify({ text: 'A claim to check' });
+      // Call without injected mock pipeline so it checks server env
+      const res = await executeInvestigationRequest(payload, 'application/json', 'req-test-7');
+      expect(res.status).toBe(503);
+      const err = res.body as InvestigationErrorResponse;
+      expect(err.error).toBe('CONFIGURATION_ERROR');
+      expect(err.message).toContain('credentials are not configured');
+    } finally {
+      if (origGemini) process.env['GEMINI_API_KEY'] = origGemini;
+      if (origTavily) process.env['TAVILY_API_KEY'] = origTavily;
+      if (origBrave) process.env['BRAVE_SEARCH_API_KEY'] = origBrave;
+      if (origSerper) process.env['SERPER_API_KEY'] = origSerper;
+    }
+  });
+
+  it('8. Upstream provider authentication failure returns controlled 503', async () => {
+    const pipeline = createMockPipeline({
+      llmThrows: new GeminiAuthError('Invalid Gemini API Key (HTTP 401)'),
+    });
+    const payload = JSON.stringify({ text: 'Any test claim' });
+
+    const res = await executeInvestigationRequest(payload, 'application/json', 'req-test-8', {
+      pipeline,
+    });
+    expect(res.status).toBe(503);
+    const err = res.body as InvestigationErrorResponse;
+    expect(err.error).toBe('PROVIDER_AUTH_ERROR');
+  });
+
+  it('9. Concurrency guard blocks requests exceeding instance limit with 503 and Retry-After', async () => {
+    const origLimit = process.env['MAX_CONCURRENT_INVESTIGATIONS'];
+    try {
+      process.env['MAX_CONCURRENT_INVESTIGATIONS'] = '1';
+      resetConcurrencyForTesting();
+
+      // Acquire the 1 allowed slot
+      const firstAcquired = tryAcquireConcurrencySlot();
+      expect(firstAcquired).toBe(true);
+
+      const pipeline = createMockPipeline();
+      const payload = JSON.stringify({ text: 'Concurrent test claim' });
+
+      // Attempt second request while first slot is held
+      const res = await executeInvestigationRequest(payload, 'application/json', 'req-test-9', {
+        pipeline,
+      });
+
+      expect(res.status).toBe(503);
+      const err = res.body as InvestigationErrorResponse;
+      expect(err.error).toBe('SERVER_BUSY');
+      expect(res.headers?.['Retry-After']).toBe('5');
+    } finally {
+      if (origLimit) process.env['MAX_CONCURRENT_INVESTIGATIONS'] = origLimit;
+      else delete process.env['MAX_CONCURRENT_INVESTIGATIONS'];
+      resetConcurrencyForTesting();
+    }
+  });
+
+  it('10. Verified citations serialization accurately binds span offsets and hashes', async () => {
+    const pipeline = createMockPipeline({ shouldSupport: true });
+    const payload = JSON.stringify({
+      text: 'The James Webb Space Telescope launched on December 25, 2021.',
+    });
+
+    const res = await executeInvestigationRequest(payload, 'application/json', 'req-test-10', {
+      pipeline,
+    });
+    expect(res.status).toBe(200);
+
+    const body = res.body as InvestigationResponse;
+    expect(body.citations.length).toBe(1);
+    const cit = body.citations[0]!;
+    expect(cit.quotation).toBe('Webb launched on Dec. 25th 2021.');
+    expect(cit.offsets.startOffset).toBeGreaterThan(0);
+    expect(cit.offsets.endOffset).toBeGreaterThan(cit.offsets.startOffset);
+    expect(cit.spanHashSha256).toMatch(/^[a-f0-9]{64}$/i);
+    expect(cit.verificationStatus).toBe('EXACT_MATCH_VERIFIED');
+  });
+
+  it('11. Excludes unverified quotations, raw snapshot text, and secrets from response', async () => {
+    const pipeline = createMockPipeline({ shouldSupport: false });
+    const payload = JSON.stringify({ text: 'Unverifiable assertion without quotes' });
+
+    const res = await executeInvestigationRequest(payload, 'application/json', 'req-test-11', {
+      pipeline,
+    });
+    expect(res.status).toBe(200);
+
+    const body = res.body as InvestigationResponse;
+    // When evidence does not verify a quotation, citations list must be empty
+    expect(body.citations.length).toBe(0);
+    expect(body.status).toBe('INSUFFICIENT_EVIDENCE');
+
+    const jsonString = JSON.stringify(body);
+    // Must NOT leak snapshot body content
+    expect(jsonString).not.toContain('It is an international program led by NASA');
+    // Must NOT leak environment keys
+    expect(jsonString).not.toContain('AIzaSy');
+    expect(jsonString).not.toContain('tvly-');
+  });
+
+  it('12. Distinguishes requested model from remapped active model in modelProvenance', async () => {
+    // When user requests deprecated gemini-2.5-flash, provider remaps to gemini-3.1-flash-lite
+    const { GeminiLLMProvider } = await import('@ghostwriter/providers');
+    const provider = new GeminiLLMProvider({
+      apiKey: 'test-key',
+      model: 'gemini-2.5-flash',
+      fetchFn: async () =>
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: 'Response' }] } }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+    });
+
+    const prov = provider.getModelProvenance();
+    expect(prov.requestedModel).toBe('gemini-2.5-flash');
+    expect(prov.actualModel).toBe('gemini-3.1-flash-lite');
+  });
+
+  it('13. Regression test: Tavily HTTP 401 failure rejects search and does not claim successful search', async () => {
+    const pipeline = createMockPipeline({
+      searchThrows: new SearchAuthError('tavily', 'Tavily search authentication failed (HTTP 401)'),
+    });
+
+    const payload = JSON.stringify({ text: 'Some claim needing search' });
+    const res = await executeInvestigationRequest(payload, 'application/json', 'req-test-13', {
+      pipeline,
+    });
+
+    // When search throws an authentication error, it must fail with 503 rather than claiming success
+    expect(res.status).toBe(503);
+    const err = res.body as InvestigationErrorResponse;
+    expect(err.error).toBe('PROVIDER_AUTH_ERROR');
+  });
+});

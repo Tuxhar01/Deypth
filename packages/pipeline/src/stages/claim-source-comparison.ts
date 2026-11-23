@@ -9,6 +9,7 @@ import type {
   IClaimSourceComparator,
 } from '@ghostwriter/core';
 import type { ILLMProvider } from '@ghostwriter/providers';
+import { GeminiAuthError } from '@ghostwriter/providers';
 import { findAllExactOccurrences, findAllNormalizedOccurrences } from '@ghostwriter/verification';
 
 export interface ComparisonModelResponse {
@@ -345,6 +346,9 @@ Instructions:
             );
           }
         } catch (err: unknown) {
+          if (err instanceof GeminiAuthError) {
+            throw err;
+          }
           const errMsg = err instanceof Error ? err.message : String(err);
           if (process.env['GHOSTWRITER_DIAGNOSTICS'] === 'true') {
             console.error(

@@ -6,7 +6,7 @@ import type {
   SourceDiscoveryOutput,
 } from '@ghostwriter/core';
 import type { ILLMProvider, ISearchProvider } from '@ghostwriter/providers';
-import { validateUrlForSsrf } from '@ghostwriter/providers';
+import { SearchAuthError, validateUrlForSsrf } from '@ghostwriter/providers';
 
 interface QueryGenResponse {
   queries: string[];
@@ -80,6 +80,9 @@ Generate 1 to 2 targeted, neutral web search queries to find official records, p
             claimCandidateCount++;
           }
         } catch (err: unknown) {
+          if (err instanceof SearchAuthError) {
+            throw err;
+          }
           // If search fails for this query, log and continue
           console.warn(`Search failed for query "${query}":`, (err as Error).message);
         }

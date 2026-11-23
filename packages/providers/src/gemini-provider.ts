@@ -32,6 +32,7 @@ export class GeminiLLMProvider implements ILLMProvider {
   private baseUrl: string;
   private defaultTimeoutMs: number;
   private fetchFn: typeof fetch;
+  private lastActualModel?: string;
 
   constructor(options: GeminiLLMProviderOptions = {}) {
     this.apiKey = options.apiKey;
@@ -54,6 +55,14 @@ export class GeminiLLMProvider implements ILLMProvider {
     return key;
   }
 
+  getModelProvenance(): { requestedModel: string; actualModel: string } {
+    const isDeprecated = this.model === 'gemini-2.5-flash' || this.model === 'gemini-2.0-flash';
+    return {
+      requestedModel: this.model,
+      actualModel: this.lastActualModel ?? (isDeprecated ? 'gemini-3.1-flash-lite' : this.model),
+    };
+  }
+
   private async executeGenerateContent(
     model: string,
     key: string,
@@ -65,6 +74,7 @@ export class GeminiLLMProvider implements ILLMProvider {
     if (resolvedModel === 'gemini-2.5-flash' || resolvedModel === 'gemini-2.0-flash') {
       resolvedModel = 'gemini-3.1-flash-lite';
     }
+    this.lastActualModel = resolvedModel;
 
     const maxRetries = 3;
     let lastError: Error | null = null;

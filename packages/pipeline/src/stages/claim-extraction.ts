@@ -6,6 +6,7 @@ import type {
   InvestigationInput,
 } from '@ghostwriter/core';
 import type { ILLMProvider } from '@ghostwriter/providers';
+import { GeminiAuthError } from '@ghostwriter/providers';
 import { findAllExactOccurrences, findAllNormalizedOccurrences } from '@ghostwriter/verification';
 
 interface ExtractedClaimItem {
@@ -53,7 +54,10 @@ Text:
         schemaDescription,
         { temperature: 0 },
       );
-    } catch {
+    } catch (err: unknown) {
+      if (err instanceof GeminiAuthError) {
+        throw err;
+      }
       // Fallback: If structured generation fails, use the raw text as a single claim
       extractionResult = {
         claims: [{ claimText: input.rawContent.trim() }],

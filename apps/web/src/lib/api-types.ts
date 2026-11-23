@@ -1,0 +1,123 @@
+import { z } from 'zod';
+import {
+  FactualStatusSchema,
+  FramingStatusSchema,
+  SourceTrustTierSchema,
+  VerificationStatusSchema,
+} from '@ghostwriter/core';
+
+export const MAX_INPUT_TEXT_LENGTH = 5000;
+export const MAX_RAW_BODY_BYTES = 32 * 1024; // 32 KB raw request body limit
+
+/**
+ * Incoming request schema for POST /api/investigations
+ */
+export const InvestigationRequestSchema = z.object({
+  text: z
+    .string({
+      required_error: 'Field "text" is required.',
+      invalid_type_error: 'Field "text" must be a string.',
+    })
+    .trim()
+    .min(1, 'Field "text" cannot be empty or whitespace-only.')
+    .max(
+      MAX_INPUT_TEXT_LENGTH,
+      `Field "text" exceeds maximum allowed length of ${MAX_INPUT_TEXT_LENGTH.toLocaleString()} characters.`,
+    ),
+});
+
+export type InvestigationRequest = z.infer<typeof InvestigationRequestSchema>;
+
+/**
+ * Frontend-safe source summary (strictly excludes raw snapshot body).
+ */
+export const FrontendSourceSummarySchema = z.object({
+  id: z.string().uuid(),
+  url: z.string().url(),
+  title: z.string(),
+  trustTier: SourceTrustTierSchema,
+  snapshotHashSha256: z.string().regex(/^[a-f0-9]{64}$/i),
+  retrievedAt: z.string(),
+});
+
+export type FrontendSourceSummary = z.infer<typeof FrontendSourceSummarySchema>;
+
+/**
+ * Frontend-safe verified citation record.
+ * Strictly requires deterministic verification status (EXACT_MATCH_VERIFIED or NORMALIZED_MATCH_VERIFIED).
+ */
+export const FrontendVerifiedCitationSchema = z.object({
+  id: z.string().uuid(),
+  claimId: z.string().uuid(),
+  sourceId: z.string().uuid(),
+  sourceUrl: z.string(),
+  sourceTitle: z.string(),
+  quotation: z.string(),
+  offsets: z.object({
+    startOffset: z.number().int().nonnegative(),
+    endOffset: z.number().int().positive(),
+  }),
+  spanHashSha256: z.string().regex(/^[a-f0-9]{64}$/i),
+  verificationStatus: VerificationStatusSchema,
+});
+
+export type FrontendVerifiedCitation = z.infer<typeof FrontendVerifiedCitationSchema>;
+
+/**
+ * Frontend-safe claim assessment.
+ */
+export const FrontendClaimResultSchema = z.object({
+  id: z.string().uuid(),
+  claimText: z.string(),
+  factualStatus: FactualStatusSchema,
+  framingStatus: FramingStatusSchema,
+  contextNotes: z.string().optional(),
+});
+
+export type FrontendClaimResult = z.infer<typeof FrontendClaimResultSchema>;
+
+/**
+ * Model execution provenance.
+ */
+export const ModelProvenanceSchema = z.object({
+  requestedModel: z.string(),
+  actualModel: z.string(),
+});
+
+export type ModelProvenance = z.infer<typeof ModelProvenanceSchema>;
+
+/**
+ * Stable, versioned response contract for POST /api/investigations.
+ */
+export const InvestigationResponseSchema = z.object({
+  schemaVersion: z.literal('2.0.0'),
+  requestId: z.string(),
+  investigationId: z.string().uuid(),
+  status: z.enum(['COMPLETED', 'INSUFFICIENT_EVIDENCE', 'FAILED']),
+  submittedText: z.string(),
+  generatedAt: z.string(),
+  durationMs: z.number().int().nonnegative(),
+  modelProvenance: ModelProvenanceSchema,
+  summary: z.string(),
+  claims: z.array(FrontendClaimResultSchema),
+  sources: z.array(FrontendSourceSummarySchema),
+  citations: z.array(FrontendVerifiedCitationSchema),
+  uncertaintyNotes: z.string().optional(),
+  hasSufficientEvidence: z.boolean(),
+  persisted: z.boolean(),
+  persistenceStatus: z.string(),
+});
+
+export type InvestigationResponse = z.infer<typeof InvestigationResponseSchema>;
+
+/**
+ * Standard error response schema.
+ */
+export const InvestigationErrorResponseSchema = z.object({
+  error: z.string(),
+  message: z.string(),
+  requestId: z.string().optional(),
+  details: z.unknown().optional(),
+});
+
+export type InvestigationErrorResponse = z.infer<typeof InvestigationErrorResponseSchema>;

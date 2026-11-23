@@ -17,6 +17,7 @@ export interface ILLMProvider {
     schemaDescription: string,
     config?: ProviderModelConfig,
   ): Promise<T>;
+  getModelProvenance?(): { requestedModel: string; actualModel: string };
 }
 
 export interface ISearchProviderResult {

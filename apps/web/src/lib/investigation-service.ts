@@ -1,0 +1,430 @@
+import { InvestigationPipeline, type InvestigationExecutionResult } from '@ghostwriter/pipeline';
+import {
+  createSearchProvider,
+  GeminiAuthError,
+  GeminiLLMProvider,
+  GeminiRateLimitError,
+  SafeContentFetchProvider,
+  SearchAuthError,
+} from '@ghostwriter/providers';
+import {
+  InvestigationRequestSchema,
+  MAX_RAW_BODY_BYTES,
+  type FrontendClaimResult,
+  type FrontendSourceSummary,
+  type FrontendVerifiedCitation,
+  type InvestigationErrorResponse,
+  type InvestigationResponse,
+  type ModelProvenance,
+} from './api-types';
+
+if (typeof window !== 'undefined') {
+  throw new Error('This module can only be executed in a Node.js server environment.');
+}
+
+export interface ConcurrencyState {
+  current: number;
+  max: number;
+}
+
+// In-process concurrency guard for local server instance
+let activeInvestigations = 0;
+const DEFAULT_MAX_CONCURRENT = 2;
+
+export function getConcurrencyState(): ConcurrencyState {
+  const max = Number(process.env['MAX_CONCURRENT_INVESTIGATIONS']) || DEFAULT_MAX_CONCURRENT;
+  return { current: activeInvestigations, max };
+}
+
+export function tryAcquireConcurrencySlot(): boolean {
+  const { current, max } = getConcurrencyState();
+  if (current >= max) {
+    return false;
+  }
+  activeInvestigations++;
+  return true;
+}
+
+export function releaseConcurrencySlot(): void {
+  activeInvestigations = Math.max(0, activeInvestigations - 1);
+}
+
+export function resetConcurrencyForTesting(): void {
+  activeInvestigations = 0;
+}
+
+export interface InvestigationExecutionOptions {
+  pipeline?: InvestigationPipeline;
+  geminiModel?: string;
+}
+
+/**
+ * Validates that server-side provider credentials are configured.
+ */
+export function checkServerConfiguration(): { isConfigured: boolean; missing: string[] } {
+  const missing: string[] = [];
+  const geminiKey = process.env['GEMINI_API_KEY'];
+  const searchKey =
+    process.env['TAVILY_API_KEY'] ||
+    process.env['BRAVE_SEARCH_API_KEY'] ||
+    process.env['SERPER_API_KEY'];
+
+  if (!geminiKey) missing.push('GEMINI_API_KEY');
+  if (!searchKey) {
+    missing.push('Search Provider Key (TAVILY_API_KEY / BRAVE_SEARCH_API_KEY / SERPER_API_KEY)');
+  }
+
+  return { isConfigured: missing.length === 0, missing };
+}
+
+/**
+ * Transforms internal InvestigationExecutionResult into frontend-safe InvestigationResponse.
+ */
+export function formatFrontendResponse(params: {
+  requestId: string;
+  submittedText: string;
+  durationMs: number;
+  result: InvestigationExecutionResult;
+  modelProvenance: ModelProvenance;
+}): InvestigationResponse {
+  const { requestId, submittedText, durationMs, result, modelProvenance } = params;
+  const { report, pipelineRun } = result;
+
+  // Format frontend-safe claims
+  const claims: FrontendClaimResult[] = report.claims.map((c) => ({
+    id: c.id,
+    claimText: c.claimText,
+    factualStatus: c.factualStatus ?? 'UNVERIFIABLE',
+    framingStatus: c.framingStatus ?? 'UNDETERMINED',
+    contextNotes: c.contextNotes,
+  }));
+
+  // Format frontend-safe sources (strictly omitting raw snapshot bodies)
+  const sources: FrontendSourceSummary[] = report.sources.map((s) => ({
+    id: s.id,
+    url: s.url,
+    title: s.title,
+    trustTier: s.trustTier ?? 'UNKNOWN_UNVERIFIED',
+    snapshotHashSha256: s.snapshotHashSha256 ?? '',
+    retrievedAt: s.retrievedAt,
+  }));
+
+  // Format ONLY deterministically verified citations
+  const citations: FrontendVerifiedCitation[] = [];
+  for (const cit of report.citations) {
+    const isVerifiedStatus =
+      cit.verificationStatus === 'EXACT_MATCH_VERIFIED' ||
+      cit.verificationStatus === 'NORMALIZED_MATCH_VERIFIED';
+
+    if (!isVerifiedStatus) {
+      // Exclude unverified citation attempts from verified citations list
+      continue;
+    }
+
+    const span = report.evidenceSpans.find((s) => s.id === cit.evidenceSpanId);
+    const source = report.sources.find((s) => s.id === cit.sourceId);
+
+    if (span && source) {
+      citations.push({
+        id: cit.id,
+        claimId: cit.claimId,
+        sourceId: cit.sourceId,
+        sourceUrl: source.url,
+        sourceTitle: source.title,
+        quotation: span.exactText,
+        offsets: {
+          startOffset: span.startOffset,
+          endOffset: span.endOffset,
+        },
+        spanHashSha256: span.spanHashSha256,
+        verificationStatus: cit.verificationStatus,
+      });
+    }
+  }
+
+  // Determine high-level outcome status
+  let status: InvestigationResponse['status'] = 'COMPLETED';
+  if (pipelineRun.hasFailed) {
+    status = 'FAILED';
+  } else if (!report.hasSufficientEvidence || citations.length === 0) {
+    status = 'INSUFFICIENT_EVIDENCE';
+  }
+
+  return {
+    schemaVersion: '2.0.0',
+    requestId,
+    investigationId: result.investigationId,
+    status,
+    submittedText,
+    generatedAt: report.generatedAt,
+    durationMs,
+    modelProvenance,
+    summary: report.executiveSummary,
+    claims,
+    sources,
+    citations,
+    uncertaintyNotes: report.uncertaintyNotes,
+    hasSufficientEvidence: report.hasSufficientEvidence,
+    persisted: result.persisted,
+    persistenceStatus: result.persistenceStatus,
+  };
+}
+
+/**
+ * Creates a configured production-ready InvestigationPipeline instance.
+ */
+export function createProductionPipeline(options: InvestigationExecutionOptions = {}): {
+  pipeline: InvestigationPipeline;
+  modelProvenance: ModelProvenance;
+} {
+  if (options.pipeline) {
+    return {
+      pipeline: options.pipeline,
+      modelProvenance: {
+        requestedModel: options.geminiModel ?? 'test-model',
+        actualModel: options.geminiModel ?? 'test-model',
+      },
+    };
+  }
+
+  const configuredModel =
+    options.geminiModel ?? process.env['GEMINI_MODEL'] ?? 'gemini-3.1-flash-lite';
+
+  const geminiProvider = new GeminiLLMProvider({
+    apiKey: process.env['GEMINI_API_KEY'],
+    model: configuredModel,
+    defaultTimeoutMs: 60000,
+  });
+
+  const modelProvenance = geminiProvider.getModelProvenance();
+
+  const pipeline = new InvestigationPipeline({
+    llmProvider: geminiProvider,
+    searchProvider: createSearchProvider(),
+    fetchProvider: new SafeContentFetchProvider({ maxBytes: 1024 * 1024 }),
+    maxCandidatesPerClaim: 5,
+    fetchTimeoutMs: 15000,
+  });
+
+  return { pipeline, modelProvenance };
+}
+
+/**
+ * Core investigation execution logic, decoupled from NextRequest for straightforward testing.
+ */
+export async function executeInvestigationRequest(
+  rawBody: string,
+  contentType: string | null,
+  requestId: string,
+  options: InvestigationExecutionOptions = {},
+): Promise<{
+  status: number;
+  body: InvestigationResponse | InvestigationErrorResponse;
+  headers?: Record<string, string>;
+}> {
+  // 1. Enforce application/json media type
+  if (!contentType || !contentType.toLowerCase().includes('application/json')) {
+    return {
+      status: 415,
+      body: {
+        error: 'UNSUPPORTED_MEDIA_TYPE',
+        message: 'Unsupported Content-Type header. Expected application/json.',
+        requestId,
+      },
+    };
+  }
+
+  // 2. Enforce raw body byte size limit
+  const bodyBytes = Buffer.byteLength(rawBody, 'utf8');
+  if (bodyBytes > MAX_RAW_BODY_BYTES) {
+    return {
+      status: 413,
+      body: {
+        error: 'PAYLOAD_TOO_LARGE',
+        message: `Request body exceeds maximum size limit of ${MAX_RAW_BODY_BYTES / 1024} KB.`,
+        requestId,
+      },
+    };
+  }
+
+  // 3. Parse JSON safely
+  let parsedJson: unknown;
+  try {
+    parsedJson = JSON.parse(rawBody);
+  } catch {
+    return {
+      status: 400,
+      body: {
+        error: 'MALFORMED_JSON',
+        message: 'Request body must be valid JSON.',
+        requestId,
+      },
+    };
+  }
+
+  // 4. Validate schema with Zod
+  const validation = InvestigationRequestSchema.safeParse(parsedJson);
+  if (!validation.success) {
+    const firstIssue = validation.error.issues[0]?.message ?? 'Invalid request payload.';
+    return {
+      status: 400,
+      body: {
+        error: 'VALIDATION_ERROR',
+        message: firstIssue,
+        requestId,
+        details: validation.error.format(),
+      },
+    };
+  }
+
+  const { text } = validation.data;
+
+  // 5. Check server configuration (credentials must be present)
+  if (!options.pipeline) {
+    const configCheck = checkServerConfiguration();
+    if (!configCheck.isConfigured) {
+      return {
+        status: 503,
+        body: {
+          error: 'CONFIGURATION_ERROR',
+          message: 'Server-side provider credentials are not configured.',
+          requestId,
+          details: { missing: configCheck.missing },
+        },
+      };
+    }
+  }
+
+  // 6. Concurrency guard: limit concurrent investigations per instance
+  const acquired = tryAcquireConcurrencySlot();
+  if (!acquired) {
+    return {
+      status: 503,
+      body: {
+        error: 'SERVER_BUSY',
+        message:
+          'Server is currently at maximum concurrent investigation capacity. Please retry shortly.',
+        requestId,
+      },
+      headers: {
+        'Retry-After': '5',
+      },
+    };
+  }
+
+  const startTime = Date.now();
+  console.log(
+    JSON.stringify({
+      level: 'INFO',
+      event: 'INVESTIGATION_REQUEST_START',
+      requestId,
+      textLength: text.length,
+      timestamp: new Date().toISOString(),
+    }),
+  );
+
+  try {
+    const { pipeline, modelProvenance } = createProductionPipeline(options);
+    const result = await pipeline.runInvestigation(text);
+    const durationMs = Date.now() - startTime;
+
+    if (result.pipelineRun.hasFailed) {
+      const errorMsg =
+        result.pipelineRun.fatalError?.errorMessage ?? 'Pipeline failed before completing result.';
+      console.error(
+        JSON.stringify({
+          level: 'ERROR',
+          event: 'INVESTIGATION_PIPELINE_FAILED',
+          requestId,
+          durationMs,
+          error: errorMsg,
+        }),
+      );
+      return {
+        status: 500,
+        body: {
+          error: 'PIPELINE_EXECUTION_FAILED',
+          message: errorMsg,
+          requestId,
+        },
+      };
+    }
+
+    const response = formatFrontendResponse({
+      requestId,
+      submittedText: text,
+      durationMs,
+      result,
+      modelProvenance,
+    });
+
+    console.log(
+      JSON.stringify({
+        level: 'INFO',
+        event: 'INVESTIGATION_REQUEST_SUCCESS',
+        requestId,
+        investigationId: response.investigationId,
+        durationMs,
+        status: response.status,
+        claimsCount: response.claims.length,
+        sourcesCount: response.sources.length,
+        citationsCount: response.citations.length,
+        timestamp: new Date().toISOString(),
+      }),
+    );
+
+    return {
+      status: 200,
+      body: response,
+    };
+  } catch (err: unknown) {
+    const durationMs = Date.now() - startTime;
+    const errorName = err instanceof Error ? err.name : 'UnknownError';
+    const errorMessage = err instanceof Error ? err.message : String(err);
+
+    console.error(
+      JSON.stringify({
+        level: 'ERROR',
+        event: 'INVESTIGATION_REQUEST_ERROR',
+        requestId,
+        durationMs,
+        errorName,
+        errorMessage,
+      }),
+    );
+
+    if (err instanceof SearchAuthError || err instanceof GeminiAuthError) {
+      return {
+        status: 503,
+        body: {
+          error: 'PROVIDER_AUTH_ERROR',
+          message: 'Upstream provider authentication failed. Please verify API keys.',
+          requestId,
+        },
+      };
+    }
+
+    if (err instanceof GeminiRateLimitError) {
+      return {
+        status: 503,
+        body: {
+          error: 'PROVIDER_RATE_LIMIT',
+          message: 'Upstream LLM provider rate limit exceeded. Please retry in a few moments.',
+          requestId,
+        },
+        headers: { 'Retry-After': '10' },
+      };
+    }
+
+    return {
+      status: 500,
+      body: {
+        error: 'INTERNAL_ERROR',
+        message: 'An unexpected internal error occurred during the investigation.',
+        requestId,
+      },
+    };
+  } finally {
+    releaseConcurrencySlot();
+  }
+}

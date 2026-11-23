@@ -12,42 +12,59 @@ This document maintains an accurate, verifiable record of what has been implemen
 [● Fully Implemented]  [◐ Interface / Contract Only]  [○ Pending Implementation]
 ```
 
-| Area             | Component                    | Status | Details                                                                                                                |
-| :--------------- | :--------------------------- | :----: | :--------------------------------------------------------------------------------------------------------------------- |
-| **Monorepo**     | pnpm Workspaces              |   ●    | Configured with `apps/*` and `packages/*` (`core`, `verification`, `providers`, `db`, `pipeline`, `evaluation`, `web`) |
-| **Monorepo**     | TypeScript Strict Mode       |   ●    | Shared `tsconfig.base.json` with strict flags enabled across all packages                                              |
-| **Monorepo**     | ESLint & Prettier            |   ●    | ESLint 9 flat config, Prettier with check/format scripts                                                               |
-| **Monorepo**     | Vitest Test Suite            |   ●    | Monorepo-wide runner; 170 passing tests across 19 test suites (plus 2 opt-in skipped smoke tests)                      |
-| **Domain**       | Context-Gap Taxonomies       |   ●    | 5 signature categories modeled in Zod with descriptions                                                                |
-| **Domain**       | Document & OCR Models        |   ●    | `DocumentRecord`, `NormalizedBoundingBox`, `OcrRegion`, `ScreenshotCropLimitation`                                     |
-| **Domain**       | Factual vs Framing Status    |   ●    | `FactualStatus` and `FramingStatus` rigorously separated                                                               |
-| **Domain**       | Atomic Claims & Graph        |   ●    | `AtomicClaim`, `ClaimRelationship` with self-reference rejection, ambiguity tagging                                    |
-| **Domain**       | Source Lineage & Quality     |   ●    | `SourceLineage`, circular reporting check, `SourceQualityClassification`, social/unverified classification             |
-| **Domain**       | Confidence Handling          |   ●    | Raw model score isolated from calibrated bands; `UNCALIBRATED` lifecycle default enforced                              |
-| **Domain**       | Timeline Events              |   ●    | `TimelineEvent` with chronological indexes and claim/span linkage                                                      |
-| **Domain**       | Verification & Citations     |   ●    | `EvidenceSpan`, `CitationRecord`, `DeterministicVerificationRecord`                                                    |
-| **Domain**       | Pipeline Runs & Errors       |   ●    | `PipelineRun`, `PipelineStageName` (10 stages), `PipelineError`                                                        |
-| **Contracts**    | 10 Stage I/O Schemas         |   ●    | Explicit typed input and output contracts for all 10 stages                                                            |
-| **Integrity**    | Cross-Record Validator       |   ●    | Deterministic relational validator enforcing cross-entity invariants                                                   |
-| **Verification** | Text Matcher & Normalizer    |   ●    | UTF-16 code units, smart quotes, dashes, non-breaking spaces, emoji surrogate pairs, word boundaries                   |
-| **Verification** | Span Verifier                |   ●    | Exact slice check, normalized fallback with distinction, ambiguity & word boundary detection                           |
-| **Verification** | Citation Verifier            |   ●    | Validates source existence, snapshot hash, span bounds, verification record link, cross-span reuse defense             |
-| **Verification** | Comparison Enforcer          |   ●    | Withdraws unsupported factual and framing judgments if evidence is invalid or fabricated                               |
-| **Verification** | Context-Gap Enforcer         |   ●    | Verifies original source and presented spans; prevents unverified gaps from publishing                                 |
-| **Providers**    | Gemini LLM Provider          |   ●    | `GeminiLLMProvider` with JSON structured mode, system instructions, temperature 0, rate limit/timeout handling         |
-| **Providers**    | Web Search Adapters          |   ●    | `BraveSearchProvider`, `TavilySearchProvider`, `SerperSearchProvider`, and auto-detecting factory                      |
-| **Providers**    | Safe Fetch & SSRF Guard      |   ●    | HTTPS-only, connection-time socket lookup hook (DNS rebinding prevention), redirect loop checks, streamed byte limits  |
-| **Providers**    | Deterministic Mocks          |   ●    | `MockLLMProvider`, `MockSearchProvider`, `MockContentFetchProvider` for reproducible offline testing                   |
-| **Database**     | Database Tables & Migrations |   ●    | 14 relational tables, migrations runner, composite FKs, immutability, check constraints, pg-mem env                    |
-| **Database**     | Repositories Layer           |   ●    | Typed repository interfaces and PostgreSQL implementations with transactions and Zod parsing                           |
-| **Pipeline**     | 10-Stage Orchestration       |   ●    | `InvestigationPipeline` in `@ghostwriter/pipeline` executing Stages 1 through 10                                       |
-| **Pipeline**     | Verdict Integrity Engine     |   ●    | Semantic truth strictly decoupled from citation provenance; unverified sources & tangential quotes rejected            |
-| **Pipeline**     | Persistence & Fallback       |   ●    | Full PostgreSQL persistence when configured; transient development mode (`persisted: false`) when absent               |
-| **CLI**          | CLI Entry Point & Smoke      |   ●    | `pnpm investigate "<statement>"` CLI and opt-in `pnpm smoke:live` smoke test with credential checking                  |
-| **Evaluation**   | Benchmark Case Schema        |   ●    | Zod schema for evaluation datasets and metrics                                                                         |
-| **Evaluation**   | Test Evaluation Harness      |   ◐    | Interface definitions complete; dataset files pending                                                                  |
-| **Web**          | Next.js 15 App Shell         |   ●    | App Router, placeholder page, environment validation                                                                   |
-| **Web**          | Investigation UI             |   ○    | Scheduled for future milestone                                                                                         |
+| Area             | Component                    | Status | Details                                                                                                                  |
+| :--------------- | :--------------------------- | :----: | :----------------------------------------------------------------------------------------------------------------------- |
+| **Monorepo**     | pnpm Workspaces              |   ●    | Configured with `apps/*` and `packages/*` (`core`, `verification`, `providers`, `db`, `pipeline`, `evaluation`, `web`)   |
+| **Monorepo**     | TypeScript Strict Mode       |   ●    | Shared `tsconfig.base.json` with strict flags enabled across all packages                                                |
+| **Monorepo**     | ESLint & Prettier            |   ●    | ESLint 9 flat config, Prettier with check/format scripts                                                                 |
+| **Monorepo**     | Vitest Test Suite            |   ●    | Monorepo-wide runner; 170 passing tests across 19 test suites (plus 2 opt-in skipped smoke tests)                        |
+| **Domain**       | Context-Gap Taxonomies       |   ●    | 5 signature categories modeled in Zod with descriptions                                                                  |
+| **Domain**       | Document & OCR Models        |   ●    | `DocumentRecord`, `NormalizedBoundingBox`, `OcrRegion`, `ScreenshotCropLimitation`                                       |
+| **Domain**       | Factual vs Framing Status    |   ●    | `FactualStatus` and `FramingStatus` rigorously separated                                                                 |
+| **Domain**       | Atomic Claims & Graph        |   ●    | `AtomicClaim`, `ClaimRelationship` with self-reference rejection, ambiguity tagging                                      |
+| **Domain**       | Source Lineage & Quality     |   ●    | `SourceLineage`, circular reporting check, `SourceQualityClassification`, social/unverified classification               |
+| **Domain**       | Confidence Handling          |   ●    | Raw model score isolated from calibrated bands; `UNCALIBRATED` lifecycle default enforced                                |
+| **Domain**       | Timeline Events              |   ●    | `TimelineEvent` with chronological indexes and claim/span linkage                                                        |
+| **Domain**       | Verification & Citations     |   ●    | `EvidenceSpan`, `CitationRecord`, `DeterministicVerificationRecord`                                                      |
+| **Domain**       | Pipeline Runs & Errors       |   ●    | `PipelineRun`, `PipelineStageName` (10 stages), `PipelineError`                                                          |
+| **Contracts**    | 10 Stage I/O Schemas         |   ●    | Explicit typed input and output contracts for all 10 stages                                                              |
+| **Integrity**    | Cross-Record Validator       |   ●    | Deterministic relational validator enforcing cross-entity invariants                                                     |
+| **Verification** | Text Matcher & Normalizer    |   ●    | UTF-16 code units, smart quotes, dashes, non-breaking spaces, emoji surrogate pairs, word boundaries                     |
+| **Verification** | Span Verifier                |   ●    | Exact slice check, normalized fallback with distinction, ambiguity & word boundary detection                             |
+| **Verification** | Citation Verifier            |   ●    | Validates source existence, snapshot hash, span bounds, verification record link, cross-span reuse defense               |
+| **Verification** | Comparison Enforcer          |   ●    | Withdraws unsupported factual and framing judgments if evidence is invalid or fabricated                                 |
+| **Verification** | Context-Gap Enforcer         |   ●    | Verifies original source and presented spans; prevents unverified gaps from publishing                                   |
+| **Providers**    | Gemini LLM Provider          |   ●    | `GeminiLLMProvider` with JSON structured mode, system instructions, temperature 0, rate limit/timeout handling           |
+| **Providers**    | Web Search Adapters          |   ●    | `BraveSearchProvider`, `TavilySearchProvider`, `SerperSearchProvider`, and auto-detecting factory                        |
+| **Providers**    | Safe Fetch & SSRF Guard      |   ●    | HTTPS-only, connection-time socket lookup hook (DNS rebinding prevention), redirect loop checks, streamed byte limits    |
+| **Providers**    | Deterministic Mocks          |   ●    | `MockLLMProvider`, `MockSearchProvider`, `MockContentFetchProvider` for reproducible offline testing                     |
+| **Database**     | Database Tables & Migrations |   ●    | 14 relational tables, migrations runner, composite FKs, immutability, check constraints, pg-mem env                      |
+| **Database**     | Repositories Layer           |   ●    | Typed repository interfaces and PostgreSQL implementations with transactions and Zod parsing                             |
+| **Pipeline**     | 10-Stage Orchestration       |   ●    | `InvestigationPipeline` in `@ghostwriter/pipeline` executing Stages 1 through 10                                         |
+| **Pipeline**     | Verdict Integrity Engine     |   ●    | Semantic truth strictly decoupled from citation provenance; unverified sources & tangential quotes rejected              |
+| **Pipeline**     | Persistence & Fallback       |   ●    | Full PostgreSQL persistence when configured; transient development mode (`persisted: false`) when absent                 |
+| **CLI**          | CLI Entry Point & Smoke      |   ●    | `pnpm investigate "<statement>"` CLI and opt-in `pnpm smoke:live` smoke test with credential checking                    |
+| **Evaluation**   | Benchmark Case Schema        |   ●    | Zod schema for evaluation datasets and metrics                                                                           |
+| **Evaluation**   | Test Evaluation Harness      |   ◐    | Interface definitions complete; dataset files pending                                                                    |
+| **Web**          | Next.js 15 App Shell         |   ●    | App Router, placeholder page, environment validation                                                                     |
+| **Web**          | Investigation API (Step 6A)  |   ●    | `POST /api/investigations` with 32KB body limit, 5k char text limit, Zod validation, concurrency guard, model provenance |
+| **Web**          | Investigation UI             |   ○    | Scheduled for future milestone                                                                                           |
+
+---
+
+## 2. Step 6A: Production-Oriented Investigation API
+
+1. **Next.js App Router Route Handler (`/api/investigations`)**:
+   - Explicit `runtime = 'nodejs'` and `maxDuration = 60` seconds.
+   - Comprehensive request validation: media type verification (HTTP 415), body size enforcement (HTTP 413 at 32 KB), JSON syntax check (HTTP 400), and Zod input constraint checking (HTTP 400, max 5,000 characters).
+2. **Frontend-Safe Response Serialization**:
+   - Stable `schemaVersion: "2.0.0"` with strict isolation of raw snapshot text, environment secrets, and stack traces.
+   - Deterministically verified citations only (`EXACT_MATCH_VERIFIED`, `NORMALIZED_MATCH_VERIFIED`).
+   - Distinguishable requested vs active model in `modelProvenance`.
+3. **Resilience & Resource Control**:
+   - In-process concurrency guard (`MAX_CONCURRENT_INVESTIGATIONS`) returning HTTP 503 with `Retry-After: 5`.
+   - Explicit HTTP 503 error handling for upstream provider authentication failures and rate limits.
+   - Regression defense for Tavily HTTP 401 handling in search discovery.
 
 ---
 

@@ -117,9 +117,19 @@ async function main() {
   else if (serperKey) activeSearchName = 'serper';
 
   const configuredModel = process.env['GEMINI_MODEL'] ?? 'gemini-3.1-flash-lite';
+  const geminiProvider = new GeminiLLMProvider({
+    apiKey: geminiKey,
+    model: configuredModel,
+    defaultTimeoutMs: 60000,
+  });
+  const modelProv = geminiProvider.getModelProvenance();
 
   console.log('\n[ACTIVE REAL PROVIDERS]');
-  console.log(`  - LLM Provider:        Google Gemini (Model: ${configuredModel})`);
+  const modelDesc =
+    modelProv.requestedModel !== modelProv.actualModel
+      ? `${modelProv.requestedModel} -> ${modelProv.actualModel} (remapped for compatibility)`
+      : modelProv.actualModel;
+  console.log(`  - LLM Provider:        Google Gemini (Model: ${modelDesc})`);
   console.log(`  - Search Provider:     ${activeSearchName.toUpperCase()} Search`);
   console.log(
     `  - Content Fetch:       SafeContentFetchProvider (HTTPS-only, connection-time DNS hook)`,
@@ -171,11 +181,7 @@ async function main() {
   ];
 
   const pipeline = new InvestigationPipeline({
-    llmProvider: new GeminiLLMProvider({
-      apiKey: geminiKey,
-      model: configuredModel,
-      defaultTimeoutMs: 60000,
-    }),
+    llmProvider: geminiProvider,
     searchProvider: createSearchProvider(),
     fetchProvider: new SafeContentFetchProvider({ maxBytes: 1024 * 1024 }),
   });
@@ -193,17 +199,16 @@ async function main() {
     }
 
     // Check 2: Real search API response
-    if (
-      result.report.sources.length > 0 ||
-      result.pipelineRun.stageHistory.some(
-        (s) => s.stage === 'SOURCE_DISCOVERY' && s.status === 'COMPLETED',
-      )
-    ) {
+    const searchStageCompleted = result.pipelineRun.stageHistory.some(
+      (s) => s.stage === 'SOURCE_DISCOVERY' && s.status === 'COMPLETED',
+    );
+    const hasDiscoveredSources = result.report.sources.length > 0;
+    if (hasDiscoveredSources && searchStageCompleted) {
       checks[1]!.status = 'PASS';
-      checks[1]!.detail = `Search provider "${activeSearchName}" queried successfully`;
+      checks[1]!.detail = `Search provider "${activeSearchName}" queried successfully and returned sources`;
     } else {
       checks[1]!.status = 'FAIL';
-      checks[1]!.detail = 'Search API failed or returned 0 results';
+      checks[1]!.detail = 'Search API failed, authentication rejected, or returned 0 results';
     }
 
     // Check 3: At least one successfully retrieved HTTPS source
