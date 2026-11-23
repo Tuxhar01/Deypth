@@ -21,6 +21,12 @@
   --accent-cyan: #70e1e8;
   --accent-cyan-glow: rgba(112, 225, 232, 0.16);
 
+  /* Deypth Brand Accents — Electric Violet & Deep Purple */
+  --deypth-violet: #8b5cf6;
+  --deypth-violet-bright: #a78bfa;
+  --deypth-violet-glow: rgba(139, 92, 246, 0.22);
+  --deypth-purple-deep: #4c1d95;
+
   /* Borders & Dividers */
   --border-subtle: #192231;
   --border-medium: #222e42;
@@ -163,28 +169,69 @@ a {
   box-shadow: 0 0 8px var(--accent-periwinkle);
 }
 
-.brand-text-wrap {
+/* Deypth Brand Identity */
+.deypth-brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  user-select: none;
+}
+
+.deypth-symbol-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.deypth-symbol-img {
+  display: block;
+  object-fit: contain;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.brand-link:hover .deypth-symbol-img {
+  transform: scale(1.05);
+}
+
+.deypth-text-group {
   display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
+  flex-direction: column;
+}
+
+.deypth-wordmark {
+  font-size: 1.25rem;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  color: #ffffff;
+  line-height: 1.1;
+  font-family: var(--font-sans);
+}
+
+.deypth-tagline {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.deypth-logo-sm .deypth-wordmark {
+  font-size: 1.05rem;
+}
+
+.deypth-logo-md .deypth-wordmark {
+  font-size: 1.25rem;
+}
+
+.deypth-logo-lg .deypth-wordmark {
+  font-size: 1.65rem;
 }
 
 .brand-name {
-  font-size: 1.15rem;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-size: 1.25rem;
+  font-weight: 750;
+  letter-spacing: -0.03em;
   color: #ffffff;
-}
-
-.brand-badge {
-  font-size: 0.65rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--accent-cyan);
-  background: rgba(112, 225, 232, 0.1);
-  padding: 0.15rem 0.4rem;
-  border-radius: 0.25rem;
-  border: 1px solid rgba(112, 225, 232, 0.25);
 }
 
 .desktop-nav {
@@ -2549,11 +2596,13 @@ a {
   width: 37.5%;
 }
 
-.col-ghostwriter {
+.col-ghostwriter,
+.col-deypth {
   width: 37.5%;
 }
 
-.ghostwriter-th-badge {
+.ghostwriter-th-badge,
+.deypth-th-badge {
   color: var(--accent-periwinkle);
   font-weight: 750;
 }

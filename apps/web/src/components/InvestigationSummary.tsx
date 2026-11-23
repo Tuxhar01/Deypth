@@ -33,7 +33,7 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
   const handleCopySummary = async () => {
     try {
       const textToCopy = [
-        `GHOSTWRITER v2 INVESTIGATION REPORT`,
+        `DEYPTH INVESTIGATION REPORT`,
         `Generated: ${response.generatedAt}`,
         `Submitted Claim: "${response.submittedText}"`,
         `Status: ${response.status}`,
@@ -182,7 +182,7 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
                 <p className="no-citations-title">Zero Verified Citations</p>
                 <p className="no-citations-text">
                   No exact or normalized quotation spans could be deterministically verified for
-                  this claim from the retrieved sources. Ghostwriter never fabricates citations when
+                  this claim from the retrieved sources. Deypth never fabricates citations when
                   corroboration is missing.
                 </p>
               </div>

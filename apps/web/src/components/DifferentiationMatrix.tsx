@@ -5,7 +5,7 @@ import React from 'react';
 interface MatrixRow {
   dimension: string;
   traditional: string;
-  ghostwriter: string;
+  deypth: string;
   impactBadge: string;
 }
 
@@ -14,7 +14,7 @@ const COMPARISON_ROWS: MatrixRow[] = [
     dimension: 'Investigation Scope',
     traditional:
       'Often collapses complex claims into a single binary verdict without separating factual accuracy from framing.',
-    ghostwriter:
+    deypth:
       'Dual-axis assessment: Atomic Factual Veracity evaluated separately from Framing Fidelity.',
     impactBadge: 'Dual-Axis Separation',
   },
@@ -22,21 +22,21 @@ const COMPARISON_ROWS: MatrixRow[] = [
     dimension: 'Quotation Verification',
     traditional:
       'Generative paraphrasing or unverified citations that may diverge from the underlying source text.',
-    ghostwriter: 'Deterministic byte-offset verification against preserved source snapshot text.',
+    deypth: 'Deterministic byte-offset verification against preserved source snapshot text.',
     impactBadge: 'Byte-Exact Verification',
   },
   {
     dimension: 'Snapshot Provenance',
     traditional:
       'Live hyperlinks without cryptographic content freezing, vulnerable to drift or silent retraction.',
-    ghostwriter: 'SSRF-guarded HTTPS retrieval with SHA-256 fingerprinting of raw extracted text.',
+    deypth: 'SSRF-guarded HTTPS retrieval with SHA-256 fingerprinting of raw extracted text.',
     impactBadge: 'SHA-256 Provenance',
   },
   {
     dimension: 'Contextual Framing',
     traditional:
       'Evaluates statements in isolation without systematically flagging omitted baselines or time horizons.',
-    ghostwriter:
+    deypth:
       'Isolates 5 structural context-gap categories (denominators, temporal baselines, selective subsets, definitions, missing conditions).',
     impactBadge: 'Structural Gap Analysis',
   },
@@ -44,7 +44,7 @@ const COMPARISON_ROWS: MatrixRow[] = [
     dimension: 'Failure & Uncertainty',
     traditional:
       'May attempt best-guess answers or fail silently when sources are inaccessible or rate limits are hit.',
-    ghostwriter:
+    deypth:
       'Explicit fault isolation: surfaces PARTIAL_FAILURE, INSUFFICIENT_EVIDENCE, and uncertainty disclosures.',
     impactBadge: 'Explicit Failure States',
   },
@@ -66,7 +66,7 @@ export function DifferentiationMatrix() {
           Engineered for Verification, Not Opinion
         </h2>
         <p className="matrix-description">
-          Traditional workflows often reduce nuanced narratives to subjective labels. Ghostwriter
+          Traditional workflows often reduce nuanced narratives to subjective labels. Deypth
           operates as an evidence terminal with deterministic quotation matching and explicit
           provenance.
         </p>
@@ -82,8 +82,8 @@ export function DifferentiationMatrix() {
               <th scope="col" className="col-traditional">
                 Conventional Heuristic Workflows
               </th>
-              <th scope="col" className="col-ghostwriter">
-                <span className="ghostwriter-th-badge">Ghostwriter Signal Lab</span>
+              <th scope="col" className="col-deypth col-ghostwriter">
+                <span className="deypth-th-badge ghostwriter-th-badge">Deypth Platform</span>
               </th>
             </tr>
           </thead>
@@ -102,12 +102,12 @@ export function DifferentiationMatrix() {
                     <span className="text-secondary">{row.traditional}</span>
                   </div>
                 </td>
-                <td className="cell-ghostwriter">
+                <td className="cell-deypth cell-ghostwriter">
                   <div className="status-check-row">
                     <span className="check-icon" aria-hidden="true">
                       ✓
                     </span>
-                    <span className="text-primary font-medium">{row.ghostwriter}</span>
+                    <span className="text-primary font-medium">{row.deypth}</span>
                   </div>
                 </td>
               </tr>

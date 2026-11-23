@@ -23,7 +23,7 @@ export function HeroSection() {
         {/* Editorial Eyebrow Tag */}
         <div className="hero-eyebrow">
           <span className="eyebrow-dot" aria-hidden="true" />
-          <span className="eyebrow-text">THE SIGNAL LAB · DETERMINISTIC INVESTIGATION ENGINE</span>
+          <span className="eyebrow-text">DEYPTH · CONTEXTUAL INVESTIGATION PLATFORM</span>
         </div>
 
         {/* Major Editorial Headline */}
@@ -33,7 +33,7 @@ export function HeroSection() {
 
         {/* Supporting Proposition */}
         <p className="hero-subtitle">
-          Ghostwriter reconstructs the context behind online claims — tracing sources, verifying
+          Deypth reconstructs the context behind online claims — tracing sources, verifying
           quotations, and exposing what misleading framing leaves out.
         </p>
 
@@ -55,7 +55,7 @@ export function HeroSection() {
             type="button"
             onClick={() => handleScrollTo('storytelling')}
             className="btn btn-hero-secondary"
-            aria-label="Scroll to scroll-storytelling section to see how Ghostwriter works"
+            aria-label="Scroll to scroll-storytelling section to see how Deypth works"
           >
             <span>See How It Works</span>
             <span className="btn-icon" aria-hidden="true">

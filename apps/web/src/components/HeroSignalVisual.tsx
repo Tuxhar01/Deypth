@@ -17,7 +17,7 @@ export function HeroSignalVisual() {
             <span className="dot dot-amber" />
             <span className="dot dot-emerald" />
           </div>
-          <span className="terminal-title">THE SIGNAL LAB · EVIDENCE SYNTHESIZER 2.0</span>
+          <span className="terminal-title">DEYPTH · CONTEXTUAL EVIDENCE SYNTHESIZER</span>
           <span
             className="terminal-badge"
             title="Illustrative Architecture Model · Not Live Investigation Telemetry"

@@ -20,7 +20,7 @@ export const STORY_STEPS: StoryStep[] = [
     phaseTitle: 'INGESTION & DECOMPOSITION',
     heading: 'Claims are broken down into falsifiable atomic assertions',
     explanation:
-      'Circulating viral statements frequently blend fact with distortion. Ghostwriter extracts individual verifiable claims, stripping away rhetorical flourish and isolating dates, figures, and actor actions for independent evaluation.',
+      'Circulating viral statements frequently blend fact with distortion. Deypth extracts individual verifiable claims, stripping away rhetorical flourish and isolating dates, figures, and actor actions for independent evaluation.',
     telemetryTag: 'STAGE 1: CLAIM EXTRACTION',
     badgeVariant: 'periwinkle',
     visualType: 'decomposition',
@@ -40,7 +40,7 @@ export const STORY_STEPS: StoryStep[] = [
     phaseTitle: 'SOURCE DISCOVERY',
     heading: 'Autonomous search retrieves independent public authorities',
     explanation:
-      'Rather than relying on model training data, Ghostwriter generates targeted search queries to locate candidate public sources. It discovers primary official domains (.gov, .edu), reputable news agencies, and academic repositories.',
+      'Rather than relying on model training data, Deypth generates targeted search queries to locate candidate public sources. It discovers primary official domains (.gov, .edu), reputable news agencies, and academic repositories.',
     telemetryTag: 'STAGE 2: DISCOVERY VIA TAVILY',
     badgeVariant: 'cyan',
     visualType: 'discovery',
@@ -90,7 +90,7 @@ export const STORY_STEPS: StoryStep[] = [
     phaseTitle: 'DETERMINISTIC VERIFICATION',
     heading: 'Exact byte-span verification guarantees quotation authenticity',
     explanation:
-      'Before a quotation is accepted into the final report, Ghostwriter’s deterministic verification engine independently verifies that the candidate text exists byte-for-byte in the stored snapshot at the calculated character offsets. Unmatched quotes are discarded.',
+      'Before a quotation is accepted into the final report, Deypth’s deterministic verification engine independently verifies that the candidate text exists byte-for-byte in the stored snapshot at the calculated character offsets. Unmatched quotes are discarded.',
     telemetryTag: 'STAGE 5: DETERMINISTIC PROOF',
     badgeVariant: 'emerald',
     visualType: 'verification',
@@ -172,7 +172,7 @@ export function ScrollStorytelling() {
           From Claim to Evidence: The Traceable Investigation Trail
         </h2>
         <p className="storytelling-description">
-          Step inside Ghostwriter&apos;s 5-stage pipeline. Every assertion is deconstructed,
+          Step inside Deypth&apos;s 5-stage pipeline. Every assertion is deconstructed,
           cross-referenced against discovered web authorities, and cryptographically verified before
           reaching an evidence-grounded conclusion.
         </p>

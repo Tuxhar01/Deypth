@@ -66,8 +66,8 @@ export function ContextGapsSection() {
           The Anatomy of Misleading Framing
         </h2>
         <p className="gaps-description">
-          A statement can be 100% factually accurate yet entirely misleading. Ghostwriter
-          systematically categorizes and exposes the 5 primary mechanisms of contextual distortion:
+          A statement can be 100% factually accurate yet entirely misleading. Deypth systematically
+          categorizes and exposes the 5 primary mechanisms of contextual distortion:
         </p>
       </div>
 

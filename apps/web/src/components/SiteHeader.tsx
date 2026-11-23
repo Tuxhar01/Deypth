@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { DeypthLogo } from './DeypthLogo';
 
 export function SiteHeader() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -21,13 +22,9 @@ export function SiteHeader() {
           href="#main-content"
           className="brand-link"
           onClick={() => handleScrollTo('main-content')}
+          aria-label="Deypth — Go beyond the surface (Scroll to top)"
         >
-          <div className="brand-mark" aria-hidden="true">
-            <span className="crosshair-h" />
-            <span className="crosshair-v" />
-            <span className="brand-dot" />
-          </div>
-          <span className="brand-name">Ghostwriter</span>
+          <DeypthLogo variant="full" size="md" />
         </a>
 
         {/* Desktop Navigation Links */}

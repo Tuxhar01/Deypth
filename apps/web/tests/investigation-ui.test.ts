@@ -136,12 +136,12 @@ const mockInsufficientEvidenceResponse: InvestigationResponse = InvestigationRes
 // TEST SUITE: 14 REQUIRED UI SPECIFICATIONS
 // ==========================================
 
-describe('Ghostwriter v2 Frontend UI Suite (Step 6B)', () => {
+describe('Deypth Frontend UI Suite (Step 6B)', () => {
   // 1. Initial page rendering
   it('1. Initial page rendering: renders landmark header, title, workspace, and context gap cards', () => {
     const html = renderToString(React.createElement(HomePage));
 
-    expect(html).toContain('Ghostwriter');
+    expect(html).toContain('Deypth');
     expect(html).toContain('role="banner"');
     expect(html).toContain('role="contentinfo"');
     expect(html).toContain('Signature Capability: Structural Context Gaps');
@@ -304,7 +304,7 @@ describe('Ghostwriter v2 Frontend UI Suite (Step 6B)', () => {
     expect(html).toContain('insufficient-evidence-box');
     expect(html).toContain('Lack of evidence is not proof that the statement is false.');
     expect(html).toContain('Zero Verified Citations');
-    expect(html).toContain('Ghostwriter never fabricates citations when corroboration is missing.');
+    expect(html).toContain('Deypth never fabricates citations when corroboration is missing.');
   });
 
   // 9. Provider 503 error
@@ -355,7 +355,7 @@ describe('Ghostwriter v2 Frontend UI Suite (Step 6B)', () => {
       }),
     );
     expect(networkHtml).toContain('Network Connection Failure');
-    expect(networkHtml).toContain('Could not establish a connection to the Ghostwriter API');
+    expect(networkHtml).toContain('Could not establish a connection to the Deypth API');
     expect(networkHtml).toContain('Retry Investigation');
 
     const abortHtml = renderToString(
@@ -453,12 +453,12 @@ describe('Ghostwriter v2 Frontend UI Suite (Step 6B)', () => {
     const html = renderToString(React.createElement(HomePage));
 
     expect(html).toContain('Truth is rarely the whole story.');
-    expect(html).toContain('Ghostwriter reconstructs the context behind online claims');
+    expect(html).toContain('Deypth reconstructs the context behind online claims');
     expect(html).toContain('Investigate a Claim');
     expect(html).toContain('See How It Works');
     expect(html).toContain('Byte-Exact Quotation Verification');
     expect(html).toContain('SHA-256 Fingerprinted Evidence Snapshots');
-    expect(html).toContain('THE SIGNAL LAB · EVIDENCE SYNTHESIZER 2.0');
+    expect(html).toContain('DEYPTH · CONTEXTUAL EVIDENCE SYNTHESIZER');
     expect(html).toContain('ILLUSTRATIVE SIMULATION');
     expect(html).toContain('EXACT BYTE-OFFSET VERIFIED');
   });
@@ -486,12 +486,12 @@ describe('Ghostwriter v2 Frontend UI Suite (Step 6B)', () => {
   });
 
   // 17. Architecture Differentiation Matrix
-  it('17. Differentiation Matrix: renders comparison table contrasting Ghostwriter against conventional heuristic workflows', () => {
+  it('17. Differentiation Matrix: renders comparison table contrasting Deypth against conventional heuristic workflows', () => {
     const html = renderToString(React.createElement(HomePage));
 
     expect(html).toContain('Engineered for Verification, Not Opinion');
     expect(html).toContain('Conventional Heuristic Workflows');
-    expect(html).toContain('Ghostwriter Signal Lab');
+    expect(html).toContain('Deypth Platform');
     expect(html).toContain(
       'Dual-axis assessment: Atomic Factual Veracity evaluated separately from Framing Fidelity.',
     );
@@ -526,9 +526,10 @@ describe('Ghostwriter v2 Frontend UI Suite (Step 6B)', () => {
     expect(html).toContain('How It Works');
     expect(html).toContain('Methodology');
     expect(html).toContain('Investigate a Claim');
-    expect(html).toContain('Evidence over assumptions.');
-    expect(html).toContain('© 2026 Ghostwriter');
+    expect(html).toContain('Go beyond the surface.');
+    expect(html).toContain('© 2026 Deypth');
     expect(html).toContain('Verification Methodology');
+    expect(html).not.toContain('Ghostwriter');
     expect(html).not.toContain('Buildathon');
     expect(html).not.toContain('December 15, 2026');
     expect(html).not.toContain('Target Submission');

@@ -2,9 +2,33 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Ghostwriter v2 — Serious AI Investigation Platform',
+  title: 'Deypth — Go beyond the surface.',
   description:
-    'Reconstructing missing context, omitted evidence, and misleading framing with deterministic verification.',
+    'Investigate claims with source-backed evidence, verified quotations, and deeper context. See what the surface leaves out.',
+  applicationName: 'Deypth',
+  manifest: '/manifest.json',
+  icons: {
+    icon: [
+      { url: '/favicon.ico', sizes: 'any' },
+      { url: '/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/favicon-16x16.png', sizes: '16x16', type: 'image/png' },
+      { url: '/icon.png', sizes: '192x192', type: 'image/png' },
+    ],
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+  },
+  openGraph: {
+    title: 'Deypth — Go beyond the surface.',
+    description:
+      'Investigate claims with source-backed evidence, verified quotations, and deeper context. See what the surface leaves out.',
+    siteName: 'Deypth',
+    type: 'website',
+  },
+  twitter: {
+    card: 'summary',
+    title: 'Deypth — Go beyond the surface.',
+    description:
+      'Investigate claims with source-backed evidence, verified quotations, and deeper context. See what the surface leaves out.',
+  },
 };
 
 export default function RootLayout({

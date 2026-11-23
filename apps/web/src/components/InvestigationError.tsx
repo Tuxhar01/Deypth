@@ -36,7 +36,7 @@ export function InvestigationError({
   } else if (isNetworkError) {
     title = 'Network Connection Failure';
     explanation =
-      'Could not establish a connection to the Ghostwriter API. Please verify the web server is running and check your network connection.';
+      'Could not establish a connection to the Deypth API. Please verify the web server is running and check your network connection.';
   }
 
   return (

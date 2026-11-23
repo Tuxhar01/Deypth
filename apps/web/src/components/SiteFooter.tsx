@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { DeypthLogo } from './DeypthLogo';
 
 export function SiteFooter() {
   const handleScrollTo = (id: string) => {
@@ -17,15 +18,11 @@ export function SiteFooter() {
             href="#main-content"
             className="brand-link"
             onClick={() => handleScrollTo('main-content')}
+            aria-label="Deypth — Go beyond the surface (Scroll to top)"
           >
-            <div className="brand-mark" aria-hidden="true">
-              <span className="crosshair-h" />
-              <span className="crosshair-v" />
-              <span className="brand-dot" />
-            </div>
-            <span className="brand-name">Ghostwriter</span>
+            <DeypthLogo variant="full" size="md" />
           </a>
-          <p className="footer-tagline">Evidence over assumptions.</p>
+          <p className="footer-tagline">Go beyond the surface.</p>
         </div>
 
         {/* Navigation links to actual page sections */}
@@ -63,7 +60,7 @@ export function SiteFooter() {
 
       <div className="footer-bottom-strip">
         <div className="footer-meta-left">
-          <span>&copy; 2026 Ghostwriter</span>
+          <span>&copy; 2026 Deypth</span>
         </div>
         <div className="footer-meta-right">
           <button
