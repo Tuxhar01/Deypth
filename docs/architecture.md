@@ -38,7 +38,7 @@ graph TD
 
 ## 3. End-to-End Investigation Pipeline
 
-The target Ghostwriter processing pipeline is structured into 10 deterministic and AI-assisted stages:
+The target Ghostwriter processing pipeline is structured into 10 deterministic and AI-assisted stages with explicit input/output contracts:
 
 ```mermaid
 sequenceDiagram
@@ -54,46 +54,53 @@ sequenceDiagram
     participant Verifier as Deterministic Verifier
     participant Store as Repository / Database
 
-    User->>API: Submit Input (Text, URL, Screenshot)
-    API->>Extract: Extract atomic claims & dependency relationships
-    Extract-->>API: Claims & Relationship Graph
-    API->>Disc: Discover original primary sources & archival records
-    Disc-->>API: Target Candidate URLs
-    API->>Collect: Fetch & Snapshot Content (with strict SSRF boundaries)
+    User->>API: 1. Input Ingestion (Text, URL, Screenshot)
+    API->>Extract: 2. Claim Extraction & Offsets
+    Extract-->>API: Claims (Factual vs Framing Status)
+    API->>Extract: 3. Claim Relationship Graph
+    Extract-->>API: Directed Claim Edges (Supports, Qualifies, Contradicts)
+    API->>Disc: 4. Source Discovery
+    Disc-->>API: Ranked Candidate URLs
+    API->>Collect: 5. Evidence Collection (with strict SSRF boundaries)
     Collect-->>API: Raw Snapshots & Content Hashes
-    API->>Quality: Evaluate source authority, reporting chains, and circularity
-    Quality-->>API: Scored Sources & Lineage Tree
-    API->>Comp: Cross-examine circulating claims against source text
-    Comp-->>API: Identified Gaps & Candidate Spans
-    API->>Detect: Classify context gaps into 5 core taxonomies
-    Detect-->>API: Classified Context Gaps
-    API->>Verifier: Positional offset & SHA-256 span verification
-    Verifier-->>API: Cryptographic Verification Records
-    API->>Store: Persist Investigation Artifacts
-    API-->>User: Investigation Report (with verified evidence citations)
+    API->>Quality: 6. Source Quality & Lineage Analysis
+    Quality-->>API: Lineage Records, Circularity Checks & Trust Tiers
+    API->>Comp: 7. Claim-Source Comparison
+    Comp-->>API: Matched Spans & Semantic Divergences
+    API->>Detect: 8. Missing Context Detection
+    Detect-->>API: 5-Taxonomy Context Gaps & Severity
+    API->>Verifier: 9. Deterministic Verification
+    Verifier-->>API: Exact Substring & SHA-256 Citations
+    API->>Store: 10. Report Reconstruction
+    API-->>User: Investigation Report (with Verified Evidence Citations)
 ```
 
-### Stage Details
+### Stage Details and Invariants
 
-1. **Input**: Ingests raw text, URLs, or image screenshots.
-2. **Claim Extraction**: Deconstructs input into discrete atomic claims with offsets.
-3. **Claim Relationships**: Maps relationships (supports, contradicts, qualifies, refines) to form an internal claim graph.
-4. **Source Discovery**: Queries archival sources, institutional databases, and reputable indexes to identify original materials.
+1. **Input Ingestion**: Ingests raw text, URLs, or image screenshots; produces an immutable `DocumentRecord` with SHA-256 hash.
+2. **Claim Extraction**: Deconstructs input into discrete atomic claims. Crucially separates **factual accuracy** from **framing status** (`FACTUALLY_ACCURATE` with `MISLEADING_OMISSION`).
+3. **Claim Relationships**: Maps directional relationships (`SUPPORTS`, `CONTRADICTS`, `QUALIFIES`, `REFINES`, `CHRONOLOGICALLY_SUPERSEDES`) with strict rejection of self-referencing loops.
+4. **Source Discovery**: Queries archival sources, institutional databases, and indexes to identify candidate evidence.
 5. **Evidence Collection**: Fetches source documents subject to strict SSRF boundaries, producing immutable cryptographic snapshots (SHA-256).
-6. **Source Quality & Lineage Analysis**: Computes provenance and filters out circular reporting.
-7. **Claim-Source Comparison**: Compares circulating statements against the full source document to detect omitted information.
-8. **Missing Context Detection**: Pinpoints exact omitted spans and categorizes the distortion into the 5 primary taxonomies.
-9. **Deterministic Verification**: Verifies text spans and byte offsets against the stored snapshot using non-AI deterministic code.
-10. **Investigation Report**: Assembles findings, verified citations, confidence calibrations, and uncertainty statements.
+6. **Source Quality & Lineage Analysis**: Computes provenance, wire reprint syndication chains, circular reporting, and domain authority. Independent corroboration is never inferred solely from differing domain names.
+7. **Claim-Source Comparison**: Cross-examines circulating statements against complete source text to detect omitted spans and divergences.
+8. **Missing Context Detection**: Pinpoints exact omitted spans and categorizes the distortion into the 5 primary taxonomies with calibrated confidence.
+9. **Deterministic Verification**: Verifies text spans and byte offsets against stored snapshots using non-AI deterministic code. Citations cannot claim verified status without an exact match verification record.
+10. **Report Reconstruction**: Assembles findings, verified citations, timeline events, confidence calibrations, and explicit uncertainty notes.
 
 ---
 
 ## 4. Security & Integrity Architecture
 
-- **Untrusted Content Sanitization**: All content ingested from the web or submitted by users is treated as hostile.
+- **Provenance Separation**: All data structures carry an explicit `origin` tag:
+  - `USER_INPUT`: Raw content submitted by users.
+  - `EXTERNAL_UNTRUSTED`: Content retrieved from web searches or scraping.
+  - `MODEL_GENERATED`: Interpretations, claims, or relationships emitted by LLMs.
+  - `DETERMINISTICALLY_VERIFIED`: Cryptographic and byte-offset assertions verified by deterministic code.
 - **SSRF Hardening**: Outbound fetches are intercepted and validated against internal IP ranges (RFC 1918, RFC 3927, loopback, CGNAT, cloud metadata endpoints).
-- **Anti-Hallucination Guarantees**: An evidence span is rejected unless its character offsets and SHA-256 match the snapshot.
+- **Anti-Hallucination Guarantees**: An evidence span is rejected unless its character offsets and SHA-256 match the stored snapshot.
 - **Calibrated Uncertainty**: If primary sources cannot be located or evidence is conflicting, the system emits an explicit `hasSufficientEvidence: false` status with uncertainty notes, rather than guessing.
+- **Cross-Record Referential Integrity**: Non-schema relational invariants are deterministically audited prior to report generation.
 
 ---
 
@@ -102,7 +109,7 @@ sequenceDiagram
 | Component                        | Status      | Location                | Notes                                                    |
 | :------------------------------- | :---------- | :---------------------- | :------------------------------------------------------- |
 | Workspace Infrastructure         | Implemented | Monorepo root           | pnpm workspaces, TS strict, ESLint 9, Prettier           |
-| Domain Models & Contracts        | Implemented | `packages/core`         | Context-gap schemas, pipeline interfaces, Zod types      |
+| Domain Models & Contracts        | Implemented | `packages/core`         | Full Zod schemas, 10 stage contracts, integrity engine   |
 | Deterministic Verification       | Implemented | `packages/verification` | Exact offset matching, SHA-256 calculation & validation  |
 | Provider Interfaces & SSRF Guard | Implemented | `packages/providers`    | LLM/Search/Fetch contracts, RFC1918/SSRF validator       |
 | Database Contracts & Config      | Implemented | `packages/db`           | Zod configuration schema; table schemas staged for later |

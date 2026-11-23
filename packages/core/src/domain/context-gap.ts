@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { ConfidenceAssessmentSchema } from './confidence';
+import { ContentOriginSchema } from './provenance';
 
 /**
  * The five signature context-gap categories recognized by Ghostwriter v2.
@@ -30,3 +32,27 @@ export const CONTEXT_GAP_DESCRIPTIONS: Record<ContextGapCategory, string> = {
   MISSING_SURROUNDING_TEXT:
     'Quotes a statement out of context by truncating immediate conversational or textual antecedents/consequents.',
 };
+
+/**
+ * Structural missing context gap identified during cross-examination of
+ * circulating claims against original evidence.
+ */
+export const MissingContextGapSchema = z.object({
+  id: z.string().uuid(),
+  claimId: z.string().uuid(),
+  category: ContextGapCategorySchema,
+  gapDescription: z.string().min(1),
+  presentedContext: z.string().optional(),
+  originalSourceContext: z.string().optional(),
+  // Compatibility fields with Step 1
+  missingOriginalContext: z.string().optional(),
+  circulatingMisleadingContext: z.string().optional(),
+  presentedSpanRef: z.string().uuid().optional(),
+  originalEvidenceSpanId: z.string().uuid().optional(),
+  omittedEvidenceSpanId: z.string().uuid().optional(),
+  severity: z.enum(['CRITICAL', 'HIGH', 'MODERATE', 'LOW']),
+  confidence: ConfidenceAssessmentSchema.optional(),
+  origin: ContentOriginSchema.default('MODEL_GENERATED').optional(),
+});
+
+export type MissingContextGap = z.infer<typeof MissingContextGapSchema>;

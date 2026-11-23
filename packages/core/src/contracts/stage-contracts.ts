@@ -1,0 +1,174 @@
+import { z } from 'zod';
+import { AtomicClaimSchema, ClaimRelationshipSchema } from '../domain/claim';
+import { ClaimSourceComparisonSchema, TimelineEventSchema } from '../domain/comparison';
+import { MissingContextGapSchema } from '../domain/context-gap';
+import { DocumentRecordSchema } from '../domain/document';
+import { InvestigationInputSchema } from '../domain/investigation';
+import { PipelineErrorSchema } from '../domain/pipeline-run';
+import { InvestigationReportSchema } from '../domain/report';
+import {
+  DiscoveredSourceCandidateSchema,
+  EvidenceSourceSchema,
+  SourceLineageSchema,
+  SourceQualityClassificationSchema,
+} from '../domain/source';
+import {
+  CitationRecordSchema,
+  DeterministicVerificationRecordSchema,
+  EvidenceSpanSchema,
+} from '../domain/verification';
+
+// ============================================================================
+// STAGE 1: INPUT INGESTION CONTRACT
+// ============================================================================
+export const InputIngestionInputSchema = z.object({
+  input: InvestigationInputSchema,
+});
+export type InputIngestionInput = z.infer<typeof InputIngestionInputSchema>;
+
+export const InputIngestionOutputSchema = z.object({
+  document: DocumentRecordSchema,
+});
+export type InputIngestionOutput = z.infer<typeof InputIngestionOutputSchema>;
+
+// ============================================================================
+// STAGE 2: CLAIM EXTRACTION CONTRACT
+// ============================================================================
+export const ClaimExtractionInputSchema = z.object({
+  documentId: z.string().uuid(),
+  rawContent: z.string().min(1),
+});
+export type ClaimExtractionInput = z.infer<typeof ClaimExtractionInputSchema>;
+
+export const ClaimExtractionOutputSchema = z.object({
+  documentId: z.string().uuid(),
+  claims: z.array(AtomicClaimSchema),
+});
+export type ClaimExtractionOutput = z.infer<typeof ClaimExtractionOutputSchema>;
+
+// ============================================================================
+// STAGE 3: CLAIM RELATIONSHIP ANALYSIS CONTRACT
+// ============================================================================
+export const ClaimRelationshipAnalysisInputSchema = z.object({
+  documentId: z.string().uuid(),
+  claims: z.array(AtomicClaimSchema),
+});
+export type ClaimRelationshipAnalysisInput = z.infer<typeof ClaimRelationshipAnalysisInputSchema>;
+
+export const ClaimRelationshipAnalysisOutputSchema = z.object({
+  documentId: z.string().uuid(),
+  relationships: z.array(ClaimRelationshipSchema),
+});
+export type ClaimRelationshipAnalysisOutput = z.infer<typeof ClaimRelationshipAnalysisOutputSchema>;
+
+// ============================================================================
+// STAGE 4: SOURCE DISCOVERY CONTRACT
+// ============================================================================
+export const SourceDiscoveryInputSchema = z.object({
+  claimIds: z.array(z.string().uuid()),
+  claims: z.array(AtomicClaimSchema),
+  maxCandidatesPerClaim: z.number().int().positive().default(5),
+});
+export type SourceDiscoveryInput = z.infer<typeof SourceDiscoveryInputSchema>;
+
+export const SourceDiscoveryOutputSchema = z.object({
+  candidates: z.array(DiscoveredSourceCandidateSchema),
+});
+export type SourceDiscoveryOutput = z.infer<typeof SourceDiscoveryOutputSchema>;
+
+// ============================================================================
+// STAGE 5: EVIDENCE COLLECTION CONTRACT
+// ============================================================================
+export const EvidenceCollectionInputSchema = z.object({
+  candidateUrls: z.array(z.string().url()),
+  timeoutMs: z.number().int().positive().default(15000),
+});
+export type EvidenceCollectionInput = z.infer<typeof EvidenceCollectionInputSchema>;
+
+export const EvidenceCollectionOutputSchema = z.object({
+  sources: z.array(EvidenceSourceSchema),
+  errors: z.array(PipelineErrorSchema).default([]),
+});
+export type EvidenceCollectionOutput = z.infer<typeof EvidenceCollectionOutputSchema>;
+
+// ============================================================================
+// STAGE 6: SOURCE QUALITY & LINEAGE ANALYSIS CONTRACT
+// ============================================================================
+export const SourceQualityAnalysisInputSchema = z.object({
+  sources: z.array(EvidenceSourceSchema),
+});
+export type SourceQualityAnalysisInput = z.infer<typeof SourceQualityAnalysisInputSchema>;
+
+export const SourceQualityAnalysisOutputSchema = z.object({
+  lineageRecords: z.array(SourceLineageSchema),
+  qualityClassifications: z.array(SourceQualityClassificationSchema),
+});
+export type SourceQualityAnalysisOutput = z.infer<typeof SourceQualityAnalysisOutputSchema>;
+
+// ============================================================================
+// STAGE 7: CLAIM-SOURCE COMPARISON CONTRACT
+// ============================================================================
+export const ClaimSourceComparisonInputSchema = z.object({
+  claims: z.array(AtomicClaimSchema),
+  sources: z.array(EvidenceSourceSchema),
+});
+export type ClaimSourceComparisonInput = z.infer<typeof ClaimSourceComparisonInputSchema>;
+
+export const ClaimSourceComparisonOutputSchema = z.object({
+  comparisons: z.array(ClaimSourceComparisonSchema),
+});
+export type ClaimSourceComparisonOutput = z.infer<typeof ClaimSourceComparisonOutputSchema>;
+
+// ============================================================================
+// STAGE 8: MISSING CONTEXT DETECTION CONTRACT
+// ============================================================================
+export const MissingContextDetectionInputSchema = z.object({
+  claims: z.array(AtomicClaimSchema),
+  comparisons: z.array(ClaimSourceComparisonSchema),
+  sources: z.array(EvidenceSourceSchema),
+});
+export type MissingContextDetectionInput = z.infer<typeof MissingContextDetectionInputSchema>;
+
+export const MissingContextDetectionOutputSchema = z.object({
+  contextGaps: z.array(MissingContextGapSchema),
+});
+export type MissingContextDetectionOutput = z.infer<typeof MissingContextDetectionOutputSchema>;
+
+// ============================================================================
+// STAGE 9: DETERMINISTIC VERIFICATION CONTRACT
+// ============================================================================
+export const DeterministicVerificationInputSchema = z.object({
+  spans: z.array(EvidenceSpanSchema),
+  snapshotsBySourceId: z.record(z.string().uuid(), z.string()),
+});
+export type DeterministicVerificationInput = z.infer<typeof DeterministicVerificationInputSchema>;
+
+export const DeterministicVerificationOutputSchema = z.object({
+  verifications: z.array(DeterministicVerificationRecordSchema),
+  citations: z.array(CitationRecordSchema),
+});
+export type DeterministicVerificationOutput = z.infer<typeof DeterministicVerificationOutputSchema>;
+
+// ============================================================================
+// STAGE 10: REPORT RECONSTRUCTION CONTRACT
+// ============================================================================
+export const ReportReconstructionInputSchema = z.object({
+  inputId: z.string().uuid(),
+  documentId: z.string().uuid(),
+  claims: z.array(AtomicClaimSchema),
+  relationships: z.array(ClaimRelationshipSchema),
+  sources: z.array(EvidenceSourceSchema),
+  evidenceSpans: z.array(EvidenceSpanSchema),
+  contextGaps: z.array(MissingContextGapSchema),
+  verifications: z.array(DeterministicVerificationRecordSchema),
+  citations: z.array(CitationRecordSchema),
+  timelineEvents: z.array(TimelineEventSchema).default([]),
+  hasSufficientEvidence: z.boolean(),
+  uncertaintyNotes: z.string().optional(),
+});
+export type ReportReconstructionInput = z.infer<typeof ReportReconstructionInputSchema>;
+
+export const ReportReconstructionOutputSchema = z.object({
+  report: InvestigationReportSchema,
+});
+export type ReportReconstructionOutput = z.infer<typeof ReportReconstructionOutputSchema>;

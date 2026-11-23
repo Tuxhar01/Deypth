@@ -1,0 +1,34 @@
+import { z } from 'zod';
+import { ContentOriginSchema } from './provenance';
+import { EvidenceSpanSchema } from './verification';
+
+/**
+ * Detailed comparison between an extracted claim and an evidence source document.
+ */
+export const ClaimSourceComparisonSchema = z.object({
+  id: z.string().uuid(),
+  claimId: z.string().uuid(),
+  sourceId: z.string().uuid(),
+  matchedSpans: z.array(EvidenceSpanSchema),
+  omittedOriginalSpans: z.array(EvidenceSpanSchema),
+  divergenceNotes: z.string().min(1),
+  origin: ContentOriginSchema.default('MODEL_GENERATED').optional(),
+});
+
+export type ClaimSourceComparison = z.infer<typeof ClaimSourceComparisonSchema>;
+
+/**
+ * Chronological timeline event reconstructed during investigation.
+ * Useful for exposing omitted historical periods or anachronistic framing.
+ */
+export const TimelineEventSchema = z.object({
+  id: z.string().uuid(),
+  eventDate: z.string().min(1), // ISO date, datetime, or normalized interval (e.g., '2024-Q2')
+  isDateEstimated: z.boolean().default(false).optional(),
+  eventDescription: z.string().min(1),
+  relatedClaimIds: z.array(z.string().uuid()).default([]).optional(),
+  evidenceSpanIds: z.array(z.string().uuid()).default([]).optional(),
+  chronologicalOrderIndex: z.number().int().nonnegative(),
+});
+
+export type TimelineEvent = z.infer<typeof TimelineEventSchema>;
