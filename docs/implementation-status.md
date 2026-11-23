@@ -1,6 +1,6 @@
 # Ghostwriter v2 — Implementation Status Matrix
 
-_Last updated: 2026-11-23 (Step 5A Text-Only Investigation Pipeline with Real Providers Completed)_
+_Last updated: 2026-11-23 (Step 5B Live Investigation Validation, SSRF Security, and Verdict Integrity Completed)_
 
 This document maintains an accurate, verifiable record of what has been implemented, what is currently mocked/stubbed, and what is planned for subsequent milestones.
 
@@ -17,13 +17,13 @@ This document maintains an accurate, verifiable record of what has been implemen
 | **Monorepo**     | pnpm Workspaces              |   ●    | Configured with `apps/*` and `packages/*` (`core`, `verification`, `providers`, `db`, `pipeline`, `evaluation`, `web`) |
 | **Monorepo**     | TypeScript Strict Mode       |   ●    | Shared `tsconfig.base.json` with strict flags enabled across all packages                                              |
 | **Monorepo**     | ESLint & Prettier            |   ●    | ESLint 9 flat config, Prettier with check/format scripts                                                               |
-| **Monorepo**     | Vitest Test Suite            |   ●    | Monorepo-wide runner; 147 passing tests across 17 test suites (plus 2 opt-in skipped smoke tests)                      |
+| **Monorepo**     | Vitest Test Suite            |   ●    | Monorepo-wide runner; 170 passing tests across 19 test suites (plus 2 opt-in skipped smoke tests)                      |
 | **Domain**       | Context-Gap Taxonomies       |   ●    | 5 signature categories modeled in Zod with descriptions                                                                |
 | **Domain**       | Document & OCR Models        |   ●    | `DocumentRecord`, `NormalizedBoundingBox`, `OcrRegion`, `ScreenshotCropLimitation`                                     |
 | **Domain**       | Factual vs Framing Status    |   ●    | `FactualStatus` and `FramingStatus` rigorously separated                                                               |
-| **Domain**       | Atomic Claims & Graph        |   ●    | `AtomicClaim`, `ClaimRelationship` with self-reference rejection                                                       |
-| **Domain**       | Source Lineage & Quality     |   ●    | `SourceLineage`, circular reporting check, `SourceQualityClassification`                                               |
-| **Domain**       | Confidence Handling          |   ●    | Raw model score isolated from calibrated bands; `UNCALIBRATED` lifecycle default                                       |
+| **Domain**       | Atomic Claims & Graph        |   ●    | `AtomicClaim`, `ClaimRelationship` with self-reference rejection, ambiguity tagging                                    |
+| **Domain**       | Source Lineage & Quality     |   ●    | `SourceLineage`, circular reporting check, `SourceQualityClassification`, social/unverified classification             |
+| **Domain**       | Confidence Handling          |   ●    | Raw model score isolated from calibrated bands; `UNCALIBRATED` lifecycle default enforced                              |
 | **Domain**       | Timeline Events              |   ●    | `TimelineEvent` with chronological indexes and claim/span linkage                                                      |
 | **Domain**       | Verification & Citations     |   ●    | `EvidenceSpan`, `CitationRecord`, `DeterministicVerificationRecord`                                                    |
 | **Domain**       | Pipeline Runs & Errors       |   ●    | `PipelineRun`, `PipelineStageName` (10 stages), `PipelineError`                                                        |
@@ -34,15 +34,16 @@ This document maintains an accurate, verifiable record of what has been implemen
 | **Verification** | Citation Verifier            |   ●    | Validates source existence, snapshot hash, span bounds, verification record link, cross-span reuse defense             |
 | **Verification** | Comparison Enforcer          |   ●    | Withdraws unsupported factual and framing judgments if evidence is invalid or fabricated                               |
 | **Verification** | Context-Gap Enforcer         |   ●    | Verifies original source and presented spans; prevents unverified gaps from publishing                                 |
-| **Providers**    | Gemini LLM Provider          |   ●    | `GeminiLLMProvider` with JSON structured mode, markdown fence stripping, rate limit/timeout handling                   |
+| **Providers**    | Gemini LLM Provider          |   ●    | `GeminiLLMProvider` with JSON structured mode, system instructions, temperature 0, rate limit/timeout handling         |
 | **Providers**    | Web Search Adapters          |   ●    | `BraveSearchProvider`, `TavilySearchProvider`, `SerperSearchProvider`, and auto-detecting factory                      |
-| **Providers**    | Safe Fetch & SSRF Guard      |   ●    | `SafeContentFetchProvider` with anti-DNS-rebinding pre-lookup, manual redirect guard, size & type filters              |
+| **Providers**    | Safe Fetch & SSRF Guard      |   ●    | HTTPS-only, connection-time socket lookup hook (DNS rebinding prevention), redirect loop checks, streamed byte limits  |
 | **Providers**    | Deterministic Mocks          |   ●    | `MockLLMProvider`, `MockSearchProvider`, `MockContentFetchProvider` for reproducible offline testing                   |
 | **Database**     | Database Tables & Migrations |   ●    | 14 relational tables, migrations runner, composite FKs, immutability, check constraints, pg-mem env                    |
 | **Database**     | Repositories Layer           |   ●    | Typed repository interfaces and PostgreSQL implementations with transactions and Zod parsing                           |
 | **Pipeline**     | 10-Stage Orchestration       |   ●    | `InvestigationPipeline` in `@ghostwriter/pipeline` executing Stages 1 through 10                                       |
+| **Pipeline**     | Verdict Integrity Engine     |   ●    | Semantic truth strictly decoupled from citation provenance; unverified sources & tangential quotes rejected            |
 | **Pipeline**     | Persistence & Fallback       |   ●    | Full PostgreSQL persistence when configured; transient development mode (`persisted: false`) when absent               |
-| **CLI**          | CLI Entry Point              |   ●    | `pnpm investigate "<statement>"` supporting `--mock` and `--json` flags                                                |
+| **CLI**          | CLI Entry Point & Smoke      |   ●    | `pnpm investigate "<statement>"` CLI and opt-in `pnpm smoke:live` smoke test with credential checking                  |
 | **Evaluation**   | Benchmark Case Schema        |   ●    | Zod schema for evaluation datasets and metrics                                                                         |
 | **Evaluation**   | Test Evaluation Harness      |   ◐    | Interface definitions complete; dataset files pending                                                                  |
 | **Web**          | Next.js 15 App Shell         |   ●    | App Router, placeholder page, environment validation                                                                   |
@@ -50,30 +51,28 @@ This document maintains an accurate, verifiable record of what has been implemen
 
 ---
 
-## 2. Step 5A Features & Capabilities
+## 2. Step 5B Features & Capabilities
 
-1. **Text Investigation Pipeline (`packages/pipeline`)**:
-   - Executes the complete 10-stage pipeline: Input Ingestion → Claim Extraction → Claim Relationships → Source Discovery → Evidence Collection → Source Quality Analysis → Claim-Source Comparison → Missing Context Detection → Deterministic Verification → Report Reconstruction.
-   - Decoupled from concrete providers via `ILLMProvider`, `ISearchProvider`, and `IContentFetchProvider` interfaces.
-   - Provides transient execution (`persisted: false`) for local/development workflows without database setup, and relational persistence (`persisted: true`) when `DATABASE_URL` is configured.
+1. **SSRF Hardening & Connection-Time DNS Rebinding Protection**:
+   - Enforced HTTPS-only retrieval (`http:` URLs are rejected outright).
+   - Connection-time DNS lookup callback hook directly on the Node `tls.connect` / `https.request` socket. Re-checks resolved IP addresses at the moment of connection establishment, eliminating Time-of-Check to Time-of-Use (TOCTOU) DNS rebinding windows.
+   - Comprehensive IP filtering for IPv4 and IPv6: loopback, private RFC 1918, CGNAT (`100.64.0.0/10`), link-local (`169.254.0.0/16`), multicast, broadcast, cloud metadata (`169.254.169.254`), IPv6 unique local (`fc00::/7`), IPv6 link-local (`fe80::/10`), and IPv4-mapped IPv6 (`::ffff:127.0.0.1`, `::ffff:7f00:1`).
+   - Streamed chunk-level byte counting: incoming response stream is immediately destroyed if accumulated bytes exceed `maxBytes`, protecting against unbounded chunked transfers.
+   - Strict redirect re-validation: each redirect hop must be HTTPS, passes SSRF checks, and is re-resolved with connection-time socket hooks (max 3 redirects).
 
-2. **Provider Infrastructure (`packages/providers`)**:
-   - `GeminiLLMProvider`: Official Google Gemini REST API integration reading `GEMINI_API_KEY`.
-   - `BraveSearchProvider`: Brave Search REST API integration reading `BRAVE_SEARCH_API_KEY`.
-   - `TavilySearchProvider`: Tavily Search REST API integration reading `TAVILY_API_KEY`.
-   - `SerperSearchProvider`: Google Serper REST API integration reading `SERPER_API_KEY`.
-   - `SafeContentFetchProvider`: Server-side retrieval with DNS pre-resolution against private/cloud-metadata IP ranges, redirect interception, 2MB size cap, and text/html extraction.
-   - Deterministic mocks for all three interfaces.
+2. **Verdict Integrity Architecture**:
+   - **Provenance Decoupled from Truth**: A deterministically verified quotation proves only that the text was stated in the source snapshot. It does not establish empirical truth.
+   - **Rejection of Unilateral Unreliable Sources**: Sources classified as `UNKNOWN_UNVERIFIED` or `SELF_PUBLISHED_OR_SOCIAL` cannot unilaterally certify a claim as `FACTUALLY_ACCURATE` or `FACTUALLY_INACCURATE`. The claim remains `UNVERIFIABLE` with explicit explanation.
+   - **Contradictory Source Detection**: When independent authoritative sources provide conflicting evidence, the claim is assigned `PARTIALLY_ACCURATE` (or `UNVERIFIABLE`) with an explicit conflict notice.
+   - **Tangential / Irrelevant Quote Rejection**: Quotes flagged as tangential, irrelevant, or not substantiating the verdict are downgraded to `INSUFFICIENT`, preventing unrelated text from justifying factual verdicts.
+   - **Temporal Uncertainty**: Sources lacking a documented publication date (`publishedAt`) trigger explicit temporal uncertainty warnings in claim context notes and report executive uncertainty.
+   - **Uncalibrated Confidence**: `calibrationStatus` strictly remains `UNCALIBRATED`; empirical calibration bands are never fabricated.
 
-3. **Deterministic Verification Integration**:
-   - The LLM only proposes quotes; quotes are independently located in the snapshot text using UTF-16 exact/normalized matching.
-   - Cryptographic snapshot verification (`SHA-256`) guarantees byte-for-byte fidelity.
-   - Citations cannot be formed from hallucinated or unverified text.
-   - `ComparisonEnforcementEngine` withdraws factual and framing judgments to `UNVERIFIABLE`/`UNDETERMINED` whenever a comparison lacks verified evidence spans.
-
-4. **CLI Entry Point (`scripts/investigate.ts`)**:
-   - Runs investigations via `pnpm investigate "<statement>"`.
-   - Supports `--mock` for offline demonstrations and `--json` for machine-readable output.
+3. **Opt-in Live Provider Smoke Test (`scripts/smoke-live.ts`)**:
+   - Triggered via `pnpm smoke:live`.
+   - Checks for `GEMINI_API_KEY` and search credentials (`BRAVE_SEARCH_API_KEY`, `TAVILY_API_KEY`, or `SERPER_API_KEY`).
+   - When credentials are absent: reports precisely which keys are needed, avoids paid calls, never substitutes mock data, and exits 0 cleanly.
+   - When credentials exist: runs an end-to-end investigation against the live web, verifies snapshot SHA-256 and quote offsets, and outputs structured verification findings.
 
 ---
 

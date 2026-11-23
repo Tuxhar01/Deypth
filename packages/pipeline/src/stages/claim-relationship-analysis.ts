@@ -1,4 +1,5 @@
 import type {
+  AtomicClaim,
   ClaimRelationship,
   ClaimRelationshipAnalysisInput,
   ClaimRelationshipAnalysisOutput,

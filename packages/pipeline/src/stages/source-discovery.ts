@@ -1,4 +1,5 @@
 import type {
+  AtomicClaim,
   DiscoveredSourceCandidate,
   ISourceDiscoverer,
   SourceDiscoveryInput,

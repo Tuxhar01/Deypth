@@ -5,6 +5,7 @@ export const ProviderModelConfigSchema = z.object({
   temperature: z.number().min(0).max(1).optional(),
   timeoutMs: z.number().int().positive().optional(),
   maxTokens: z.number().int().positive().optional(),
+  systemInstruction: z.string().optional(),
 });
 export type ProviderModelConfig = z.input<typeof ProviderModelConfigSchema>;
 

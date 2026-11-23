@@ -11,9 +11,11 @@ import type {
 import type { ILLMProvider } from '@ghostwriter/providers';
 import { findAllExactOccurrences, findAllNormalizedOccurrences } from '@ghostwriter/verification';
 
-interface ComparisonModelResponse {
+export interface ComparisonModelResponse {
   proposedQuote?: string;
   stance: 'SUPPORTS' | 'CONTRADICTS' | 'INSUFFICIENT';
+  relevance?: 'DIRECTLY_RELEVANT' | 'TANGENTIAL' | 'IRRELEVANT';
+  quoteSupportsVerdict?: boolean;
   omittedContext?: string;
   divergenceNotes: string;
 }
@@ -97,12 +99,16 @@ Instructions:
 1. If the source provides direct evidence, extract a VERBATIM quotation from the excerpt into "proposedQuote".
    CRITICAL: The quote MUST exist word-for-word in the excerpt. Do not paraphrase or edit.
 2. Indicate stance: "SUPPORTS", "CONTRADICTS", or "INSUFFICIENT".
-3. If the claim omits crucial context present in the source (e.g. conditions, time periods, denominators), extract the omitted text verbatim into "omittedContext".
-4. Provide a clear, objective analysis in "divergenceNotes".`;
+3. Indicate relevance: "DIRECTLY_RELEVANT", "TANGENTIAL", or "IRRELEVANT".
+4. Indicate whether the quotation actually substantiates the proposed stance in "quoteSupportsVerdict" (true/false).
+5. If the claim omits crucial context present in the source (e.g. conditions, time periods, denominators), extract the omitted text verbatim into "omittedContext".
+6. Provide a clear, objective analysis in "divergenceNotes".`;
 
         const schemaDescription = `{
   "proposedQuote": "string (verbatim quotation from source, or omit if none)",
   "stance": "SUPPORTS" | "CONTRADICTS" | "INSUFFICIENT",
+  "relevance": "DIRECTLY_RELEVANT" | "TANGENTIAL" | "IRRELEVANT",
+  "quoteSupportsVerdict": "boolean (whether quote directly proves or disproves the claim)",
   "omittedContext": "string (verbatim quotation of omitted context, or omit if none)",
   "divergenceNotes": "string (explanation of how source relates to claim)"
 }`;
@@ -120,8 +126,25 @@ Instructions:
 
         const matchedSpans: EvidenceSpan[] = [];
         const omittedSpans: EvidenceSpan[] = [];
+
+        // Check semantic relevance and quote alignment
+        const isIrrelevantOrTangential =
+          response.relevance === 'IRRELEVANT' ||
+          response.relevance === 'TANGENTIAL' ||
+          response.quoteSupportsVerdict === false;
+
+        let effectiveStance = response.stance || 'INSUFFICIENT';
+        if (isIrrelevantOrTangential && effectiveStance !== 'INSUFFICIENT') {
+          effectiveStance = 'INSUFFICIENT';
+        }
+
         const baseNotes = response.divergenceNotes || 'Comparison generated from source text.';
-        let divergenceNotes = `[${response.stance || 'INSUFFICIENT'}] ${baseNotes}`;
+        let divergenceNotes = `[${effectiveStance}] ${baseNotes}`;
+
+        if (isIrrelevantOrTangential) {
+          divergenceNotes +=
+            ' [Evaluation: Quotation is tangential/irrelevant or does not substantiate the verdict.]';
+        }
 
         // Attempt deterministic location of proposed quote in snapshot
         if (response.proposedQuote) {

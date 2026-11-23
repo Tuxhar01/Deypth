@@ -45,12 +45,33 @@ export class SourceQualityAnalysisStage implements ISourceQualityAnalyzer {
           trustTier = 'REPUTABLE_NEWS_AGENCY';
           domainVerification = 'VERIFIED_OUTLET';
           hasEditorialProcess = true;
-        } else if (host.includes('wikipedia.org') || host.includes('britannica.com')) {
+        } else if (
+          host.includes('wikipedia.org') ||
+          host.includes('britannica.com') ||
+          host.endsWith('.org')
+        ) {
           trustTier = 'SECONDARY_REPORTING';
           domainVerification = 'VERIFIED_OUTLET';
           hasEditorialProcess = true;
+        } else if (
+          host.includes('twitter.com') ||
+          host.includes('x.com') ||
+          host.includes('reddit.com') ||
+          host.includes('medium.com') ||
+          host.includes('substack.com') ||
+          host.includes('blogspot.com') ||
+          host.includes('wordpress.com') ||
+          host.includes('facebook.com') ||
+          host.includes('instagram.com') ||
+          host.includes('linkedin.com') ||
+          host.includes('tiktok.com') ||
+          host.includes('youtube.com')
+        ) {
+          trustTier = 'SELF_PUBLISHED_OR_SOCIAL';
+          domainVerification = 'UNVERIFIED_THIRD_PARTY';
+          hasEditorialProcess = false;
         } else {
-          trustTier = 'SECONDARY_REPORTING';
+          trustTier = 'UNKNOWN_UNVERIFIED';
           domainVerification = 'UNVERIFIED_THIRD_PARTY';
           hasEditorialProcess = false;
         }

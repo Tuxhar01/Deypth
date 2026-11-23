@@ -60,7 +60,7 @@ export class GeminiLLMProvider implements ILLMProvider {
     const timeoutMs = config?.timeoutMs ?? this.defaultTimeoutMs;
     const url = `${this.baseUrl}/v1beta/models/${modelToUse}:generateContent?key=${encodeURIComponent(key)}`;
 
-    const requestBody = {
+    const requestBody: Record<string, unknown> = {
       contents: [
         {
           role: 'user',
@@ -72,6 +72,12 @@ export class GeminiLLMProvider implements ILLMProvider {
         ...(config?.maxTokens ? { maxOutputTokens: config.maxTokens } : {}),
       },
     };
+
+    if (config?.systemInstruction) {
+      requestBody['system_instruction'] = {
+        parts: [{ text: config.systemInstruction }],
+      };
+    }
 
     let response: Response;
     try {
@@ -168,7 +174,7 @@ export class GeminiLLMProvider implements ILLMProvider {
 
     const augmentedPrompt = `${prompt}\n\nYou MUST return a valid JSON object matching this schema description:\n${schemaDescription}\nOutput only raw JSON, without any commentary or markdown formatting outside the JSON.`;
 
-    const requestBody = {
+    const requestBody: Record<string, unknown> = {
       contents: [
         {
           role: 'user',
@@ -181,6 +187,12 @@ export class GeminiLLMProvider implements ILLMProvider {
         ...(config?.maxTokens ? { maxOutputTokens: config.maxTokens } : {}),
       },
     };
+
+    if (config?.systemInstruction) {
+      requestBody['system_instruction'] = {
+        parts: [{ text: config.systemInstruction }],
+      };
+    }
 
     let response: Response;
     try {

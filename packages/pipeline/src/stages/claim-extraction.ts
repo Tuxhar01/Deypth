@@ -11,6 +11,8 @@ import { findAllExactOccurrences, findAllNormalizedOccurrences } from '@ghostwri
 interface ExtractedClaimItem {
   claimText: string;
   quoteInInput?: string;
+  isAmbiguous?: boolean;
+  ambiguityReason?: string;
 }
 
 interface ExtractionResponse {
@@ -28,6 +30,7 @@ Rules:
 2. Do not combine multiple independent assertions into a single claim.
 3. If the claim is stated verbatim or near-verbatim in the input text, provide "quoteInInput".
 4. Do not summarize subjective opinions or rhetorical questions as factual claims.
+5. If an assertion is subjective, ambiguous, or lacks clear falsifiable empirical criteria, mark "isAmbiguous": true and describe why in "ambiguityReason".
 
 Text:
 "${input.rawContent}"`;
@@ -35,8 +38,10 @@ Text:
     const schemaDescription = `{
   "claims": [
     {
-      "claimText": "string (atomic, falsifiable factual assertion)",
-      "quoteInInput": "string (verbatim substring from original text if applicable)"
+      "claimText": "string (atomic factual assertion)",
+      "quoteInInput": "string (verbatim substring from original text if applicable)",
+      "isAmbiguous": "boolean (true if ambiguous, subjective, or unfalsifiable)",
+      "ambiguityReason": "string (explanation if isAmbiguous is true)"
     }
   ]
 }`;
@@ -79,6 +84,11 @@ Text:
         }
       }
 
+      let contextNotes: string | undefined;
+      if (item.isAmbiguous) {
+        contextNotes = `Ambiguous claim: ${item.ambiguityReason?.trim() || 'Subjective or vague assertion lacking falsifiable criteria.'}`;
+      }
+
       return {
         id: claimId,
         documentId: input.documentId,
@@ -88,6 +98,7 @@ Text:
         framingStatus: 'UNDETERMINED',
         origin: 'MODEL_GENERATED',
         extractedAt: now,
+        contextNotes,
       };
     });
 

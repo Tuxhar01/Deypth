@@ -237,13 +237,19 @@ export class InvestigationPipeline {
     );
 
     const hasSufficientEvidence = verificationResult.citations.length > 0;
-    let uncertaintyNotes: string | undefined;
+    const uncertaintyList: string[] = [];
     if (!hasSufficientEvidence) {
-      uncertaintyNotes =
+      uncertaintyList.push(
         sources.length === 0
           ? 'No accessible, relevant evidence sources could be discovered or retrieved.'
-          : 'Retrieved sources did not contain exact verifiable quotations confirming or refuting the claim(s).';
+          : 'Retrieved sources did not contain exact verifiable quotations confirming or refuting the claim(s).',
+      );
     }
+    if (verificationResult.uncertaintyNotes && verificationResult.uncertaintyNotes.length > 0) {
+      uncertaintyList.push(...verificationResult.uncertaintyNotes);
+    }
+    const uncertaintyNotes =
+      uncertaintyList.length > 0 ? Array.from(new Set(uncertaintyList)).join(' ') : undefined;
 
     // Stage 10: Report Reconstruction
     const reportStage = new ReportReconstructionStage();

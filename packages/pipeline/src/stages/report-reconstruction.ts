@@ -24,6 +24,9 @@ export class ReportReconstructionStage implements IReportGenerator {
     const inaccurateClaimCount = input.claims.filter(
       (c) => c.factualStatus === 'FACTUALLY_INACCURATE',
     ).length;
+    const partiallyAccurateClaimCount = input.claims.filter(
+      (c) => c.factualStatus === 'PARTIALLY_ACCURATE',
+    ).length;
     const unverifiableClaimCount = input.claims.filter(
       (c) => c.factualStatus === 'UNVERIFIABLE',
     ).length;
@@ -34,8 +37,37 @@ export class ReportReconstructionStage implements IReportGenerator {
     } else if (!input.hasSufficientEvidence) {
       executiveSummary = `Investigation evaluated ${input.claims.length} claim(s). Insufficient corroborating evidence was found; ${unverifiableClaimCount} claim(s) remain unverifiable.`;
     } else {
-      executiveSummary = `Investigation concluded across ${input.claims.length} claim(s) with ${verifiedCitationCount} deterministically verified evidence citation(s). Findings: ${accurateClaimCount} confirmed accurate, ${inaccurateClaimCount} confirmed inaccurate, and ${unverifiableClaimCount} unverifiable.`;
+      const breakdown = [
+        `${accurateClaimCount} confirmed accurate`,
+        `${inaccurateClaimCount} confirmed inaccurate`,
+      ];
+      if (partiallyAccurateClaimCount > 0) {
+        breakdown.push(`${partiallyAccurateClaimCount} partially accurate (conflicting evidence)`);
+      }
+      breakdown.push(`${unverifiableClaimCount} unverifiable`);
+
+      executiveSummary = `Investigation concluded across ${input.claims.length} claim(s) with ${verifiedCitationCount} deterministically verified evidence citation(s). Findings: ${breakdown.join(', ')}.`;
     }
+
+    // Assemble any supplemental uncertainty notes from sources or claims
+    const uncertaintyParts: string[] = [];
+    if (input.uncertaintyNotes) {
+      uncertaintyParts.push(input.uncertaintyNotes);
+    }
+    const hasUndatedSource = input.sources.some((s) => !s.publishedAt);
+    if (
+      hasUndatedSource &&
+      !uncertaintyParts.some(
+        (n) => n.includes('publication date') || n.includes('Temporal uncertainty'),
+      )
+    ) {
+      uncertaintyParts.push(
+        'Temporal uncertainty: One or more evidence sources lack publication dates, which may affect timeliness.',
+      );
+    }
+
+    const combinedUncertainty =
+      uncertaintyParts.length > 0 ? Array.from(new Set(uncertaintyParts)).join(' ') : undefined;
 
     const report: InvestigationReport = {
       id: crypto.randomUUID(),
@@ -52,7 +84,12 @@ export class ReportReconstructionStage implements IReportGenerator {
       citations: input.citations,
       timelineEvents: input.timelineEvents || [],
       hasSufficientEvidence: input.hasSufficientEvidence,
-      uncertaintyNotes: input.uncertaintyNotes,
+      uncertaintyNotes: combinedUncertainty,
+      confidence: {
+        calibrationStatus: 'UNCALIBRATED',
+        auditRationale:
+          'Platform statistical confidence calibration has not been performed on live evidence.',
+      },
     };
 
     // Validate report against domain schema

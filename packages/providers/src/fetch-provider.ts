@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import dns from 'node:dns';
+import https from 'node:https';
 import type { IContentFetchProvider, IFetchedContent } from './interfaces';
-import { validateUrlForSsrf } from './ssrf-guard';
+import { isPrivateOrReservedIp, validateUrlForSsrf } from './ssrf-guard';
 import { FetchError, FetchTimeoutError, SsrfSecurityError } from './errors';
 
 export interface SafeContentFetchProviderOptions {
@@ -13,55 +14,6 @@ export interface SafeContentFetchProviderOptions {
     hostname: string,
     options: { all: boolean },
   ) => Promise<Array<{ address: string; family: number }>>;
-}
-
-/**
- * Checks if a given IP address belongs to private, loopback, link-local,
- * cloud metadata, or reserved ranges.
- */
-export function isPrivateOrReservedIp(ip: string): boolean {
-  // IPv4 check
-  const ipv4Match = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (ipv4Match) {
-    const o1 = Number(ipv4Match[1]);
-    const o2 = Number(ipv4Match[2]);
-    const o3 = Number(ipv4Match[3]);
-    const o4 = Number(ipv4Match[4]);
-
-    if (o1 === 0) return true; // 0.0.0.0/8 current network
-    if (o1 === 10) return true; // 10.0.0.0/8 private
-    if (o1 === 127) return true; // 127.0.0.0/8 loopback
-    if (o1 === 169 && o2 === 254) return true; // 169.254.0.0/16 link-local & cloud metadata (169.254.169.254)
-    if (o1 === 172 && o2 >= 16 && o2 <= 31) return true; // 172.16.0.0/12 private
-    if (o1 === 192 && o2 === 168) return true; // 192.168.0.0/16 private
-    if (o1 === 100 && o2 >= 64 && o2 <= 127) return true; // 100.64.0.0/10 carrier-grade NAT
-    if (o1 >= 224) return true; // Multicast (224.0.0.0/4) and reserved (240.0.0.0/4)
-    if (o1 === 255 && o2 === 255 && o3 === 255 && o4 === 255) return true; // Broadcast
-    return false;
-  }
-
-  // IPv6 check
-  const lowerIp = ip.toLowerCase();
-  if (lowerIp === '::1' || lowerIp === '::') return true; // Loopback or unspecified
-  if (
-    lowerIp.startsWith('fe80:') ||
-    lowerIp.startsWith('fe8') ||
-    lowerIp.startsWith('fe9') ||
-    lowerIp.startsWith('fea') ||
-    lowerIp.startsWith('feb')
-  ) {
-    return true; // Link-local fe80::/10
-  }
-  if (lowerIp.startsWith('fc') || lowerIp.startsWith('fd')) {
-    return true; // Unique local fc00::/7
-  }
-  // Check IPv4-mapped IPv6 ::ffff:x.x.x.x
-  if (lowerIp.startsWith('::ffff:')) {
-    const mappedIpv4 = lowerIp.slice(7);
-    return isPrivateOrReservedIp(mappedIpv4);
-  }
-
-  return false;
 }
 
 /**
@@ -104,12 +56,14 @@ export function extractTextFromHtml(html: string): string {
   return lines.join('\n\n');
 }
 
+export { isPrivateOrReservedIp };
+
 export class SafeContentFetchProvider implements IContentFetchProvider {
   readonly name = 'safe-fetch';
   private maxBytes: number;
   private maxRedirects: number;
   private defaultTimeoutMs: number;
-  private fetchFn: typeof fetch;
+  private fetchFn?: typeof fetch;
   private dnsLookupFn: (
     hostname: string,
     options: { all: boolean },
@@ -119,7 +73,7 @@ export class SafeContentFetchProvider implements IContentFetchProvider {
     this.maxBytes = options.maxBytes ?? 2 * 1024 * 1024; // 2MB
     this.maxRedirects = options.maxRedirects ?? 3;
     this.defaultTimeoutMs = options.defaultTimeoutMs ?? 15000;
-    this.fetchFn = options.fetchFn ?? globalThis.fetch;
+    this.fetchFn = options.fetchFn;
     this.dnsLookupFn =
       options.dnsLookupFn ??
       ((h: string, o: { all: boolean }) => dns.promises.lookup(h, o as { all: true }));
@@ -132,7 +86,8 @@ export class SafeContentFetchProvider implements IContentFetchProvider {
     }
 
     const parsed = new URL(targetUrl);
-    const hostname = parsed.hostname;
+    const rawHostname = parsed.hostname;
+    const hostname = rawHostname.replace(/^\[|\]$/g, '').toLowerCase();
 
     // Direct IP or domain resolution
     if (isPrivateOrReservedIp(hostname)) {
@@ -142,7 +97,7 @@ export class SafeContentFetchProvider implements IContentFetchProvider {
       );
     }
 
-    // Resolve DNS to verify that domain does not map to private IP (anti-DNS-rebinding)
+    // Resolve DNS to verify that domain does not map to private IP (pre-check)
     try {
       const addresses = await this.dnsLookupFn(hostname, { all: true });
       if (Array.isArray(addresses)) {
@@ -159,12 +114,315 @@ export class SafeContentFetchProvider implements IContentFetchProvider {
       if (err instanceof SsrfSecurityError) {
         throw err;
       }
-      // DNS resolution failure
       throw new FetchError(
         targetUrl,
         `DNS resolution failed for hostname "${hostname}": ${err instanceof Error ? err.message : String(err)}`,
       );
     }
+  }
+
+  private isAllowedContentType(contentType: string): boolean {
+    return (
+      contentType.startsWith('text/') ||
+      contentType === 'application/json' ||
+      contentType === 'application/xhtml+xml' ||
+      contentType === 'application/xml'
+    );
+  }
+
+  /**
+   * Native HTTPS request implementation enforcing connection-time DNS lookup validation
+   * (anti-DNS rebinding) and stream-based byte accumulation limits.
+   */
+  private async executeNativeHttps(
+    targetUrl: string,
+    timeoutMs: number,
+  ): Promise<{ status: number; contentType: string; body: string; location?: string }> {
+    const parsed = new URL(targetUrl);
+    if (parsed.protocol !== 'https:') {
+      throw new SsrfSecurityError(targetUrl, 'Protocol must be https:');
+    }
+
+    return new Promise((resolve, reject) => {
+      let isSettled = false;
+
+      const req = https.request(
+        {
+          protocol: 'https:',
+          hostname: parsed.hostname.replace(/^\[|\]$/g, ''),
+          port: parsed.port ? Number(parsed.port) : 443,
+          path: parsed.pathname + parsed.search,
+          method: 'GET',
+          headers: {
+            'User-Agent': 'Ghostwriter-Investigator/2.0 (Security & Context Verification)',
+            Accept: 'text/html,text/plain,application/xhtml+xml,application/json;q=0.9,*/*;q=0.5',
+            Connection: 'close',
+          },
+          // Connection-time socket lookup hook — enforces that the socket connects ONLY
+          // to a verified public IP at the exact moment of TCP connection establishment.
+          lookup: (hostname, options, callback) => {
+            type DnsCb = (err: Error | null, addr?: unknown, fam?: number) => void;
+            const cb = callback as DnsCb;
+
+            this.dnsLookupFn(hostname, { all: true })
+              .then((addresses) => {
+                const list = Array.isArray(addresses) ? addresses : [addresses];
+                if (list.length === 0 || !list[0]?.address) {
+                  const err = new Error(`DNS resolution returned no addresses for ${hostname}`);
+                  return cb(err);
+                }
+                for (const addr of list) {
+                  if (isPrivateOrReservedIp(addr.address)) {
+                    const err = new SsrfSecurityError(
+                      targetUrl,
+                      `Connection aborted: Hostname "${hostname}" resolved to prohibited address "${addr.address}" at connection time.`,
+                    );
+                    return cb(err);
+                  }
+                }
+                const isAll =
+                  typeof options === 'object' &&
+                  options !== null &&
+                  'all' in options &&
+                  (options as { all?: boolean }).all;
+                if (isAll) {
+                  return cb(null, list);
+                }
+                const first = list[0]!;
+                return cb(null, first.address, first.family);
+              })
+              .catch((err) => cb(err instanceof Error ? err : new Error(String(err))));
+          },
+        },
+        (res) => {
+          const status = res.statusCode ?? 500;
+
+          // Check for redirect
+          if ([301, 302, 303, 307, 308].includes(status)) {
+            const loc = res.headers.location;
+            res.resume(); // discard body
+            if (!loc) {
+              reject(new FetchError(targetUrl, `Redirect HTTP ${status} missing Location header`));
+              return;
+            }
+            resolve({ status, contentType: '', body: '', location: loc });
+            return;
+          }
+
+          if (status < 200 || status >= 300) {
+            res.resume();
+            reject(
+              new FetchError(
+                targetUrl,
+                `Server responded with HTTP ${status}: ${res.statusMessage || ''}`,
+                status,
+              ),
+            );
+            return;
+          }
+
+          const rawContentType = res.headers['content-type'] || 'text/plain';
+          const contentType = rawContentType.split(';')[0]?.trim().toLowerCase() || 'text/plain';
+
+          if (!this.isAllowedContentType(contentType)) {
+            res.resume();
+            reject(
+              new FetchError(
+                targetUrl,
+                `Disallowed non-text content type "${contentType}". Only textual content is supported.`,
+              ),
+            );
+            return;
+          }
+
+          const contentLengthHeader = res.headers['content-length'];
+          if (contentLengthHeader) {
+            const len = parseInt(contentLengthHeader, 10);
+            if (!isNaN(len) && len > this.maxBytes) {
+              res.resume();
+              reject(
+                new FetchError(
+                  targetUrl,
+                  `Content length ${len} exceeds maximum permitted size of ${this.maxBytes} bytes`,
+                ),
+              );
+              return;
+            }
+          }
+
+          // Read streamed response chunks with strict byte counter
+          let accumulatedBytes = 0;
+          const chunks: Buffer[] = [];
+
+          res.on('data', (chunk: Buffer) => {
+            accumulatedBytes += chunk.length;
+            if (accumulatedBytes > this.maxBytes) {
+              res.destroy();
+              req.destroy();
+              if (!isSettled) {
+                isSettled = true;
+                reject(
+                  new FetchError(
+                    targetUrl,
+                    `Response exceeded maximum permitted size of ${this.maxBytes} bytes (streamed chunk limit enforced)`,
+                  ),
+                );
+              }
+              return;
+            }
+            chunks.push(chunk);
+          });
+
+          res.on('end', () => {
+            if (!isSettled) {
+              isSettled = true;
+              const fullBuffer = Buffer.concat(chunks);
+              resolve({
+                status,
+                contentType,
+                body: fullBuffer.toString('utf8'),
+              });
+            }
+          });
+
+          res.on('error', (err) => {
+            if (!isSettled) {
+              isSettled = true;
+              reject(new FetchError(targetUrl, `Response stream error: ${err.message}`));
+            }
+          });
+        },
+      );
+
+      req.setTimeout(timeoutMs, () => {
+        req.destroy();
+        if (!isSettled) {
+          isSettled = true;
+          reject(new FetchTimeoutError(targetUrl, timeoutMs));
+        }
+      });
+
+      req.on('error', (err) => {
+        if (!isSettled) {
+          isSettled = true;
+          if (err instanceof SsrfSecurityError) {
+            reject(err);
+          } else {
+            reject(new FetchError(targetUrl, `Failed to connect to ${targetUrl}: ${err.message}`));
+          }
+        }
+      });
+
+      req.end();
+    });
+  }
+
+  /**
+   * Fetch implementation when a custom fetch function is injected (e.g. unit tests / mocks).
+   */
+  private async executeCustomFetch(
+    targetUrl: string,
+    timeoutMs: number,
+  ): Promise<{ status: number; contentType: string; body: string; location?: string }> {
+    if (!this.fetchFn) throw new Error('fetchFn is not defined');
+
+    let response: Response;
+    try {
+      response = await this.fetchFn(targetUrl, {
+        method: 'GET',
+        redirect: 'manual',
+        headers: {
+          'User-Agent': 'Ghostwriter-Investigator/2.0 (Security & Context Verification)',
+          Accept: 'text/html,text/plain,application/xhtml+xml,application/json;q=0.9,*/*;q=0.5',
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === 'TimeoutError') {
+        throw new FetchTimeoutError(targetUrl, timeoutMs);
+      }
+      throw new FetchError(
+        targetUrl,
+        `Failed to connect to ${targetUrl}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      const loc = response.headers.get('location');
+      return { status: response.status, contentType: '', body: '', location: loc || undefined };
+    }
+
+    if (!response.ok) {
+      throw new FetchError(
+        targetUrl,
+        `Server responded with HTTP ${response.status}: ${response.statusText}`,
+        response.status,
+      );
+    }
+
+    const rawContentType = response.headers.get('content-type') || 'text/plain';
+    const contentType = rawContentType.split(';')[0]?.trim().toLowerCase() || 'text/plain';
+
+    if (!this.isAllowedContentType(contentType)) {
+      throw new FetchError(
+        targetUrl,
+        `Disallowed non-text content type "${contentType}". Only textual content is supported.`,
+      );
+    }
+
+    const contentLengthHeader = response.headers.get('content-length');
+    if (contentLengthHeader) {
+      const len = parseInt(contentLengthHeader, 10);
+      if (!isNaN(len) && len > this.maxBytes) {
+        throw new FetchError(
+          targetUrl,
+          `Content length ${len} exceeds maximum permitted size of ${this.maxBytes} bytes`,
+        );
+      }
+    }
+
+    // Read streamed chunks if response.body provides a stream reader
+    if (response.body && typeof response.body.getReader === 'function') {
+      const reader = response.body.getReader();
+      let totalBytes = 0;
+      const chunks: Uint8Array[] = [];
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > this.maxBytes) {
+          await reader.cancel();
+          throw new FetchError(
+            targetUrl,
+            `Response exceeded maximum permitted size of ${this.maxBytes} bytes (streamed chunk limit enforced)`,
+          );
+        }
+        chunks.push(value);
+      }
+
+      const totalBuffer = Buffer.concat(chunks);
+      return {
+        status: response.status,
+        contentType,
+        body: totalBuffer.toString('utf8'),
+      };
+    }
+
+    // Fallback: text() method
+    const text = await response.text();
+    if (Buffer.byteLength(text, 'utf8') > this.maxBytes) {
+      throw new FetchError(
+        targetUrl,
+        `Response exceeded maximum permitted size of ${this.maxBytes} bytes`,
+      );
+    }
+
+    return {
+      status: response.status,
+      contentType,
+      body: text,
+    };
   }
 
   async fetchUrl(url: string, timeoutMs?: number): Promise<IFetchedContent> {
@@ -175,108 +433,46 @@ export class SafeContentFetchProvider implements IContentFetchProvider {
     while (redirectCount <= this.maxRedirects) {
       await this.assertSafeTarget(currentUrl);
 
-      let response: Response;
-      try {
-        response = await this.fetchFn(currentUrl, {
-          method: 'GET',
-          redirect: 'manual',
-          headers: {
-            'User-Agent': 'Ghostwriter-Investigator/2.0 (Security & Context Verification)',
-            Accept: 'text/html,text/plain,application/xhtml+xml,application/json;q=0.9,*/*;q=0.5',
-          },
-          signal: AbortSignal.timeout(effectiveTimeout),
-        });
-      } catch (err: unknown) {
-        if (err instanceof Error && err.name === 'TimeoutError') {
-          throw new FetchTimeoutError(currentUrl, effectiveTimeout);
-        }
-        throw new FetchError(
-          currentUrl,
-          `Failed to connect to ${currentUrl}: ${err instanceof Error ? err.message : String(err)}`,
-        );
-      }
+      const res = this.fetchFn
+        ? await this.executeCustomFetch(currentUrl, effectiveTimeout)
+        : await this.executeNativeHttps(currentUrl, effectiveTimeout);
 
-      // Handle redirects manually to validate destination URLs against SSRF
-      if ([301, 302, 303, 307, 308].includes(response.status)) {
+      if (res.location) {
         redirectCount++;
         if (redirectCount > this.maxRedirects) {
           throw new FetchError(url, `Exceeded maximum redirect limit of ${this.maxRedirects}`);
         }
 
-        const location = response.headers.get('location');
-        if (!location) {
-          throw new FetchError(
-            currentUrl,
-            `Redirect response (HTTP ${response.status}) missing Location header`,
-          );
-        }
-
+        let newTarget: string;
         try {
-          currentUrl = new URL(location, currentUrl).href;
+          newTarget = new URL(res.location, currentUrl).href;
         } catch {
-          throw new FetchError(currentUrl, `Invalid redirect Location header: "${location}"`);
+          throw new FetchError(currentUrl, `Invalid redirect Location header: "${res.location}"`);
         }
 
-        continue;
-      }
-
-      // Validate HTTP status
-      if (!response.ok) {
-        throw new FetchError(
-          currentUrl,
-          `Server responded with HTTP ${response.status}: ${response.statusText}`,
-          response.status,
-        );
-      }
-
-      // Validate Content-Type
-      const rawContentType = response.headers.get('content-type') || 'text/plain';
-      const contentType = rawContentType.split(';')[0]?.trim().toLowerCase() || 'text/plain';
-
-      const isTextType =
-        contentType.startsWith('text/') ||
-        contentType === 'application/json' ||
-        contentType === 'application/xhtml+xml' ||
-        contentType === 'application/xml';
-
-      if (!isTextType) {
-        throw new FetchError(
-          currentUrl,
-          `Disallowed non-text content type "${contentType}". Only textual content is supported.`,
-        );
-      }
-
-      // Validate Content-Length if present
-      const contentLengthHeader = response.headers.get('content-length');
-      if (contentLengthHeader) {
-        const length = parseInt(contentLengthHeader, 10);
-        if (!isNaN(length) && length > this.maxBytes) {
-          throw new FetchError(
-            currentUrl,
-            `Content length ${length} exceeds maximum permitted size of ${this.maxBytes} bytes`,
+        // Revalidate that redirect destination is strictly HTTPS
+        const parsed = new URL(newTarget);
+        if (parsed.protocol !== 'https:') {
+          throw new SsrfSecurityError(
+            newTarget,
+            `Redirect to non-https protocol "${parsed.protocol}" is prohibited.`,
           );
         }
-      }
 
-      // Read content body with size limit guard
-      const rawText = await response.text();
-      if (Buffer.byteLength(rawText, 'utf8') > this.maxBytes) {
-        throw new FetchError(
-          currentUrl,
-          `Response size exceeds maximum permitted size of ${this.maxBytes} bytes`,
-        );
+        currentUrl = newTarget;
+        continue;
       }
 
       // Process textual content
       let snapshotText: string;
       if (
-        contentType === 'text/html' ||
-        contentType === 'application/xhtml+xml' ||
-        rawText.includes('<html')
+        res.contentType === 'text/html' ||
+        res.contentType === 'application/xhtml+xml' ||
+        res.body.includes('<html')
       ) {
-        snapshotText = extractTextFromHtml(rawText);
+        snapshotText = extractTextFromHtml(res.body);
       } else {
-        snapshotText = rawText;
+        snapshotText = res.body;
       }
 
       const retrievedAt = new Date().toISOString();
@@ -284,8 +480,8 @@ export class SafeContentFetchProvider implements IContentFetchProvider {
 
       return {
         url: currentUrl,
-        status: response.status,
-        contentType,
+        status: res.status,
+        contentType: res.contentType,
         body: snapshotText,
         sha256,
         retrievedAt,

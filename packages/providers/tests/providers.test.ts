@@ -267,13 +267,29 @@ describe('SafeContentFetchProvider & SSRF Protection', () => {
     expect(text).not.toContain('Please enable JS');
   });
 
+  it('strictly rejects non-HTTPS protocols (HTTP rejection)', async () => {
+    const fetcher = new SafeContentFetchProvider();
+    await expect(fetcher.fetchUrl('http://example.com/page')).rejects.toThrow(SsrfSecurityError);
+    await expect(fetcher.fetchUrl('ftp://example.com/file')).rejects.toThrow(SsrfSecurityError);
+  });
+
   it('rejects SSRF attempts directly in URL', async () => {
     const fetcher = new SafeContentFetchProvider();
-    await expect(fetcher.fetchUrl('http://127.0.0.1/admin')).rejects.toThrow(SsrfSecurityError);
-    await expect(fetcher.fetchUrl('http://169.254.169.254/latest/meta-data')).rejects.toThrow(
+    await expect(fetcher.fetchUrl('https://127.0.0.1/admin')).rejects.toThrow(SsrfSecurityError);
+    await expect(fetcher.fetchUrl('https://169.254.169.254/latest/meta-data')).rejects.toThrow(
       SsrfSecurityError,
     );
-    await expect(fetcher.fetchUrl('http://localhost:8080/secret')).rejects.toThrow(
+    await expect(fetcher.fetchUrl('https://localhost:8080/secret')).rejects.toThrow(
+      SsrfSecurityError,
+    );
+  });
+
+  it('rejects IPv6 loopback, link-local, and IPv4-mapped IPv6 targets', async () => {
+    const fetcher = new SafeContentFetchProvider();
+    await expect(fetcher.fetchUrl('https://[::1]/')).rejects.toThrow(SsrfSecurityError);
+    await expect(fetcher.fetchUrl('https://[fe80::1]/')).rejects.toThrow(SsrfSecurityError);
+    await expect(fetcher.fetchUrl('https://[fc00::1]/')).rejects.toThrow(SsrfSecurityError);
+    await expect(fetcher.fetchUrl('https://[::ffff:127.0.0.1]/')).rejects.toThrow(
       SsrfSecurityError,
     );
   });
@@ -289,13 +305,40 @@ describe('SafeContentFetchProvider & SSRF Protection', () => {
     );
   });
 
-  it('rejects redirects that point to private IPs', async () => {
+  it('enforces connection-time DNS rebinding prevention', async () => {
+    // Simulate DNS rebinding: first lookup returns public IP, second lookup returns 127.0.0.1
+    let lookupCount = 0;
+    const rebindingDns: DnsLookupFn = async () => {
+      lookupCount++;
+      if (lookupCount === 1) {
+        return [{ address: '93.184.216.34', family: 4 }]; // Public IP on initial check
+      }
+      return [{ address: '127.0.0.1', family: 4 }]; // Private IP on socket connection!
+    };
+
+    const fetcher = new SafeContentFetchProvider({
+      dnsLookupFn: rebindingDns,
+    });
+
+    // Connection must be aborted at socket connection time by connection hook
+    await expect(fetcher.fetchUrl('https://rebinding-attack.com/')).rejects.toThrow(
+      SsrfSecurityError,
+    );
+  });
+
+  it('rejects redirects that point to private IPs or non-HTTPS destinations', async () => {
     const fakeDns: DnsLookupFn = async () => [{ address: '93.184.216.34', family: 4 }];
     const mockFetch = async (url: string) => {
-      if (url === 'https://public-site.com/redirect') {
+      if (url === 'https://public-site.com/redirect-to-metadata') {
         return new Response(null, {
           status: 302,
-          headers: { Location: 'http://169.254.169.254/meta-data' },
+          headers: { Location: 'https://169.254.169.254/meta-data' },
+        });
+      }
+      if (url === 'https://public-site.com/redirect-to-http') {
+        return new Response(null, {
+          status: 302,
+          headers: { Location: 'http://insecure-site.com/data' },
         });
       }
       return new Response('OK', { status: 200, headers: { 'Content-Type': 'text/plain' } });
@@ -306,28 +349,65 @@ describe('SafeContentFetchProvider & SSRF Protection', () => {
       fetchFn: mockFetch as unknown as typeof fetch,
     });
 
-    await expect(fetcher.fetchUrl('https://public-site.com/redirect')).rejects.toThrow(
+    await expect(fetcher.fetchUrl('https://public-site.com/redirect-to-metadata')).rejects.toThrow(
+      SsrfSecurityError,
+    );
+    await expect(fetcher.fetchUrl('https://public-site.com/redirect-to-http')).rejects.toThrow(
       SsrfSecurityError,
     );
   });
 
-  it('rejects responses exceeding max bytes', async () => {
+  it('rejects redirects exceeding maximum limit of 3', async () => {
     const fakeDns: DnsLookupFn = async () => [{ address: '93.184.216.34', family: 4 }];
-    const largeBody = 'A'.repeat(500);
+    let redirectHop = 0;
     const mockFetch = async () => {
-      return new Response(largeBody, {
-        status: 200,
-        headers: { 'Content-Type': 'text/plain', 'Content-Length': '500' },
+      redirectHop++;
+      return new Response(null, {
+        status: 302,
+        headers: { Location: `https://public-site.com/redirect-${redirectHop}` },
       });
     };
 
     const fetcher = new SafeContentFetchProvider({
-      maxBytes: 100, // Small limit for test
+      maxRedirects: 3,
       dnsLookupFn: fakeDns,
       fetchFn: mockFetch as unknown as typeof fetch,
     });
 
-    await expect(fetcher.fetchUrl('https://public-site.com/file')).rejects.toThrow(FetchError);
+    await expect(fetcher.fetchUrl('https://public-site.com/redirect-0')).rejects.toThrow(
+      FetchError,
+    );
+  });
+
+  it('rejects streamed responses exceeding max bytes', async () => {
+    const fakeDns: DnsLookupFn = async () => [{ address: '93.184.216.34', family: 4 }];
+
+    // Create a mock stream that yields 3 chunks of 50 bytes (total 150 bytes)
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(50));
+        controller.enqueue(new Uint8Array(50));
+        controller.enqueue(new Uint8Array(50));
+        controller.close();
+      },
+    });
+
+    const mockFetch = async () => {
+      return new Response(stream, {
+        status: 200,
+        headers: { 'Content-Type': 'text/plain' }, // No content-length header (chunked stream)
+      });
+    };
+
+    const fetcher = new SafeContentFetchProvider({
+      maxBytes: 100, // Small limit: 100 bytes
+      dnsLookupFn: fakeDns,
+      fetchFn: mockFetch as unknown as typeof fetch,
+    });
+
+    await expect(fetcher.fetchUrl('https://public-site.com/stream')).rejects.toThrow(
+      /Response exceeded maximum permitted size of 100 bytes/,
+    );
   });
 
   it('rejects disallowed binary content types', async () => {

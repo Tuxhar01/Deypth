@@ -24,6 +24,27 @@ export interface ExtendedVerificationInput extends DeterministicVerificationInpu
 export interface ExtendedVerificationOutput extends DeterministicVerificationOutput {
   enforcedComparisons: ClaimSourceComparison[];
   updatedClaims: AtomicClaim[];
+  uncertaintyNotes?: string[];
+}
+
+function isAuthoritativeSource(source?: EvidenceSource): boolean {
+  if (!source) return false;
+  const tier = source.trustTier;
+  if (
+    tier === 'PRIMARY_OFFICIAL' ||
+    tier === 'PEER_REVIEWED_ACADEMIC' ||
+    tier === 'REPUTABLE_NEWS_AGENCY'
+  ) {
+    return true;
+  }
+  if (
+    tier === 'SECONDARY_REPORTING' &&
+    (source.quality?.hasEditorialProcess === true ||
+      source.quality?.domainVerification === 'VERIFIED_OUTLET')
+  ) {
+    return true;
+  }
+  return false;
 }
 
 export class DeterministicVerificationStage implements IDeterministicVerifier {
@@ -125,8 +146,28 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
       enforcedComparisons.push(comparison);
     }
 
-    // 4. Update claim factual and framing status based on enforced comparisons
+    // 4. Update claim factual and framing status based on enforced comparisons and source tiers
+    const stageUncertaintyNotes: string[] = [];
+
     for (const claim of input.claims) {
+      // Always initialize confidence with UNCALIBRATED status; never invent empirical calibration
+      claim.confidence = {
+        calibrationStatus: 'UNCALIBRATED',
+        auditRationale:
+          'Statistical confidence calibration has not been performed on live evidence.',
+      };
+
+      // 4a. Check if the claim is marked ambiguous or unfalsifiable
+      const isAmbiguous = Boolean(claim.contextNotes?.toLowerCase().includes('ambiguous'));
+      if (isAmbiguous) {
+        claim.factualStatus = 'UNVERIFIABLE';
+        claim.framingStatus = 'UNDETERMINED';
+        stageUncertaintyNotes.push(
+          `Claim "${claim.claimText.slice(0, 60)}" is ambiguous or subjective and cannot be evaluated factually.`,
+        );
+        continue;
+      }
+
       const claimComparisons = enforcedComparisons.filter(
         (c) => c.claimId === claim.id && c.comparisonStatus === 'VERIFIED',
       );
@@ -134,40 +175,128 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
       if (claimComparisons.length === 0) {
         claim.factualStatus = 'UNVERIFIABLE';
         claim.framingStatus = 'UNDETERMINED';
-      } else {
-        // Check if any verified comparison identifies contradiction
-        const hasContradiction = claimComparisons.some(
-          (c) =>
-            c.divergenceNotes.toLowerCase().includes('contradict') ||
-            c.divergenceNotes.toLowerCase().includes('false') ||
-            c.divergenceNotes.toLowerCase().includes('inaccurate'),
-        );
+        continue;
+      }
 
-        const hasSupport = claimComparisons.some(
-          (c) =>
-            c.divergenceNotes.toLowerCase().includes('support') ||
-            c.divergenceNotes.toLowerCase().includes('accurate') ||
-            c.divergenceNotes.toLowerCase().includes('confirms'),
-        );
-
-        if (hasContradiction && !hasSupport) {
-          claim.factualStatus = 'FACTUALLY_INACCURATE';
-        } else if (hasSupport && !hasContradiction) {
-          claim.factualStatus = 'FACTUALLY_ACCURATE';
-        } else if (hasSupport && hasContradiction) {
-          claim.factualStatus = 'PARTIALLY_ACCURATE';
-        } else {
-          claim.factualStatus = 'UNVERIFIABLE';
+      // Check temporal uncertainty: do any associated sources lack publishedAt?
+      let hasUndatedSource = false;
+      for (const comp of claimComparisons) {
+        const src = sourceMap.get(comp.sourceId);
+        if (src && (src.publishedAt === null || src.publishedAt === undefined)) {
+          hasUndatedSource = true;
         }
+      }
 
-        // Check if omitted context exists
-        const hasOmittedContext = claimComparisons.some((c) => c.omittedOriginalSpans.length > 0);
-        if (hasOmittedContext) {
-          claim.framingStatus = 'MISLEADING_OMISSION';
-        } else {
-          claim.framingStatus =
-            claim.factualStatus === 'FACTUALLY_ACCURATE' ? 'ACCURATELY_FRAMED' : 'UNDETERMINED';
+      if (hasUndatedSource) {
+        const temporalMsg =
+          'Temporal uncertainty: One or more evidence sources lack a documented publication date; assertions may be outdated or superseded.';
+        if (!claim.contextNotes || !claim.contextNotes.includes('Temporal uncertainty')) {
+          claim.contextNotes = claim.contextNotes
+            ? `${claim.contextNotes}; ${temporalMsg}`
+            : temporalMsg;
         }
+        stageUncertaintyNotes.push(temporalMsg);
+      }
+
+      // Separate valid comparisons from tangential / irrelevant quotations
+      const validComparisons = claimComparisons.filter((c) => {
+        const notes = c.divergenceNotes;
+        if (notes.includes('[INSUFFICIENT]')) return false;
+        if (notes.includes('[Evaluation: Quotation is tangential/irrelevant')) return false;
+        return true;
+      });
+
+      if (validComparisons.length === 0) {
+        claim.factualStatus = 'UNVERIFIABLE';
+        claim.framingStatus = 'UNDETERMINED';
+        const irrelevantMsg =
+          'Retrieved quotations are tangential, irrelevant, or do not substantiate the claim.';
+        if (!claim.contextNotes || !claim.contextNotes.includes('tangential')) {
+          claim.contextNotes = claim.contextNotes
+            ? `${claim.contextNotes}; ${irrelevantMsg}`
+            : irrelevantMsg;
+        }
+        stageUncertaintyNotes.push(irrelevantMsg);
+        continue;
+      }
+
+      // Categorize valid comparisons by stance and source trustworthiness
+      const authoritativeSupport: ClaimSourceComparison[] = [];
+      const authoritativeContradict: ClaimSourceComparison[] = [];
+      const unverifiedSupport: ClaimSourceComparison[] = [];
+      const unverifiedContradict: ClaimSourceComparison[] = [];
+
+      for (const comp of validComparisons) {
+        const source = sourceMap.get(comp.sourceId);
+        const isAuthoritative = isAuthoritativeSource(source);
+        const isSupport =
+          comp.divergenceNotes.startsWith('[SUPPORTS]') ||
+          comp.divergenceNotes.includes('[SUPPORTS]');
+        const isContradict =
+          comp.divergenceNotes.startsWith('[CONTRADICTS]') ||
+          comp.divergenceNotes.includes('[CONTRADICTS]');
+
+        if (isSupport) {
+          if (isAuthoritative) {
+            authoritativeSupport.push(comp);
+          } else {
+            unverifiedSupport.push(comp);
+          }
+        } else if (isContradict) {
+          if (isAuthoritative) {
+            authoritativeContradict.push(comp);
+          } else {
+            unverifiedContradict.push(comp);
+          }
+        }
+      }
+
+      // 4b. Contradictory sources: both authoritative support and authoritative contradiction exist
+      if (authoritativeSupport.length > 0 && authoritativeContradict.length > 0) {
+        claim.factualStatus = 'PARTIALLY_ACCURATE';
+        claim.framingStatus = 'UNDETERMINED';
+        const conflictMsg =
+          'Contradictory evidence: independent authoritative sources provide conflicting assertions on this claim.';
+        claim.contextNotes = claim.contextNotes
+          ? `${claim.contextNotes}; ${conflictMsg}`
+          : conflictMsg;
+        stageUncertaintyNotes.push(conflictMsg);
+      }
+      // 4c. Solely unverified/unreliable sources (reject unilateral factual verdicts from untrusted sources)
+      else if (
+        authoritativeSupport.length === 0 &&
+        authoritativeContradict.length === 0 &&
+        (unverifiedSupport.length > 0 || unverifiedContradict.length > 0)
+      ) {
+        claim.factualStatus = 'UNVERIFIABLE';
+        claim.framingStatus = 'UNDETERMINED';
+        const unverifiedMsg =
+          'Evidence is solely from unverified, self-published, or third-party source(s) without editorial oversight; insufficient to certify factual truth.';
+        claim.contextNotes = claim.contextNotes
+          ? `${claim.contextNotes}; ${unverifiedMsg}`
+          : unverifiedMsg;
+        stageUncertaintyNotes.push(unverifiedMsg);
+      }
+      // 4d. Authoritative support with no authoritative contradiction
+      else if (authoritativeSupport.length > 0 && authoritativeContradict.length === 0) {
+        claim.factualStatus = 'FACTUALLY_ACCURATE';
+        const hasOmittedContext = authoritativeSupport.some(
+          (c) => c.omittedOriginalSpans.length > 0,
+        );
+        claim.framingStatus = hasOmittedContext ? 'MISLEADING_OMISSION' : 'ACCURATELY_FRAMED';
+      }
+      // 4e. Authoritative contradiction with no authoritative support
+      else if (authoritativeContradict.length > 0 && authoritativeSupport.length === 0) {
+        claim.factualStatus = 'FACTUALLY_INACCURATE';
+        const hasOmittedContext = authoritativeContradict.some(
+          (c) => c.omittedOriginalSpans.length > 0,
+        );
+        claim.framingStatus = hasOmittedContext ? 'MISLEADING_OMISSION' : 'UNDETERMINED';
+      }
+      // 4f. Fallback for insufficient evidence
+      else {
+        claim.factualStatus = 'UNVERIFIABLE';
+        claim.framingStatus = 'UNDETERMINED';
       }
     }
 
@@ -176,6 +305,7 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
       citations,
       enforcedComparisons,
       updatedClaims: input.claims,
+      uncertaintyNotes: Array.from(new Set(stageUncertaintyNotes)),
     };
   }
 
