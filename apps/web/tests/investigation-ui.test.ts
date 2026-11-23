@@ -531,7 +531,7 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
     expect(html).toContain('Investigate a Claim');
     expect(html).toContain('Go beyond the surface.');
     expect(html).toContain('© 2026 Deypth');
-    expect(html).toContain('Verification Methodology');
+    expect(html).not.toContain('Verification Methodology');
     expect(html).not.toContain('Ghostwriter');
     expect(html).not.toContain('Buildathon');
     expect(html).not.toContain('December 15, 2026');

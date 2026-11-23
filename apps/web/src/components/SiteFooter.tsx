@@ -67,15 +67,6 @@ export function SiteFooter() {
         <div className="footer-meta-left">
           <span>&copy; 2026 Deypth</span>
         </div>
-        <div className="footer-meta-right">
-          <button
-            type="button"
-            onClick={() => handleScrollTo('differentiation')}
-            className="footer-meta-link"
-          >
-            Verification Methodology
-          </button>
-        </div>
       </div>
     </footer>
   );
