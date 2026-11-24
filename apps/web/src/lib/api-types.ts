@@ -28,6 +28,13 @@ export const InvestigationRequestSchema = z.object({
 
 export type InvestigationRequest = z.infer<typeof InvestigationRequestSchema>;
 
+export const FrontendSourceEvaluationStatusSchema = z.enum([
+  'EVALUATED',
+  'BUDGET_SKIPPED',
+  'UNATTEMPTED',
+]);
+export type FrontendSourceEvaluationStatus = z.infer<typeof FrontendSourceEvaluationStatusSchema>;
+
 /**
  * Frontend-safe source summary (strictly excludes raw snapshot body).
  */
@@ -38,6 +45,7 @@ export const FrontendSourceSummarySchema = z.object({
   trustTier: SourceTrustTierSchema,
   snapshotHashSha256: z.string().regex(/^[a-f0-9]{64}$/i),
   retrievedAt: z.string(),
+  evaluationStatus: FrontendSourceEvaluationStatusSchema.optional(),
 });
 
 export type FrontendSourceSummary = z.infer<typeof FrontendSourceSummarySchema>;
@@ -86,6 +94,15 @@ export const ModelProvenanceSchema = z.object({
 
 export type ModelProvenance = z.infer<typeof ModelProvenanceSchema>;
 
+export const EvidenceCoverageSchema = z.object({
+  totalDiscoveredSources: z.number().int().nonnegative(),
+  evaluatedSources: z.number().int().nonnegative(),
+  skippedComparisons: z.number().int().nonnegative(),
+  isBudgetExhausted: z.boolean(),
+});
+
+export type EvidenceCoverage = z.infer<typeof EvidenceCoverageSchema>;
+
 /**
  * Stable, versioned response contract for POST /api/investigations.
  */
@@ -103,6 +120,7 @@ export const InvestigationResponseSchema = z.object({
   sources: z.array(FrontendSourceSummarySchema),
   citations: z.array(FrontendVerifiedCitationSchema),
   uncertaintyNotes: z.string().optional(),
+  evidenceCoverage: EvidenceCoverageSchema.optional(),
   hasSufficientEvidence: z.boolean(),
   persisted: z.boolean(),
   persistenceStatus: z.string(),

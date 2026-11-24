@@ -416,6 +416,7 @@ describe('Step 6A.1: Investigation API Reliability & Fault Isolation Suite', () 
           trustTier: 'PRIMARY_OFFICIAL',
           snapshotHashSha256: 'a'.repeat(64),
           retrievedAt: new Date().toISOString(),
+          evaluationStatus: 'EVALUATED',
         },
       ],
       citations: [

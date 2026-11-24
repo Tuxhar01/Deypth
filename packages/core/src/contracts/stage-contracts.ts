@@ -5,7 +5,12 @@ import { MissingContextGapSchema } from '../domain/context-gap';
 import { DocumentRecordSchema } from '../domain/document';
 import { InvestigationInputSchema } from '../domain/investigation';
 import { PipelineErrorSchema } from '../domain/pipeline-run';
-import { InvestigationReportSchema } from '../domain/report';
+import {
+  EvidenceCoverageSchema,
+  InvestigationReportSchema,
+  PerClaimComparisonMetricsSchema,
+  type PerClaimComparisonMetrics,
+} from '../domain/report';
 import {
   DiscoveredSourceCandidateSchema,
   EvidenceSourceSchema,
@@ -128,8 +133,10 @@ export const ClaimSourceComparisonMetricsSchema = z.object({
   unevaluatedCandidateCount: z.number().default(0),
   isBudgetExhausted: z.boolean().default(false),
   failureReasons: z.array(ComparisonFailureRecordSchema),
+  perClaimMetrics: z.record(z.string().uuid(), PerClaimComparisonMetricsSchema).optional(),
 });
 export type ClaimSourceComparisonMetrics = z.infer<typeof ClaimSourceComparisonMetricsSchema>;
+export { PerClaimComparisonMetricsSchema, type PerClaimComparisonMetrics };
 
 export const ClaimSourceComparisonInputSchema = z.object({
   claims: z.array(AtomicClaimSchema),
@@ -190,6 +197,7 @@ export const ReportReconstructionInputSchema = z.object({
   timelineEvents: z.array(TimelineEventSchema).default([]),
   hasSufficientEvidence: z.boolean(),
   uncertaintyNotes: z.string().optional(),
+  evidenceCoverage: EvidenceCoverageSchema.optional(),
 });
 export type ReportReconstructionInput = z.infer<typeof ReportReconstructionInputSchema>;
 

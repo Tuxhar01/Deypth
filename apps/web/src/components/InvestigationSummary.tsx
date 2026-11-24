@@ -40,6 +40,9 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
         `Factual Assessment: ${factualMeta?.label ?? primaryClaim?.factualStatus ?? 'N/A'} (${primaryClaim?.factualStatus ?? 'N/A'})`,
         `Framing Assessment: ${framingMeta?.label ?? primaryClaim?.framingStatus ?? 'N/A'} (${primaryClaim?.framingStatus ?? 'N/A'})`,
         `Sources Retrieved: ${response.sources.length}`,
+        response.evidenceCoverage?.isBudgetExhausted
+          ? `Evidence Coverage: Partial (${response.evidenceCoverage.evaluatedSources}/${response.evidenceCoverage.totalDiscoveredSources} evaluated, ${response.evidenceCoverage.skippedComparisons} omitted)`
+          : 'Evidence Coverage: 100% Complete',
         `Verified Citations: ${response.citations.length}`,
         `Evidence Sufficient: ${response.hasSufficientEvidence ? 'Yes' : 'No'}`,
         `Duration: ${durationSec}s`,
@@ -93,6 +96,15 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
               The search and retrieval pipeline did not identify independent quotations with
               sufficient certainty to corroborate or refute the claim. <strong>Note:</strong> Lack
               of evidence is not proof that the statement is false.
+            </p>
+          </div>
+        )}
+
+        {response.evidenceCoverage?.isBudgetExhausted && (
+          <div className="budget-coverage-warning-box" role="status">
+            <p className="warning-title">Partial Evidence Coverage (Budget Limit):</p>
+            <p className="warning-text">
+              {`The evidence comparison budget was reached (${response.evidenceCoverage.evaluatedSources} of ${response.evidenceCoverage.totalDiscoveredSources} sources evaluated; ${response.evidenceCoverage.skippedComparisons} comparison(s) omitted). Execution completed successfully, but some secondary sources were not evaluated. Findings reflect evaluated sources only.`}
             </p>
           </div>
         )}
@@ -234,6 +246,20 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
                 <span className="metric-label">Sources Retrieved</span>
                 <span className="metric-value-number">{response.sources.length}</span>
                 <span className="metric-caption">Independent HTTPS snapshots</span>
+              </div>
+
+              <div className="metric-card">
+                <span className="metric-label">Evidence Coverage</span>
+                <span className="metric-value-text">
+                  {response.evidenceCoverage
+                    ? `${response.evidenceCoverage.evaluatedSources}/${response.evidenceCoverage.totalDiscoveredSources}`
+                    : `${response.sources.length}/${response.sources.length}`}
+                </span>
+                <span className="metric-caption">
+                  {response.evidenceCoverage?.isBudgetExhausted
+                    ? `Capped (${response.evidenceCoverage.skippedComparisons} omitted)`
+                    : '100% evaluated'}
+                </span>
               </div>
             </div>
 

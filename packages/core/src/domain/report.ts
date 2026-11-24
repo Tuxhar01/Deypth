@@ -10,6 +10,24 @@ import {
   EvidenceSpanSchema,
 } from './verification';
 
+export const PerClaimComparisonMetricsSchema = z.object({
+  claimId: z.string().uuid(),
+  scheduledComparisons: z.number().int().nonnegative(),
+  completedComparisons: z.number().int().nonnegative(),
+  failedComparisons: z.number().int().nonnegative(),
+  skippedComparisons: z.number().int().nonnegative(),
+});
+export type PerClaimComparisonMetrics = z.infer<typeof PerClaimComparisonMetricsSchema>;
+
+export const EvidenceCoverageSchema = z.object({
+  totalDiscoveredSources: z.number().int().nonnegative(),
+  evaluatedSources: z.number().int().nonnegative(),
+  skippedComparisons: z.number().int().nonnegative(),
+  isBudgetExhausted: z.boolean(),
+  perClaimMetrics: z.record(z.string().uuid(), PerClaimComparisonMetricsSchema).optional(),
+});
+export type EvidenceCoverage = z.infer<typeof EvidenceCoverageSchema>;
+
 /**
  * Reconstructed investigation report compiling claims, evidence, missing context gaps,
  * verified citations, and explicit uncertainty indicators.
@@ -30,6 +48,7 @@ export const InvestigationReportSchema = z.object({
   timelineEvents: z.array(TimelineEventSchema).default([]),
   hasSufficientEvidence: z.boolean(),
   uncertaintyNotes: z.string().optional(),
+  evidenceCoverage: EvidenceCoverageSchema.optional(),
   confidence: ConfidenceAssessmentSchema.optional(),
 });
 

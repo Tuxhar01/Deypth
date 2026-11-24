@@ -230,6 +230,7 @@ export function evaluateSemanticStance(
 }
 
 export interface SafeComparisonDiagnostic {
+  claimId?: string;
   sourceId: string;
   sourceUrl: string;
   snapshotLength: number;
@@ -237,7 +238,11 @@ export interface SafeComparisonDiagnostic {
   llmCandidateQuotationCount: number;
   proposedQuoteBounded?: string;
   matchResult:
-    'EXACT_MATCH' | 'NORMALIZED_MATCH' | 'REJECTED_NOT_IN_SNAPSHOT' | 'NO_QUOTE_PROPOSED';
+    | 'EXACT_MATCH'
+    | 'NORMALIZED_MATCH'
+    | 'REJECTED_NOT_IN_SNAPSHOT'
+    | 'NO_QUOTE_PROPOSED'
+    | 'BUDGET_EXCLUDED';
   matchedOffsetRange?: [number, number];
   divergenceNotesSnippet: string;
 }
@@ -320,6 +325,111 @@ export function getHostname(url: string): string {
   } catch {
     return url.trim().toLowerCase();
   }
+}
+
+const TWO_PART_PUBLIC_SUFFIXES = new Set([
+  'co.uk',
+  'gov.uk',
+  'org.uk',
+  'ac.uk',
+  'net.uk',
+  'me.uk',
+  'ltd.uk',
+  'plc.uk',
+  'nhs.uk',
+  'com.au',
+  'net.au',
+  'org.au',
+  'edu.au',
+  'gov.au',
+  'co.nz',
+  'net.nz',
+  'org.nz',
+  'govt.nz',
+  'ac.nz',
+  'co.jp',
+  'ne.jp',
+  'or.jp',
+  'go.jp',
+  'ac.jp',
+  'co.in',
+  'net.in',
+  'org.in',
+  'gen.in',
+  'gov.in',
+  'ac.in',
+  'co.za',
+  'org.za',
+  'gov.za',
+  'edu.za',
+  'com.br',
+  'net.br',
+  'gov.br',
+  'org.br',
+  'edu.br',
+  'com.cn',
+  'net.cn',
+  'org.cn',
+  'gov.cn',
+  'edu.cn',
+  'com.mx',
+  'gob.mx',
+  'edu.mx',
+  'org.mx',
+  'com.sg',
+  'gov.sg',
+  'edu.sg',
+  'com.hk',
+  'gov.hk',
+  'edu.hk',
+]);
+
+const COMMON_SECOND_LEVEL_TLDS = new Set([
+  'co',
+  'com',
+  'org',
+  'net',
+  'gov',
+  'edu',
+  'ac',
+  'gob',
+  'ne',
+  'or',
+  'ltd',
+  'gen',
+]);
+
+export function getRegisteredDomain(url: string): string {
+  let hostname: string;
+  try {
+    hostname = new URL(url).hostname.toLowerCase();
+  } catch {
+    const withoutProto = url
+      .trim()
+      .toLowerCase()
+      .replace(/^[a-zA-Z]+:\/\//, '');
+    hostname = withoutProto.split('/')[0]!.split(':')[0]!;
+  }
+
+  hostname = hostname.replace(/\.+$/, '');
+  const parts = hostname.split('.');
+  if (parts.length <= 2) {
+    return hostname;
+  }
+
+  const lastTwo = parts.slice(-2).join('.');
+  const lastPart = parts[parts.length - 1]!;
+  const secondToLast = parts[parts.length - 2]!;
+
+  const isTwoPartSuffix =
+    TWO_PART_PUBLIC_SUFFIXES.has(lastTwo) ||
+    (lastPart.length === 2 && COMMON_SECOND_LEVEL_TLDS.has(secondToLast));
+
+  if (isTwoPartSuffix) {
+    return parts.slice(-3).join('.');
+  }
+
+  return parts.slice(-2).join('.');
 }
 
 export function isLineageSource(
@@ -559,6 +669,7 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
       unevaluatedCandidateCount: 0,
       isBudgetExhausted: false,
       failureReasons: [],
+      perClaimMetrics: {},
     };
 
     console.log(
@@ -639,47 +750,126 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
         };
       });
 
-      // Sort: highest score first, tie-break deterministically by source id
+      // Sort: highest score first, tie-break deterministically by normalized URL
       scoredSources.sort((a, b) => {
         if (b.totalScore !== a.totalScore) {
           return b.totalScore - a.totalScore;
         }
-        return a.source.id.localeCompare(b.source.id);
+        const normA = normalizeUrl(a.source.url);
+        const normB = normalizeUrl(b.source.url);
+        if (normA !== normB) {
+          return normA.localeCompare(normB);
+        }
+        return (a.source.title || '').localeCompare(b.source.title || '');
       });
 
-      // Apply domain diversity:
-      // First pass: cap same hostname at 2 per claim
+      // Candidate Selection with Cross-Claim Reservation and Registered Domain Diversity:
+      const maxPerClaim = this.maxComparisonsPerClaim;
       const selected: EvidenceSource[] = [];
-      const hostCounts = new Map<string, number>();
+      const selectedSet = new Set<string>();
+      const domainCounts = new Map<string, number>();
 
-      for (const item of scoredSources) {
-        if (selected.length >= this.maxComparisonsPerClaim) {
-          break;
-        }
-        const host = getHostname(item.source.url);
-        const count = hostCounts.get(host) ?? 0;
-        if (count < 2) {
+      const tryAddCandidate = (
+        item: (typeof scoredSources)[number],
+        maxPerDomain: number = 2,
+      ): boolean => {
+        if (selected.length >= maxPerClaim) return false;
+        if (selectedSet.has(item.source.id)) return false;
+        const regDomain = getRegisteredDomain(item.source.url);
+        const count = domainCounts.get(regDomain) ?? 0;
+        if (count < maxPerDomain) {
           selected.push(item.source);
-          hostCounts.set(host, count + 1);
+          selectedSet.add(item.source.id);
+          domainCounts.set(regDomain, count + 1);
+          return true;
         }
-      }
+        return false;
+      };
 
-      // Second pass: fill remaining slots up to maxComparisonsPerClaim if available
-      if (selected.length < this.maxComparisonsPerClaim) {
-        const selectedIds = new Set(selected.map((s) => s.id));
-        for (const item of scoredSources) {
-          if (selected.length >= this.maxComparisonsPerClaim) {
+      const lineageCandidates = scoredSources.filter((s) => s.isLineage);
+      const crossClaimCandidates = scoredSources.filter((s) => !s.isLineage);
+
+      if (maxPerClaim >= 2 && crossClaimCandidates.length > 0) {
+        // Reserve at least one comparison slot for eligible cross-claim sources
+        const lineageQuota = Math.max(1, maxPerClaim - 1);
+
+        // Pass 1a: Select lineage candidates up to lineageQuota respecting registered domain diversity
+        for (const item of lineageCandidates) {
+          if (selected.length >= lineageQuota) break;
+          tryAddCandidate(item, 2);
+        }
+
+        // Pass 1b: Reserve and select at least 1 cross-claim candidate respecting diversity
+        let crossClaimAdded = 0;
+        for (const item of crossClaimCandidates) {
+          if (selected.length >= maxPerClaim) break;
+          if (tryAddCandidate(item, 2)) {
+            crossClaimAdded++;
             break;
           }
-          if (!selectedIds.has(item.source.id)) {
+        }
+        // If all cross-claim candidates exceeded domain cap (>=2), relax diversity cap to fulfill reservation
+        if (crossClaimAdded === 0 && selected.length < maxPerClaim) {
+          for (const item of crossClaimCandidates) {
+            if (!selectedSet.has(item.source.id)) {
+              selected.push(item.source);
+              selectedSet.add(item.source.id);
+              const regDomain = getRegisteredDomain(item.source.url);
+              domainCounts.set(regDomain, (domainCounts.get(regDomain) ?? 0) + 1);
+              crossClaimAdded++;
+              break;
+            }
+          }
+        }
+
+        // Pass 2: Fill remaining slots up to maxPerClaim from remaining candidates respecting diversity
+        for (const item of scoredSources) {
+          if (selected.length >= maxPerClaim) break;
+          tryAddCandidate(item, 2);
+        }
+
+        // Pass 3: If budget still unfilled and unselected candidates exist, fill without diversity cap
+        for (const item of scoredSources) {
+          if (selected.length >= maxPerClaim) break;
+          if (!selectedSet.has(item.source.id)) {
             selected.push(item.source);
-            selectedIds.add(item.source.id);
+            selectedSet.add(item.source.id);
+            const regDomain = getRegisteredDomain(item.source.url);
+            domainCounts.set(regDomain, (domainCounts.get(regDomain) ?? 0) + 1);
+          }
+        }
+      } else {
+        // Fallback for budget = 1 or no cross-claim candidates:
+        // Pass 1: Select candidates up to maxPerClaim respecting registered domain diversity
+        for (const item of scoredSources) {
+          if (selected.length >= maxPerClaim) break;
+          tryAddCandidate(item, 2);
+        }
+
+        // Pass 2: If budget still unfilled, fill without diversity cap
+        for (const item of scoredSources) {
+          if (selected.length >= maxPerClaim) break;
+          if (!selectedSet.has(item.source.id)) {
+            selected.push(item.source);
+            selectedSet.add(item.source.id);
+            const regDomain = getRegisteredDomain(item.source.url);
+            domainCounts.set(regDomain, (domainCounts.get(regDomain) ?? 0) + 1);
           }
         }
       }
 
       const selectedIds = new Set(selected.map((s) => s.id));
       const skipped = scoredSources.filter((item) => !selectedIds.has(item.source.id));
+
+      if (this.metrics.perClaimMetrics) {
+        this.metrics.perClaimMetrics[claim.id] = {
+          claimId: claim.id,
+          scheduledComparisons: selected.length,
+          completedComparisons: 0,
+          failedComparisons: 0,
+          skippedComparisons: skipped.length,
+        };
+      }
 
       if (skipped.length > 0) {
         this.metrics.skippedComparisons += skipped.length;
@@ -690,12 +880,13 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
           const snap = item.snapshotText;
           const hasRelevantKeywords = item.matchedKeywords > 0;
           this.diagnostics.push({
+            claimId: claim.id,
             sourceId: item.source.id,
             sourceUrl: item.source.url,
             snapshotLength: snap.length,
             hasRelevantKeywords,
             llmCandidateQuotationCount: 0,
-            matchResult: 'NO_QUOTE_PROPOSED',
+            matchResult: 'BUDGET_EXCLUDED',
             divergenceNotesSnippet: `Candidate comparison omitted due to per-claim budget limit (${this.maxComparisonsPerClaim} comparisons scheduled).`,
           });
         }
@@ -819,11 +1010,17 @@ Instructions:
             { temperature: 0, timeoutMs: 25000 },
           );
           this.metrics.successfulComparisons++;
+          if (this.metrics.perClaimMetrics?.[claim.id]) {
+            this.metrics.perClaimMetrics[claim.id]!.completedComparisons++;
+          }
         } catch (err: unknown) {
           if (err instanceof GeminiAuthError) {
             throw err;
           }
           this.metrics.failedComparisons++;
+          if (this.metrics.perClaimMetrics?.[claim.id]) {
+            this.metrics.perClaimMetrics[claim.id]!.failedComparisons++;
+          }
           const errMsg = err instanceof Error ? err.message : String(err);
           const isTimeout =
             errMsg.toLowerCase().includes('timeout') ||
@@ -854,6 +1051,7 @@ Instructions:
           );
 
           this.diagnostics.push({
+            claimId: claim.id,
             sourceId: source.id,
             sourceUrl: source.url,
             snapshotLength: snapshotText.length,
@@ -949,6 +1147,7 @@ Instructions:
 
         // Record safe diagnostic entry
         const diag: SafeComparisonDiagnostic = {
+          claimId: claim.id,
           sourceId: source.id,
           sourceUrl: source.url,
           snapshotLength: snapshotText.length,

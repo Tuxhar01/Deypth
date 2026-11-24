@@ -28,7 +28,33 @@ export function SourceCard({ source, index }: SourceCardProps) {
   return (
     <div className="source-card">
       <div className="source-card-header">
-        <span className="source-index-pill">{`Source #${index + 1}`}</span>
+        <div className="source-card-header-left">
+          <span className="source-index-pill">{`Source #${index + 1}`}</span>
+          {source.evaluationStatus === 'BUDGET_SKIPPED' && (
+            <span
+              className="badge-eval-status badge-eval-skipped"
+              title="Discovered but omitted due to comparison budget cap"
+            >
+              Budget Skipped
+            </span>
+          )}
+          {(source.evaluationStatus === 'EVALUATED' || !source.evaluationStatus) && (
+            <span
+              className="badge-eval-status badge-eval-evaluated"
+              title="Evaluated against claim(s)"
+            >
+              Evaluated
+            </span>
+          )}
+          {source.evaluationStatus === 'UNATTEMPTED' && (
+            <span
+              className="badge-eval-status badge-eval-unattempted"
+              title="Snapshot unavailable or not scheduled"
+            >
+              Unattempted
+            </span>
+          )}
+        </div>
         <span className="badge-trust-tier" title={`Classification: ${trustMeta.label}`}>
           {trustMeta.badge}
         </span>

@@ -39,6 +39,7 @@ const mockSource: FrontendSourceSummary = {
   trustTier: 'PRIMARY_OFFICIAL',
   snapshotHashSha256: 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90',
   retrievedAt: '2026-11-23T12:00:00.000Z',
+  evaluationStatus: 'EVALUATED',
 };
 
 const mockCitation: FrontendVerifiedCitation = {
@@ -685,5 +686,70 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
       idSet.add(id);
     }
     expect(duplicates).toEqual([]);
+  });
+
+  // 22. Budget-Capped Coverage Transparency
+  it('22. Budget-Capped Coverage: renders budget-coverage-warning-box and evaluated/skipped badges', () => {
+    const budgetCappedResponse: InvestigationResponse = {
+      ...mockCompletedResponse,
+      evidenceCoverage: {
+        totalDiscoveredSources: 6,
+        evaluatedSources: 2,
+        skippedComparisons: 4,
+        isBudgetExhausted: true,
+      },
+      sources: [
+        {
+          ...mockSource,
+          id: 'b2222222-2222-4222-8222-111111111111',
+          url: 'https://example.com/evaluated',
+          evaluationStatus: 'EVALUATED',
+        },
+        {
+          ...mockSource,
+          id: 'b2222222-2222-4222-8222-222222222222',
+          url: 'https://example.com/skipped',
+          evaluationStatus: 'BUDGET_SKIPPED',
+        },
+      ],
+    };
+
+    const html = renderToString(
+      React.createElement(InvestigationSummary, {
+        response: budgetCappedResponse,
+        onReset: () => {},
+      }),
+    );
+
+    expect(html).toContain('budget-coverage-warning-box');
+    expect(html).toContain('Partial Evidence Coverage (Budget Limit):');
+    expect(html).toContain('2 of 6 sources evaluated');
+    expect(html).toContain('badge-eval-evaluated');
+    expect(html).toContain('Evaluated');
+    expect(html).toContain('badge-eval-skipped');
+    expect(html).toContain('Budget Skipped');
+  });
+
+  // 23. Complete Coverage Confidence
+  it('23. Complete Coverage Confidence: maintains clean confident presentation without budget warning box', () => {
+    const completeResponse: InvestigationResponse = {
+      ...mockCompletedResponse,
+      evidenceCoverage: {
+        totalDiscoveredSources: 2,
+        evaluatedSources: 2,
+        skippedComparisons: 0,
+        isBudgetExhausted: false,
+      },
+    };
+
+    const html = renderToString(
+      React.createElement(InvestigationSummary, {
+        response: completeResponse,
+        onReset: () => {},
+      }),
+    );
+
+    expect(html).not.toContain('budget-coverage-warning-box');
+    expect(html).toContain('100% evaluated');
   });
 });

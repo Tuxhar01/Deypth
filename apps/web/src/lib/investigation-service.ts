@@ -109,15 +109,41 @@ export function formatFrontendResponse(params: {
     contextNotes: c.contextNotes,
   }));
 
+  // Determine per-source evaluation status from diagnostics
+  const evaluatedSourceIds = new Set<string>();
+  const budgetSkippedSourceIds = new Set<string>();
+
+  if (result.diagnostics) {
+    for (const diag of result.diagnostics) {
+      if (diag.matchResult === 'BUDGET_EXCLUDED') {
+        budgetSkippedSourceIds.add(diag.sourceId);
+      } else {
+        evaluatedSourceIds.add(diag.sourceId);
+      }
+    }
+  }
+
   // Format frontend-safe sources (strictly omitting raw snapshot bodies)
-  const sources: FrontendSourceSummary[] = report.sources.map((s) => ({
-    id: s.id,
-    url: s.url,
-    title: s.title,
-    trustTier: s.trustTier ?? 'UNKNOWN_UNVERIFIED',
-    snapshotHashSha256: s.snapshotHashSha256 ?? '',
-    retrievedAt: s.retrievedAt,
-  }));
+  const sources: FrontendSourceSummary[] = report.sources.map((s) => {
+    let evaluationStatus: 'EVALUATED' | 'BUDGET_SKIPPED' | 'UNATTEMPTED' = 'EVALUATED';
+    if (evaluatedSourceIds.has(s.id)) {
+      evaluationStatus = 'EVALUATED';
+    } else if (budgetSkippedSourceIds.has(s.id)) {
+      evaluationStatus = 'BUDGET_SKIPPED';
+    } else if (result.diagnostics && result.diagnostics.length > 0) {
+      evaluationStatus = 'UNATTEMPTED';
+    }
+
+    return {
+      id: s.id,
+      url: s.url,
+      title: s.title,
+      trustTier: s.trustTier ?? 'UNKNOWN_UNVERIFIED',
+      snapshotHashSha256: s.snapshotHashSha256 ?? '',
+      retrievedAt: s.retrievedAt,
+      evaluationStatus,
+    };
+  });
 
   // Format ONLY deterministically verified citations
   const citations: FrontendVerifiedCitation[] = [];
@@ -180,6 +206,14 @@ export function formatFrontendResponse(params: {
     sources,
     citations,
     uncertaintyNotes: report.uncertaintyNotes,
+    evidenceCoverage: report.evidenceCoverage
+      ? {
+          totalDiscoveredSources: report.evidenceCoverage.totalDiscoveredSources,
+          evaluatedSources: report.evidenceCoverage.evaluatedSources,
+          skippedComparisons: report.evidenceCoverage.skippedComparisons,
+          isBudgetExhausted: report.evidenceCoverage.isBudgetExhausted,
+        }
+      : undefined,
     hasSufficientEvidence: report.hasSufficientEvidence,
     persisted: result.persisted,
     persistenceStatus: result.persistenceStatus,

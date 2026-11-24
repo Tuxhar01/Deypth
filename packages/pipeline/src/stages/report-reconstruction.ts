@@ -85,6 +85,7 @@ export class ReportReconstructionStage implements IReportGenerator {
       timelineEvents: input.timelineEvents || [],
       hasSufficientEvidence: input.hasSufficientEvidence,
       uncertaintyNotes: combinedUncertainty,
+      evidenceCoverage: input.evidenceCoverage,
       confidence: {
         calibrationStatus: 'UNCALIBRATED',
         auditRationale:

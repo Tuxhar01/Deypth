@@ -1462,6 +1462,14 @@ a {
   line-height: 1.5;
 }
 
+.budget-coverage-warning-box {
+  margin-top: 1.15rem;
+  padding: 0.85rem 1rem;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid var(--status-amber-border);
+  border-radius: 0.5rem;
+}
+
 /* 2-Column Responsive Workspace Grid */
 .workspace-results-grid {
   display: grid;
@@ -2118,6 +2126,39 @@ a {
   padding: 0.15rem 0.45rem;
   border-radius: 0.25rem;
   color: var(--accent-cyan);
+}
+
+.source-card-header-left {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.badge-eval-status {
+  font-size: 0.65rem;
+  font-weight: 600;
+  padding: 0.1rem 0.4rem;
+  border-radius: 0.25rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.badge-eval-evaluated {
+  background: rgba(16, 185, 129, 0.15);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  color: #34d399;
+}
+
+.badge-eval-skipped {
+  background: rgba(245, 158, 11, 0.15);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fbbf24;
+}
+
+.badge-eval-unattempted {
+  background: rgba(148, 163, 184, 0.12);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  color: #94a3b8;
 }
 
 .source-title {

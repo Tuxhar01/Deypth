@@ -367,6 +367,12 @@ export class InvestigationPipeline {
 
     // Stage 10: Report Reconstruction
     const reportStage = new ReportReconstructionStage();
+    const evaluatedSourceIds = new Set(
+      comparisonStage.diagnostics
+        .filter((d) => d.matchResult !== 'BUDGET_EXCLUDED')
+        .map((d) => d.sourceId),
+    );
+
     const { report } = await recordStage('REPORT_RECONSTRUCTION', async () =>
       reportStage.executeStage({
         inputId: input.id,
@@ -381,6 +387,13 @@ export class InvestigationPipeline {
         timelineEvents: [],
         hasSufficientEvidence,
         uncertaintyNotes,
+        evidenceCoverage: {
+          totalDiscoveredSources: sources.length,
+          evaluatedSources: evaluatedSourceIds.size,
+          skippedComparisons: comparisonStage.metrics.skippedComparisons,
+          isBudgetExhausted: comparisonStage.metrics.isBudgetExhausted,
+          perClaimMetrics: comparisonStage.metrics.perClaimMetrics,
+        },
       }),
     );
 
