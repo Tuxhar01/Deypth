@@ -181,9 +181,10 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
         claim.framingStatus = 'UNDETERMINED';
         const hasTangential = allClaimComparisons.some(
           (c) =>
-            c.divergenceNotes.includes('tangential') ||
-            c.divergenceNotes.includes('irrelevant') ||
-            c.divergenceNotes.includes('[INSUFFICIENT]'),
+            c.semanticStance === 'INSUFFICIENT' ||
+            c.divergenceNotes.toLowerCase().includes('tangential') ||
+            c.divergenceNotes.toLowerCase().includes('irrelevant') ||
+            c.divergenceNotes.toLowerCase().includes('evaluation:'),
         );
         if (hasTangential) {
           const irrelevantMsg =
@@ -222,12 +223,9 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
         stageUncertaintyNotes.push(temporalMsg);
       }
 
-      // Separate valid comparisons from tangential / irrelevant quotations
+      // Separate valid comparisons from tangential / insufficient quotations
       const validComparisons = claimComparisons.filter((c) => {
-        const notes = c.divergenceNotes;
-        if (notes.includes('[INSUFFICIENT]')) return false;
-        if (notes.includes('[Evaluation: Quotation is tangential/irrelevant')) return false;
-        return true;
+        return c.semanticStance === 'SUPPORTS' || c.semanticStance === 'CONTRADICTS';
       });
 
       if (validComparisons.length === 0) {
@@ -253,47 +251,8 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
       for (const comp of validComparisons) {
         const source = sourceMap.get(comp.sourceId);
         const isAuthoritative = isAuthoritativeSource(source);
-        let isSupport =
-          comp.divergenceNotes.startsWith('[SUPPORTS]') ||
-          comp.divergenceNotes.includes('[SUPPORTS]');
-        let isContradict =
-          comp.divergenceNotes.startsWith('[CONTRADICTS]') ||
-          comp.divergenceNotes.includes('[CONTRADICTS]');
-
-        // Safeguard against internal stance contradictions in comparison notes
-        const notesLower = comp.divergenceNotes.toLowerCase();
-        const notesContradict =
-          notesLower.includes('has not landed') ||
-          notesLower.includes('have not landed') ||
-          notesLower.includes('never landed') ||
-          notesLower.includes('no human') ||
-          notesLower.includes('only robotic') ||
-          notesLower.includes('only rover') ||
-          notesLower.includes('uncrewed') ||
-          notesLower.includes('unmanned') ||
-          notesLower.includes('future mission') ||
-          notesLower.includes('plans to land') ||
-          notesLower.includes('aims to land') ||
-          notesLower.includes('not yet') ||
-          notesLower.includes('did not occur') ||
-          notesLower.includes('never occurred') ||
-          notesLower.includes('has not occurred');
-
-        if (isSupport && notesContradict) {
-          isSupport = false;
-          // Only flip to contradict if the evidence span itself contains refutation
-          const spanTextLower = comp.matchedSpans.map((s) => s.exactText.toLowerCase()).join(' ');
-          const spanSupportsContradiction =
-            spanTextLower.includes('never') ||
-            spanTextLower.includes('no human') ||
-            spanTextLower.includes('not landed') ||
-            spanTextLower.includes('did not occur') ||
-            spanTextLower.includes('never occurred') ||
-            spanTextLower.includes('has not occurred') ||
-            spanTextLower.includes('no mission');
-
-          isContradict = spanSupportsContradiction;
-        }
+        const isSupport = comp.semanticStance === 'SUPPORTS';
+        const isContradict = comp.semanticStance === 'CONTRADICTS';
 
         if (isSupport) {
           if (isAuthoritative) {

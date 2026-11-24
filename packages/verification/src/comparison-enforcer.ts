@@ -38,6 +38,7 @@ export class ComparisonEnforcementEngine {
     if (!claim) {
       comparison.isEnforced = true;
       comparison.comparisonStatus = 'REJECTED';
+      if (comparison.semanticStance) comparison.semanticStance = 'INSUFFICIENT';
       comparison.enforcementReason = `Referenced claim ${comparison.claimId} not found in state.`;
       return {
         comparisonId: comparison.id,
@@ -57,6 +58,7 @@ export class ComparisonEnforcementEngine {
       this.withdrawJudgments(claim, 'Referenced source missing.');
       comparison.isEnforced = true;
       comparison.comparisonStatus = 'UNVERIFIABLE';
+      if (comparison.semanticStance) comparison.semanticStance = 'INSUFFICIENT';
       comparison.enforcementReason = reasons.join(' ');
       return {
         comparisonId: comparison.id,
@@ -76,6 +78,7 @@ export class ComparisonEnforcementEngine {
       this.withdrawJudgments(claim, 'Source snapshot missing.');
       comparison.isEnforced = true;
       comparison.comparisonStatus = 'UNVERIFIABLE';
+      if (comparison.semanticStance) comparison.semanticStance = 'INSUFFICIENT';
       comparison.enforcementReason = reasons.join(' ');
       return {
         comparisonId: comparison.id,
@@ -96,6 +99,7 @@ export class ComparisonEnforcementEngine {
       this.withdrawJudgments(claim, 'Source snapshot hash mismatch.');
       comparison.isEnforced = true;
       comparison.comparisonStatus = 'UNVERIFIABLE';
+      if (comparison.semanticStance) comparison.semanticStance = 'INSUFFICIENT';
       comparison.enforcementReason = reasons.join(' ');
       return {
         comparisonId: comparison.id,
@@ -117,6 +121,7 @@ export class ComparisonEnforcementEngine {
       this.withdrawJudgments(claim, 'Comparison contains zero evidence spans.');
       comparison.isEnforced = true;
       comparison.comparisonStatus = 'INSUFFICIENT_EVIDENCE';
+      if (comparison.semanticStance) comparison.semanticStance = 'INSUFFICIENT';
       comparison.enforcementReason = reasons.join(' ');
       return {
         comparisonId: comparison.id,
@@ -165,6 +170,7 @@ export class ComparisonEnforcementEngine {
 
       comparison.isEnforced = true;
       comparison.comparisonStatus = 'UNVERIFIABLE';
+      if (comparison.semanticStance) comparison.semanticStance = 'INSUFFICIENT';
       comparison.enforcementReason = reasonText;
 
       return {

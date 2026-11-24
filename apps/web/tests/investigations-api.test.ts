@@ -65,6 +65,12 @@ It is an international program led by NASA with its partners.`;
           proposedQuote: 'Webb launched on Dec. 25th 2021.',
           stance: 'SUPPORTS',
           relevance: 'DIRECTLY_RELEVANT',
+          entityAlignment: 'EXACT_MATCH',
+          predicateRelation: 'EQUIVALENT',
+          temporalAlignment: 'EXACT_OR_CONTAINED',
+          modality: 'FACTUAL_HISTORICAL',
+          evidenceEntailmentRelation: 'AFFIRMS_PROPOSITION',
+          contextCompleteness: 'SELF_CONTAINED_CONTIGUOUS',
           quoteSupportsVerdict: true,
           divergenceNotes: 'The source explicitly confirms the launch date as Dec. 25th 2021.',
         };

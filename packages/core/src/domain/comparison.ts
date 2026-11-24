@@ -10,6 +10,9 @@ export const ComparisonStatusSchema = z.enum([
 ]);
 export type ComparisonStatus = z.infer<typeof ComparisonStatusSchema>;
 
+export const SemanticStanceSchema = z.enum(['SUPPORTS', 'CONTRADICTS', 'INSUFFICIENT']);
+export type SemanticStance = z.infer<typeof SemanticStanceSchema>;
+
 /**
  * Detailed comparison between an extracted claim and an evidence source document.
  */
@@ -21,6 +24,7 @@ export const ClaimSourceComparisonSchema = z.object({
   omittedOriginalSpans: z.array(EvidenceSpanSchema),
   divergenceNotes: z.string().min(1),
   comparisonStatus: ComparisonStatusSchema.default('VERIFIED').optional(),
+  semanticStance: SemanticStanceSchema.default('INSUFFICIENT').optional(),
   isEnforced: z.boolean().default(false).optional(),
   enforcementReason: z.string().optional(),
   origin: ContentOriginSchema.default('MODEL_GENERATED').optional(),
