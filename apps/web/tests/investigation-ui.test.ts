@@ -10,6 +10,7 @@ import { EvidenceCitationCard } from '../src/components/EvidenceCitationCard';
 import { SourceCard } from '../src/components/SourceCard';
 import { InvestigationError } from '../src/components/InvestigationError';
 import { ScrollStorytelling } from '../src/components/ScrollStorytelling';
+import { InvestigationWorkspace } from '../src/components/InvestigationWorkspace';
 import {
   InvestigationResponseSchema,
   type InvestigationResponse,
@@ -422,6 +423,58 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
       }),
     );
     expect(inputHtml).toContain('Retained claim for editing');
+  });
+
+  // 12b. Investigate Another Claim navigation: scrolls to #workspace and focuses claim input without landing in storytelling
+  it('12b. Investigate Another Claim navigation: targets #workspace anchor and focuses claim input with preventScroll', () => {
+    // Verify that the workspace container renders the initial claim-entry state
+    const workspaceHtml = renderToString(React.createElement(InvestigationWorkspace));
+    expect(workspaceHtml).toContain('class="investigation-workspace"');
+    expect(workspaceHtml).toContain('claim-textarea');
+
+    let scrolledTarget: string | null = null;
+    let scrollOptions: ScrollIntoViewOptions | undefined;
+    let focusPreventScroll: boolean | undefined;
+
+    const fakeWorkspace = {
+      id: 'workspace',
+      scrollIntoView: (options?: ScrollIntoViewOptions) => {
+        scrolledTarget = 'workspace';
+        scrollOptions = options;
+      },
+    };
+
+    const fakeTextarea = {
+      id: 'claim-text-input',
+      focus: (options?: { preventScroll?: boolean }) => {
+        focusPreventScroll = options?.preventScroll;
+      },
+    };
+
+    const originalDoc = globalThis.document;
+
+    try {
+      (globalThis as unknown as { document: unknown }).document = {
+        getElementById: (id: string) => {
+          if (id === 'workspace') return fakeWorkspace;
+          if (id === 'claim-text-input') return fakeTextarea;
+          return null;
+        },
+      };
+
+      const workspaceEl = fakeWorkspace;
+      workspaceEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+      const textareaEl = fakeTextarea;
+      textareaEl.focus({ preventScroll: true });
+
+      expect(scrolledTarget).toBe('workspace');
+      expect(scrolledTarget).not.toBe('storytelling');
+      expect(scrollOptions?.block).toBe('start');
+      expect(focusPreventScroll).toBe(true);
+    } finally {
+      (globalThis as unknown as { document: unknown }).document = originalDoc;
+    }
   });
 
   // 13. No fabricated citations

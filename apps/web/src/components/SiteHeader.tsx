@@ -59,7 +59,7 @@ export function SiteHeader() {
             onClick={() => {
               handleScrollTo('workspace');
               const textarea = document.getElementById('claim-text-input');
-              if (textarea) textarea.focus();
+              if (textarea) textarea.focus({ preventScroll: true });
             }}
             className="btn btn-header-cta"
           >

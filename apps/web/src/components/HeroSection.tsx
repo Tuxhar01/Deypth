@@ -14,7 +14,7 @@ export function HeroSection() {
       if (focusInput) {
         setTimeout(() => {
           const textarea = document.getElementById('claim-text-input');
-          if (textarea) textarea.focus();
+          if (textarea) textarea.focus({ preventScroll: true });
         }, 400);
       }
     }

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { InvestigationErrorResponse, InvestigationResponse } from '../lib/api-types';
 import { InvestigationResponseSchema } from '../lib/api-types';
 import { ClaimInput } from './ClaimInput';
@@ -31,6 +31,39 @@ export function InvestigationWorkspace() {
   // Maintain active abort controller and request generation counter to prevent race conditions
   const activeAbortControllerRef = useRef<AbortController | null>(null);
   const requestCounterRef = useRef<number>(0);
+  const shouldScrollToWorkspaceRef = useRef<boolean>(false);
+
+  // When reset returns to idle, scroll to the top of #workspace and focus claim input
+  useEffect(() => {
+    if (status === 'idle' && shouldScrollToWorkspaceRef.current) {
+      shouldScrollToWorkspaceRef.current = false;
+
+      const executeScroll = () => {
+        const workspaceEl = document.getElementById('workspace');
+        if (workspaceEl) {
+          const prefersReducedMotion =
+            typeof window !== 'undefined' &&
+            window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+
+          workspaceEl.scrollIntoView({
+            behavior: prefersReducedMotion ? 'auto' : 'smooth',
+            block: 'start',
+          });
+        }
+
+        const textarea = document.getElementById('claim-text-input');
+        if (textarea) {
+          textarea.focus({ preventScroll: true });
+        }
+      };
+
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(executeScroll);
+      } else {
+        executeScroll();
+      }
+    }
+  }, [status]);
 
   const startInvestigation = async (claimText: string) => {
     // Abort previous in-flight request if any
@@ -185,6 +218,7 @@ export function InvestigationWorkspace() {
       activeAbortControllerRef.current.abort();
       activeAbortControllerRef.current = null;
     }
+    shouldScrollToWorkspaceRef.current = true;
     setStatus('idle');
     setResponse(null);
     setErrorInfo(null);
