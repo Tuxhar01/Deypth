@@ -23,6 +23,35 @@ export interface GeminiLLMProviderOptions {
   baseUrl?: string;
   defaultTimeoutMs?: number;
   fetchFn?: typeof fetch;
+  maxRetries?: number;
+  baseDelayMs?: number;
+  maxDelayMs?: number;
+  sleepFn?: (ms: number) => Promise<void>;
+}
+
+/**
+ * Parses HTTP Retry-After header, supporting integer seconds or HTTP-Date.
+ * Returns delay in milliseconds, or null if absent/invalid.
+ */
+export function parseRetryAfter(header: string | null | undefined): number | null {
+  if (!header) return null;
+  const trimmed = header.trim();
+  if (!trimmed) return null;
+
+  // 1. Numeric seconds (e.g. "5" or "12")
+  const seconds = Number(trimmed);
+  if (Number.isFinite(seconds)) {
+    return seconds >= 0 ? Math.round(seconds * 1000) : null;
+  }
+
+  // 2. HTTP-Date (e.g. "Wed, 21 Oct 2026 07:28:00 GMT")
+  const dateEpoch = Date.parse(trimmed);
+  if (!Number.isNaN(dateEpoch)) {
+    const diff = dateEpoch - Date.now();
+    return diff > 0 ? diff : 0;
+  }
+
+  return null;
 }
 
 export class GeminiLLMProvider implements ILLMProvider {
@@ -32,6 +61,10 @@ export class GeminiLLMProvider implements ILLMProvider {
   private baseUrl: string;
   private defaultTimeoutMs: number;
   private fetchFn: typeof fetch;
+  private maxRetries: number;
+  private baseDelayMs: number;
+  private maxDelayMs: number;
+  private sleepFn: (ms: number) => Promise<void>;
   private lastActualModel?: string;
 
   constructor(options: GeminiLLMProviderOptions = {}) {
@@ -43,6 +76,10 @@ export class GeminiLLMProvider implements ILLMProvider {
     );
     this.defaultTimeoutMs = options.defaultTimeoutMs ?? 25000;
     this.fetchFn = options.fetchFn ?? globalThis.fetch;
+    this.maxRetries = options.maxRetries ?? 2;
+    this.baseDelayMs = options.baseDelayMs ?? 1000;
+    this.maxDelayMs = options.maxDelayMs ?? 10000;
+    this.sleepFn = options.sleepFn ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   }
 
   private resolveApiKey(): string {
@@ -63,6 +100,18 @@ export class GeminiLLMProvider implements ILLMProvider {
     };
   }
 
+  private calculateDelay(attempt: number, retryAfterHeader?: string | null): number {
+    const parsedRetryAfter = parseRetryAfter(retryAfterHeader);
+    if (parsedRetryAfter !== null) {
+      return Math.min(Math.max(parsedRetryAfter, 0), this.maxDelayMs);
+    }
+
+    // Bounded exponential backoff with jitter
+    const exponential = this.baseDelayMs * Math.pow(2, attempt);
+    const jitter = this.baseDelayMs > 0 ? Math.floor(Math.random() * 500) : 0;
+    return Math.min(exponential + jitter, this.maxDelayMs);
+  }
+
   private async executeGenerateContent(
     model: string,
     key: string,
@@ -76,10 +125,9 @@ export class GeminiLLMProvider implements ILLMProvider {
     }
     this.lastActualModel = resolvedModel;
 
-    const maxRetries = 1;
     let lastError: Error | null = null;
 
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
       const url = `${this.baseUrl}/v1beta/models/${resolvedModel}:generateContent?key=${encodeURIComponent(key)}`;
       let response: Response;
 
@@ -107,8 +155,9 @@ export class GeminiLLMProvider implements ILLMProvider {
           );
         }
 
-        if (attempt < maxRetries) {
-          await new Promise((r) => setTimeout(r, 800));
+        if (attempt < this.maxRetries) {
+          const delay = this.calculateDelay(attempt);
+          await this.sleepFn(delay);
           continue;
         }
         throw lastError;
@@ -133,24 +182,35 @@ export class GeminiLLMProvider implements ILLMProvider {
           continue;
         }
 
-        // If experiencing a temporary 503 demand spike or server error, retry on the same model within retry budget
-        if (response.status === 503 && attempt < maxRetries) {
-          await new Promise((r) => setTimeout(r, 800));
-          continue;
-        }
-
-        if (response.status === 429) {
-          throw new GeminiRateLimitError();
-        }
-
+        // Non-retryable authentication/permission errors
         if (response.status === 401 || response.status === 403) {
           throw new GeminiAuthError(`Gemini authentication error (HTTP ${response.status})`);
         }
 
-        const isRetryable = response.status >= 500;
-        if (isRetryable && attempt < maxRetries) {
-          await new Promise((r) => setTimeout(r, 800));
+        // Non-retryable client errors (400, other 404s, etc.)
+        if (response.status >= 400 && response.status < 500 && response.status !== 429) {
+          throw new GeminiProviderError(
+            `Gemini API returned error HTTP ${response.status}: ${errorBody || response.statusText}`,
+            response.status,
+            false,
+          );
+        }
+
+        // Retryable: 429 (rate limit) or 503 (demand spike) or other 5xx
+        const isRateLimit = response.status === 429;
+        const isRetryable = isRateLimit || response.status >= 500;
+
+        if (isRetryable && attempt < this.maxRetries) {
+          const retryAfterHeader = response.headers?.get
+            ? response.headers.get('retry-after')
+            : null;
+          const delay = this.calculateDelay(attempt, retryAfterHeader);
+          await this.sleepFn(delay);
           continue;
+        }
+
+        if (isRateLimit) {
+          throw new GeminiRateLimitError();
         }
 
         throw new GeminiProviderError(

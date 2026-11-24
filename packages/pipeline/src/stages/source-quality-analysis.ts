@@ -9,6 +9,10 @@ import type {
   SourceTrustTier,
 } from '@ghostwriter/core';
 
+function matchesDomain(host: string, domain: string): boolean {
+  return host === domain || host.endsWith('.' + domain);
+}
+
 export class SourceQualityAnalysisStage implements ISourceQualityAnalyzer {
   async executeStage(input: SourceQualityAnalysisInput): Promise<SourceQualityAnalysisOutput> {
     const lineageRecords: SourceLineage[] = [];
@@ -24,50 +28,56 @@ export class SourceQualityAnalysisStage implements ISourceQualityAnalyzer {
         const host = parsed.hostname.toLowerCase();
 
         if (
+          host === 'gov' ||
           host.endsWith('.gov') ||
+          host === 'mil' ||
           host.endsWith('.mil') ||
+          host === 'int' ||
           host.endsWith('.int') ||
-          host.includes('un.org')
+          matchesDomain(host, 'gov.uk') ||
+          matchesDomain(host, 'nhs.uk') ||
+          matchesDomain(host, 'un.org')
         ) {
           trustTier = 'PRIMARY_OFFICIAL';
           domainVerification = 'OFFICIAL_DOMAIN';
           hasEditorialProcess = true;
-        } else if (host.endsWith('.edu') || host.includes('nature.com')) {
+        } else if (host === 'edu' || host.endsWith('.edu') || matchesDomain(host, 'nature.com')) {
           trustTier = 'PEER_REVIEWED_ACADEMIC';
           domainVerification = 'VERIFIED_OUTLET';
           hasEditorialProcess = true;
-        } else if (host.includes('arxiv.org')) {
+        } else if (matchesDomain(host, 'arxiv.org')) {
           // arXiv hosts scientific preprints prior to formal peer review; verified platform but lacks peer-reviewed certification
           trustTier = 'SECONDARY_REPORTING';
           domainVerification = 'UNVERIFIED_THIRD_PARTY';
           hasEditorialProcess = false;
         } else if (
-          host.includes('reuters.com') ||
-          host.includes('apnews.com') ||
-          host.includes('bbc.com') ||
-          host.includes('nytimes.com') ||
-          host.includes('washingtonpost.com')
+          matchesDomain(host, 'reuters.com') ||
+          matchesDomain(host, 'apnews.com') ||
+          matchesDomain(host, 'bbc.com') ||
+          matchesDomain(host, 'bbc.co.uk') ||
+          matchesDomain(host, 'nytimes.com') ||
+          matchesDomain(host, 'washingtonpost.com')
         ) {
           trustTier = 'REPUTABLE_NEWS_AGENCY';
           domainVerification = 'VERIFIED_OUTLET';
           hasEditorialProcess = true;
-        } else if (host.includes('wikipedia.org') || host.includes('britannica.com')) {
+        } else if (matchesDomain(host, 'wikipedia.org') || matchesDomain(host, 'britannica.com')) {
           trustTier = 'SECONDARY_REPORTING';
           domainVerification = 'VERIFIED_OUTLET';
           hasEditorialProcess = true;
         } else if (
-          host.includes('twitter.com') ||
-          host.includes('x.com') ||
-          host.includes('reddit.com') ||
-          host.includes('medium.com') ||
-          host.includes('substack.com') ||
-          host.includes('blogspot.com') ||
-          host.includes('wordpress.com') ||
-          host.includes('facebook.com') ||
-          host.includes('instagram.com') ||
-          host.includes('linkedin.com') ||
-          host.includes('tiktok.com') ||
-          host.includes('youtube.com')
+          matchesDomain(host, 'twitter.com') ||
+          matchesDomain(host, 'x.com') ||
+          matchesDomain(host, 'reddit.com') ||
+          matchesDomain(host, 'medium.com') ||
+          matchesDomain(host, 'substack.com') ||
+          matchesDomain(host, 'blogspot.com') ||
+          matchesDomain(host, 'wordpress.com') ||
+          matchesDomain(host, 'facebook.com') ||
+          matchesDomain(host, 'instagram.com') ||
+          matchesDomain(host, 'linkedin.com') ||
+          matchesDomain(host, 'tiktok.com') ||
+          matchesDomain(host, 'youtube.com')
         ) {
           trustTier = 'SELF_PUBLISHED_OR_SOCIAL';
           domainVerification = 'UNVERIFIED_THIRD_PARTY';

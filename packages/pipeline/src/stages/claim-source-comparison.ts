@@ -336,6 +336,10 @@ export function extractRelevantExcerpt(
   return selectedParagraphs.join('\n\n') + '\n\n[... content truncated ...]';
 }
 
+export interface ComparisonStageOptions {
+  concurrency?: number;
+}
+
 export class ClaimSourceComparisonStage implements IClaimSourceComparator {
   public diagnostics: SafeComparisonDiagnostic[] = [];
   public metrics: ClaimSourceComparisonMetrics = {
@@ -345,12 +349,29 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
     failedComparisons: 0,
     failureReasons: [],
   };
+  private maxConcurrency: number;
 
   constructor(
     private llmProvider: ILLMProvider,
     private snapshotsBySourceId: Map<string, string>,
-    private maxConcurrency: number = 3,
-  ) {}
+    maxConcurrencyOrOptions?: number | ComparisonStageOptions,
+  ) {
+    if (typeof maxConcurrencyOrOptions === 'number') {
+      this.maxConcurrency = Math.max(1, Math.min(5, maxConcurrencyOrOptions));
+    } else if (maxConcurrencyOrOptions && typeof maxConcurrencyOrOptions.concurrency === 'number') {
+      this.maxConcurrency = Math.max(1, Math.min(5, maxConcurrencyOrOptions.concurrency));
+    } else if (process.env['COMPARISON_CONCURRENCY']) {
+      const parsed = Number(process.env['COMPARISON_CONCURRENCY']);
+      this.maxConcurrency =
+        Number.isFinite(parsed) && parsed > 0 ? Math.max(1, Math.min(5, Math.floor(parsed))) : 2;
+    } else {
+      this.maxConcurrency = 2; // Conservative default of 2 to prevent burst rate limits
+    }
+  }
+
+  get concurrency(): number {
+    return this.maxConcurrency;
+  }
 
   findSpanInSnapshot(
     sourceId: string,

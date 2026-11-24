@@ -6,12 +6,14 @@ import {
   FetchError,
   GeminiAuthError,
   GeminiLLMProvider,
+  GeminiProviderError,
   GeminiRateLimitError,
   isPrivateOrReservedIp,
   MalformedModelOutputError,
   MockContentFetchProvider,
   MockLLMProvider,
   MockSearchProvider,
+  parseRetryAfter,
   SafeContentFetchProvider,
   SearchAuthError,
   SerperSearchProvider,
@@ -125,9 +127,214 @@ describe('GeminiLLMProvider', () => {
     const provider = new GeminiLLMProvider({
       apiKey: 'test-api-key',
       fetchFn: mockFetch as unknown as typeof fetch,
+      baseDelayMs: 0,
+      sleepFn: async () => {},
     });
 
     await expect(provider.generateText('test')).rejects.toThrow(GeminiRateLimitError);
+  });
+
+  describe('parseRetryAfter', () => {
+    it('parses valid integer seconds into milliseconds', () => {
+      expect(parseRetryAfter('5')).toBe(5000);
+      expect(parseRetryAfter(' 12 ')).toBe(12000);
+      expect(parseRetryAfter('0')).toBe(0);
+    });
+
+    it('parses valid HTTP-Date into milliseconds offset from now', () => {
+      const futureDate = new Date(Date.now() + 10000).toUTCString();
+      const parsed = parseRetryAfter(futureDate);
+      expect(parsed).not.toBeNull();
+      expect(parsed).toBeGreaterThan(8000);
+      expect(parsed).toBeLessThanOrEqual(10000);
+    });
+
+    it('returns null for missing, empty, or invalid headers', () => {
+      expect(parseRetryAfter(undefined)).toBeNull();
+      expect(parseRetryAfter(null)).toBeNull();
+      expect(parseRetryAfter('')).toBeNull();
+      expect(parseRetryAfter('   ')).toBeNull();
+      expect(parseRetryAfter('invalid-date-string')).toBeNull();
+      expect(parseRetryAfter('-5')).toBeNull();
+    });
+  });
+
+  describe('GeminiLLMProvider Retry & Error Handling', () => {
+    it('retries on HTTP 429 with Retry-After header and succeeds', async () => {
+      let callCount = 0;
+      const sleepDelays: number[] = [];
+
+      const mockFetch = async () => {
+        callCount++;
+        if (callCount === 1) {
+          return new Response('Rate limit reached', {
+            status: 429,
+            headers: { 'Retry-After': '2' },
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: 'Recovered after rate limit' }] } }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      };
+
+      const provider = new GeminiLLMProvider({
+        apiKey: 'test-api-key',
+        fetchFn: mockFetch as unknown as typeof fetch,
+        maxRetries: 2,
+        baseDelayMs: 50,
+        sleepFn: async (ms) => {
+          sleepDelays.push(ms);
+        },
+      });
+
+      const result = await provider.generateText('test query');
+      expect(result).toBe('Recovered after rate limit');
+      expect(callCount).toBe(2);
+      expect(sleepDelays).toEqual([2000]); // Respected 2 seconds Retry-After
+    });
+
+    it('exhausts retries on repeated HTTP 429 and throws GeminiRateLimitError', async () => {
+      let callCount = 0;
+      const sleepDelays: number[] = [];
+
+      const mockFetch = async () => {
+        callCount++;
+        return new Response('Rate limit reached', { status: 429 });
+      };
+
+      const provider = new GeminiLLMProvider({
+        apiKey: 'test-api-key',
+        fetchFn: mockFetch as unknown as typeof fetch,
+        maxRetries: 2,
+        baseDelayMs: 10,
+        sleepFn: async (ms) => {
+          sleepDelays.push(ms);
+        },
+      });
+
+      await expect(provider.generateText('test query')).rejects.toThrow(GeminiRateLimitError);
+      expect(callCount).toBe(3); // Attempt 0, attempt 1, attempt 2
+      expect(sleepDelays).toHaveLength(2); // Slept twice
+    });
+
+    it('retries on HTTP 503 spike and recovers on second attempt', async () => {
+      let callCount = 0;
+      const sleepDelays: number[] = [];
+
+      const mockFetch = async () => {
+        callCount++;
+        if (callCount === 1) {
+          return new Response('High demand spike', { status: 503 });
+        }
+        return new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: 'Recovered from 503' }] } }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      };
+
+      const provider = new GeminiLLMProvider({
+        apiKey: 'test-api-key',
+        fetchFn: mockFetch as unknown as typeof fetch,
+        maxRetries: 2,
+        baseDelayMs: 10,
+        sleepFn: async (ms) => {
+          sleepDelays.push(ms);
+        },
+      });
+
+      const result = await provider.generateText('test query');
+      expect(result).toBe('Recovered from 503');
+      expect(callCount).toBe(2);
+      expect(sleepDelays).toHaveLength(1);
+    });
+
+    it('exhausts retries on repeated HTTP 503 and throws GeminiProviderError with isRetryable=true', async () => {
+      let callCount = 0;
+
+      const mockFetch = async () => {
+        callCount++;
+        return new Response('Service Unavailable', {
+          status: 503,
+          statusText: 'Service Unavailable',
+        });
+      };
+
+      const provider = new GeminiLLMProvider({
+        apiKey: 'test-api-key',
+        fetchFn: mockFetch as unknown as typeof fetch,
+        maxRetries: 2,
+        baseDelayMs: 0,
+        sleepFn: async () => {},
+      });
+
+      await expect(provider.generateText('test query')).rejects.toThrow(GeminiProviderError);
+      expect(callCount).toBe(3);
+    });
+
+    it('does NOT retry non-retryable HTTP 401, 403, 400, or standard 404', async () => {
+      const nonRetryableStatuses = [400, 401, 403, 404];
+
+      for (const status of nonRetryableStatuses) {
+        let callCount = 0;
+        const mockFetch = async () => {
+          callCount++;
+          return new Response('Client error', { status, statusText: 'Client Error' });
+        };
+
+        const provider = new GeminiLLMProvider({
+          apiKey: 'test-api-key',
+          fetchFn: mockFetch as unknown as typeof fetch,
+          maxRetries: 2,
+          baseDelayMs: 0,
+          sleepFn: async () => {},
+        });
+
+        if (status === 401 || status === 403) {
+          await expect(provider.generateText('test')).rejects.toThrow(GeminiAuthError);
+        } else {
+          await expect(provider.generateText('test')).rejects.toThrow(GeminiProviderError);
+        }
+
+        // Must fail immediately on attempt 0 without retrying!
+        expect(callCount).toBe(1);
+      }
+    });
+
+    it('retries on network timeout and succeeds on retry', async () => {
+      let callCount = 0;
+
+      const mockFetch = async () => {
+        callCount++;
+        if (callCount === 1) {
+          const timeoutErr = new Error('The operation was aborted due to timeout');
+          timeoutErr.name = 'TimeoutError';
+          throw timeoutErr;
+        }
+        return new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: 'Recovered from timeout' }] } }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      };
+
+      const provider = new GeminiLLMProvider({
+        apiKey: 'test-api-key',
+        fetchFn: mockFetch as unknown as typeof fetch,
+        maxRetries: 2,
+        baseDelayMs: 0,
+        sleepFn: async () => {},
+      });
+
+      const result = await provider.generateText('test');
+      expect(result).toBe('Recovered from timeout');
+      expect(callCount).toBe(2);
+    });
   });
 
   it('throws MalformedModelOutputError on invalid JSON in structured generation', async () => {

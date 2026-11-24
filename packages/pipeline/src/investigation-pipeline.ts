@@ -39,6 +39,7 @@ export interface InvestigationPipelineOptions {
   dbClient?: IDatabaseClient;
   maxCandidatesPerClaim?: number;
   fetchTimeoutMs?: number;
+  comparisonConcurrency?: number;
 }
 
 export interface InvestigationExecutionResult {
@@ -64,6 +65,7 @@ export class InvestigationPipeline {
   private dbClient?: IDatabaseClient;
   private maxCandidatesPerClaim: number;
   private fetchTimeoutMs: number;
+  private comparisonConcurrency?: number;
 
   constructor(options: InvestigationPipelineOptions = {}) {
     this.llmProvider = options.llmProvider ?? new GeminiLLMProvider();
@@ -72,6 +74,7 @@ export class InvestigationPipeline {
     this.dbClient = options.dbClient;
     this.maxCandidatesPerClaim = options.maxCandidatesPerClaim ?? 5;
     this.fetchTimeoutMs = options.fetchTimeoutMs ?? 15000;
+    this.comparisonConcurrency = options.comparisonConcurrency;
   }
 
   async runInvestigation(
@@ -226,6 +229,7 @@ export class InvestigationPipeline {
     const comparisonStage = new ClaimSourceComparisonStage(
       this.llmProvider,
       collectionStage.snapshotsBySourceId,
+      this.comparisonConcurrency,
     );
     const { comparisons } = await recordStage('CLAIM_SOURCE_COMPARISON', async () => {
       const output = await comparisonStage.executeStage({
