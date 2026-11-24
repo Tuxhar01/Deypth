@@ -13,6 +13,53 @@ function matchesDomain(host: string, domain: string): boolean {
   return host === domain || host.endsWith('.' + domain);
 }
 
+export interface InstitutionalAuthorityEntry {
+  hostname: string;
+  name: string;
+  jurisdiction: string;
+  trustTier: SourceTrustTier;
+  domainVerification: DomainVerificationStatus;
+  description: string;
+}
+
+/**
+ * Curated registry of verified public cultural, scientific, and archival institutions.
+ *
+ * Inclusion criteria:
+ * 1. Statutory, parliamentary, or royal chartered public mandate (e.g. national museums, national libraries, state research archives).
+ * 2. Dedicated institutional curation, non-commercial editorial governance, and preservation responsibility.
+ * 3. Stable, verified, organizationally owned second-level or third-level domain.
+ * 4. General commercial namespaces (.co.uk, .org, .com) are NOT granted blanket trust; only exact hostnames registered here qualify.
+ */
+export const INSTITUTIONAL_AUTHORITY_REGISTRY: Record<string, InstitutionalAuthorityEntry> = {
+  'rmg.co.uk': {
+    hostname: 'rmg.co.uk',
+    name: 'Royal Museums Greenwich (National Maritime Museum, Royal Observatory, Cutty Sark)',
+    jurisdiction: 'UK',
+    trustTier: 'PRIMARY_OFFICIAL',
+    domainVerification: 'OFFICIAL_DOMAIN',
+    description:
+      'UK National Museum established by the National Maritime Museum Act 1934, sponsored by DCMS.',
+  },
+  'bl.uk': {
+    hostname: 'bl.uk',
+    name: 'British Library',
+    jurisdiction: 'UK',
+    trustTier: 'PRIMARY_OFFICIAL',
+    domainVerification: 'OFFICIAL_DOMAIN',
+    description:
+      'National library of the United Kingdom established by the British Library Act 1972.',
+  },
+  'si.edu': {
+    hostname: 'si.edu',
+    name: 'Smithsonian Institution',
+    jurisdiction: 'US',
+    trustTier: 'PRIMARY_OFFICIAL',
+    domainVerification: 'OFFICIAL_DOMAIN',
+    description: 'US National museum and research complex established by Act of Congress in 1846.',
+  },
+};
+
 export class SourceQualityAnalysisStage implements ISourceQualityAnalyzer {
   async executeStage(input: SourceQualityAnalysisInput): Promise<SourceQualityAnalysisOutput> {
     const lineageRecords: SourceLineage[] = [];
@@ -27,7 +74,16 @@ export class SourceQualityAnalysisStage implements ISourceQualityAnalyzer {
         const parsed = new URL(source.url);
         const host = parsed.hostname.toLowerCase();
 
-        if (
+        // Check curated institutional authority registry first
+        const instMatch = Object.values(INSTITUTIONAL_AUTHORITY_REGISTRY).find((entry) =>
+          matchesDomain(host, entry.hostname),
+        );
+
+        if (instMatch) {
+          trustTier = instMatch.trustTier;
+          domainVerification = instMatch.domainVerification;
+          hasEditorialProcess = true;
+        } else if (
           host === 'gov' ||
           host.endsWith('.gov') ||
           host === 'mil' ||

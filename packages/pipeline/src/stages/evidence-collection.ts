@@ -7,6 +7,21 @@ import type {
 } from '@ghostwriter/core';
 import type { IContentFetchProvider } from '@ghostwriter/providers';
 
+export function normalizeUrl(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    const protocol = parsed.protocol.toLowerCase();
+    const host = parsed.hostname.toLowerCase();
+    let pathname = parsed.pathname;
+    if (pathname.length > 1 && pathname.endsWith('/')) {
+      pathname = pathname.slice(0, -1);
+    }
+    return `${protocol}//${host}${parsed.port ? ':' + parsed.port : ''}${pathname}${parsed.search}`;
+  } catch {
+    return rawUrl.trim();
+  }
+}
+
 export class EvidenceCollectionStage implements IEvidenceCollector {
   public snapshotsBySourceId = new Map<string, string>();
 
@@ -15,7 +30,28 @@ export class EvidenceCollectionStage implements IEvidenceCollector {
   async executeStage(input: EvidenceCollectionInput): Promise<EvidenceCollectionOutput> {
     const sources: EvidenceSource[] = [];
     const errors: PipelineError[] = [];
-    const uniqueUrls = Array.from(new Set(input.candidateUrls));
+
+    // Map normalized candidate URL to set of claim IDs that requested it
+    const claimIdsByNormUrl = new Map<string, Set<string>>();
+    if (input.candidates) {
+      for (const cand of input.candidates) {
+        const norm = normalizeUrl(cand.candidateUrl);
+        if (!claimIdsByNormUrl.has(norm)) {
+          claimIdsByNormUrl.set(norm, new Set());
+        }
+        claimIdsByNormUrl.get(norm)!.add(cand.claimId);
+      }
+    }
+
+    // Deduplicate candidate URLs based on normalized URL, retaining first original URL
+    const uniqueNormMap = new Map<string, string>();
+    for (const url of input.candidateUrls) {
+      const norm = normalizeUrl(url);
+      if (!uniqueNormMap.has(norm)) {
+        uniqueNormMap.set(norm, url);
+      }
+    }
+    const uniqueUrls = Array.from(uniqueNormMap.values());
 
     const timeout = input.timeoutMs ?? 10000;
 
@@ -32,6 +68,9 @@ export class EvidenceCollectionStage implements IEvidenceCollector {
             title = firstLine;
           }
 
+          const norm = normalizeUrl(fetched.url);
+          const discoveredForClaimIds = Array.from(claimIdsByNormUrl.get(norm) ?? []);
+
           const source: EvidenceSource = {
             id: sourceId,
             url: fetched.url,
@@ -40,6 +79,7 @@ export class EvidenceCollectionStage implements IEvidenceCollector {
             snapshotHashSha256: fetched.sha256,
             origin: 'EXTERNAL_UNTRUSTED',
             trustTier: 'UNKNOWN_UNVERIFIED',
+            discoveredForClaimIds,
           };
 
           sources.push(source);

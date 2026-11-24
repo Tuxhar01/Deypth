@@ -82,6 +82,7 @@ export type SourceDiscoveryOutput = z.infer<typeof SourceDiscoveryOutputSchema>;
 export const EvidenceCollectionInputSchema = z.object({
   candidateUrls: z.array(z.string().url()),
   timeoutMs: z.number().int().positive().default(15000),
+  candidates: z.array(DiscoveredSourceCandidateSchema).optional(),
 });
 export type EvidenceCollectionInput = z.infer<typeof EvidenceCollectionInputSchema>;
 
@@ -123,6 +124,9 @@ export const ClaimSourceComparisonMetricsSchema = z.object({
   attemptedComparisons: z.number(),
   successfulComparisons: z.number(),
   failedComparisons: z.number(),
+  skippedComparisons: z.number().default(0),
+  unevaluatedCandidateCount: z.number().default(0),
+  isBudgetExhausted: z.boolean().default(false),
   failureReasons: z.array(ComparisonFailureRecordSchema),
 });
 export type ClaimSourceComparisonMetrics = z.infer<typeof ClaimSourceComparisonMetricsSchema>;
@@ -130,6 +134,7 @@ export type ClaimSourceComparisonMetrics = z.infer<typeof ClaimSourceComparisonM
 export const ClaimSourceComparisonInputSchema = z.object({
   claims: z.array(AtomicClaimSchema),
   sources: z.array(EvidenceSourceSchema),
+  candidates: z.array(DiscoveredSourceCandidateSchema).optional(),
 });
 export type ClaimSourceComparisonInput = z.infer<typeof ClaimSourceComparisonInputSchema>;
 

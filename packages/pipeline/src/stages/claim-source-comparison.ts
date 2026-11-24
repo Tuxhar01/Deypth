@@ -6,13 +6,16 @@ import type {
   ClaimSourceComparisonMetrics,
   ClaimSourceComparisonOutput,
   ComparisonFailureRecord,
+  DiscoveredSourceCandidate,
   EvidenceSource,
   EvidenceSpan,
   IClaimSourceComparator,
+  SourceTrustTier,
 } from '@ghostwriter/core';
 import type { ILLMProvider } from '@ghostwriter/providers';
 import { GeminiAuthError, GeminiRateLimitError } from '@ghostwriter/providers';
 import { findAllExactOccurrences, findAllNormalizedOccurrences } from '@ghostwriter/verification';
+import { normalizeUrl } from './evidence-collection';
 
 export type EntityAlignment =
   | 'EXACT_MATCH'
@@ -263,13 +266,79 @@ async function mapConcurrent<T, R>(
   return results;
 }
 
-/**
- * Selects a relevant, bounded excerpt from the source snapshot to pass to the LLM.
- *
- * For snapshots <= 25,000 characters (~6k tokens), returns the entire snapshot.
- * For larger documents, keeps the header context (first 8k chars) and gathers
- * paragraphs matching keywords from the claim up to 25,000 characters.
- */
+export const STOP_WORDS = new Set([
+  'the',
+  'and',
+  'for',
+  'that',
+  'this',
+  'with',
+  'from',
+  'was',
+  'were',
+  'about',
+  'into',
+  'been',
+  'have',
+  'has',
+  'had',
+  'are',
+  'is',
+  'not',
+  'what',
+  'who',
+  'which',
+  'when',
+  'where',
+  'why',
+  'how',
+  'all',
+  'any',
+  'both',
+  'each',
+]);
+
+export function extractClaimKeywords(text: string): string[] {
+  return text
+    .split(/\s+/)
+    .map((w) => w.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase())
+    .filter((w) => w.length >= 3 && !STOP_WORDS.has(w));
+}
+
+export const TRUST_TIER_SCORES: Record<SourceTrustTier, number> = {
+  PRIMARY_OFFICIAL: 50,
+  PEER_REVIEWED_ACADEMIC: 40,
+  REPUTABLE_NEWS_AGENCY: 30,
+  SECONDARY_REPORTING: 20,
+  UNKNOWN_UNVERIFIED: 10,
+  SELF_PUBLISHED_OR_SOCIAL: 0,
+};
+
+export function getHostname(url: string): string {
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch {
+    return url.trim().toLowerCase();
+  }
+}
+
+export function isLineageSource(
+  source: EvidenceSource,
+  claimId: string,
+  candidates?: DiscoveredSourceCandidate[],
+): boolean {
+  if (source.discoveredForClaimIds && source.discoveredForClaimIds.includes(claimId)) {
+    return true;
+  }
+  if (candidates && candidates.length > 0) {
+    const normSourceUrl = normalizeUrl(source.url);
+    return candidates.some(
+      (c) => c.claimId === claimId && normalizeUrl(c.candidateUrl) === normSourceUrl,
+    );
+  }
+  return false;
+}
+
 export function extractRelevantExcerpt(
   snapshotText: string,
   claimText: string,
@@ -280,26 +349,7 @@ export function extractRelevantExcerpt(
   }
 
   // Extract key search terms from the claim (length >= 3, non-stopwords)
-  const words = claimText
-    .split(/\s+/)
-    .map((w) => w.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase())
-    .filter((w) => w.length >= 3);
-
-  const stopWords = new Set([
-    'the',
-    'and',
-    'for',
-    'that',
-    'this',
-    'with',
-    'from',
-    'was',
-    'were',
-    'about',
-    'into',
-    'been',
-  ]);
-  const keywords = words.filter((w) => !stopWords.has(w));
+  const keywords = extractClaimKeywords(claimText);
 
   if (keywords.length === 0) {
     return snapshotText.slice(0, maxExcerptLength) + '\n\n[... content truncated ...]';
@@ -338,6 +388,7 @@ export function extractRelevantExcerpt(
 
 export interface ComparisonStageOptions {
   concurrency?: number;
+  maxComparisonsPerClaim?: number;
 }
 
 export class ClaimSourceComparisonStage implements IClaimSourceComparator {
@@ -347,30 +398,59 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
     attemptedComparisons: 0,
     successfulComparisons: 0,
     failedComparisons: 0,
+    skippedComparisons: 0,
+    unevaluatedCandidateCount: 0,
+    isBudgetExhausted: false,
     failureReasons: [],
   };
   private maxConcurrency: number;
+  private maxComparisonsPerClaim: number;
 
   constructor(
     private llmProvider: ILLMProvider,
     private snapshotsBySourceId: Map<string, string>,
     maxConcurrencyOrOptions?: number | ComparisonStageOptions,
   ) {
+    const envConcurrency = process.env['COMPARISON_CONCURRENCY']
+      ? Number(process.env['COMPARISON_CONCURRENCY'])
+      : undefined;
+    const defaultConcurrency =
+      envConcurrency && Number.isFinite(envConcurrency) && envConcurrency > 0
+        ? Math.max(1, Math.min(5, Math.floor(envConcurrency)))
+        : 2;
+
+    const envMaxComparisons = process.env['MAX_COMPARISONS_PER_CLAIM']
+      ? Number(process.env['MAX_COMPARISONS_PER_CLAIM'])
+      : undefined;
+    const defaultMaxComparisons =
+      envMaxComparisons && Number.isFinite(envMaxComparisons) && envMaxComparisons > 0
+        ? Math.max(1, Math.min(10, Math.floor(envMaxComparisons)))
+        : 4;
+
     if (typeof maxConcurrencyOrOptions === 'number') {
       this.maxConcurrency = Math.max(1, Math.min(5, maxConcurrencyOrOptions));
-    } else if (maxConcurrencyOrOptions && typeof maxConcurrencyOrOptions.concurrency === 'number') {
-      this.maxConcurrency = Math.max(1, Math.min(5, maxConcurrencyOrOptions.concurrency));
-    } else if (process.env['COMPARISON_CONCURRENCY']) {
-      const parsed = Number(process.env['COMPARISON_CONCURRENCY']);
+      this.maxComparisonsPerClaim = defaultMaxComparisons;
+    } else if (maxConcurrencyOrOptions) {
       this.maxConcurrency =
-        Number.isFinite(parsed) && parsed > 0 ? Math.max(1, Math.min(5, Math.floor(parsed))) : 2;
+        typeof maxConcurrencyOrOptions.concurrency === 'number'
+          ? Math.max(1, Math.min(5, maxConcurrencyOrOptions.concurrency))
+          : defaultConcurrency;
+      this.maxComparisonsPerClaim =
+        typeof maxConcurrencyOrOptions.maxComparisonsPerClaim === 'number'
+          ? Math.max(1, Math.min(10, maxConcurrencyOrOptions.maxComparisonsPerClaim))
+          : defaultMaxComparisons;
     } else {
-      this.maxConcurrency = 2; // Conservative default of 2 to prevent burst rate limits
+      this.maxConcurrency = defaultConcurrency;
+      this.maxComparisonsPerClaim = defaultMaxComparisons;
     }
   }
 
   get concurrency(): number {
     return this.maxConcurrency;
+  }
+
+  get maxComparisons(): number {
+    return this.maxComparisonsPerClaim;
   }
 
   findSpanInSnapshot(
@@ -475,6 +555,9 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
       attemptedComparisons: 0,
       successfulComparisons: 0,
       failedComparisons: 0,
+      skippedComparisons: 0,
+      unevaluatedCandidateCount: 0,
+      isBudgetExhausted: false,
       failureReasons: [],
     };
 
@@ -486,55 +569,165 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
         claimsCount: input.claims.length,
         sourcesCount: input.sources.length,
         concurrency: this.maxConcurrency,
+        maxComparisonsPerClaim: this.maxComparisonsPerClaim,
         timestamp: new Date().toISOString(),
       }),
     );
 
-    // Process source comparisons with bounded concurrency
-    const perSourceResults = await mapConcurrent(
-      input.sources,
-      this.maxConcurrency,
-      async (source): Promise<ClaimSourceComparison[]> => {
-        const sourceComparisons: ClaimSourceComparison[] = [];
-        const snapshotText = this.snapshotsBySourceId.get(source.id);
-
-        if (!snapshotText) {
-          console.warn(
-            JSON.stringify({
-              level: 'WARN',
-              event: 'SOURCE_SNAPSHOT_MISSING',
-              sourceId: source.id,
-              sourceUrl: source.url,
-            }),
-          );
-          this.diagnostics.push({
+    // 1. Identify sources with missing snapshots and record diagnostics
+    const eligibleSources: EvidenceSource[] = [];
+    for (const source of input.sources) {
+      if (!this.snapshotsBySourceId.has(source.id)) {
+        console.warn(
+          JSON.stringify({
+            level: 'WARN',
+            event: 'SOURCE_SNAPSHOT_MISSING',
             sourceId: source.id,
             sourceUrl: source.url,
-            snapshotLength: 0,
-            hasRelevantKeywords: false,
+          }),
+        );
+        this.diagnostics.push({
+          sourceId: source.id,
+          sourceUrl: source.url,
+          snapshotLength: 0,
+          hasRelevantKeywords: false,
+          llmCandidateQuotationCount: 0,
+          matchResult: 'NO_QUOTE_PROPOSED',
+          divergenceNotesSnippet: 'Snapshot missing from snapshotsBySourceId map',
+        });
+      } else {
+        eligibleSources.push(source);
+      }
+    }
+
+    // 2. Schedule tasks per claim with deterministic prioritization and domain diversity
+    interface ScheduledTask {
+      claim: AtomicClaim;
+      source: EvidenceSource;
+      snapshotText: string;
+    }
+
+    const scheduledTasks: ScheduledTask[] = [];
+
+    for (const claim of input.claims) {
+      const claimKeywords = extractClaimKeywords(claim.claimText);
+
+      // Score each eligible source for this claim
+      const scoredSources = eligibleSources.map((source) => {
+        const snapshotText = this.snapshotsBySourceId.get(source.id)!;
+        const isLineage = isLineageSource(source, claim.id, input.candidates);
+        const lineageScore = isLineage ? 1000 : 0;
+        const tierScore = TRUST_TIER_SCORES[source.trustTier ?? 'UNKNOWN_UNVERIFIED'] ?? 10;
+
+        let matchedKeywords = 0;
+        const searchableText =
+          `${source.title} ${source.url} ${snapshotText.slice(0, 50000)}`.toLowerCase();
+        for (const kw of claimKeywords) {
+          if (searchableText.includes(kw)) {
+            matchedKeywords++;
+          }
+        }
+        const keywordScore = matchedKeywords * 5;
+        const totalScore = lineageScore + tierScore + keywordScore;
+
+        return {
+          source,
+          snapshotText,
+          totalScore,
+          isLineage,
+          matchedKeywords,
+        };
+      });
+
+      // Sort: highest score first, tie-break deterministically by source id
+      scoredSources.sort((a, b) => {
+        if (b.totalScore !== a.totalScore) {
+          return b.totalScore - a.totalScore;
+        }
+        return a.source.id.localeCompare(b.source.id);
+      });
+
+      // Apply domain diversity:
+      // First pass: cap same hostname at 2 per claim
+      const selected: EvidenceSource[] = [];
+      const hostCounts = new Map<string, number>();
+
+      for (const item of scoredSources) {
+        if (selected.length >= this.maxComparisonsPerClaim) {
+          break;
+        }
+        const host = getHostname(item.source.url);
+        const count = hostCounts.get(host) ?? 0;
+        if (count < 2) {
+          selected.push(item.source);
+          hostCounts.set(host, count + 1);
+        }
+      }
+
+      // Second pass: fill remaining slots up to maxComparisonsPerClaim if available
+      if (selected.length < this.maxComparisonsPerClaim) {
+        const selectedIds = new Set(selected.map((s) => s.id));
+        for (const item of scoredSources) {
+          if (selected.length >= this.maxComparisonsPerClaim) {
+            break;
+          }
+          if (!selectedIds.has(item.source.id)) {
+            selected.push(item.source);
+            selectedIds.add(item.source.id);
+          }
+        }
+      }
+
+      const selectedIds = new Set(selected.map((s) => s.id));
+      const skipped = scoredSources.filter((item) => !selectedIds.has(item.source.id));
+
+      if (skipped.length > 0) {
+        this.metrics.skippedComparisons += skipped.length;
+        this.metrics.unevaluatedCandidateCount += skipped.length;
+        this.metrics.isBudgetExhausted = true;
+
+        for (const item of skipped) {
+          const snap = item.snapshotText;
+          const hasRelevantKeywords = item.matchedKeywords > 0;
+          this.diagnostics.push({
+            sourceId: item.source.id,
+            sourceUrl: item.source.url,
+            snapshotLength: snap.length,
+            hasRelevantKeywords,
             llmCandidateQuotationCount: 0,
             matchResult: 'NO_QUOTE_PROPOSED',
-            divergenceNotesSnippet: 'Snapshot missing from snapshotsBySourceId map',
+            divergenceNotesSnippet: `Candidate comparison omitted due to per-claim budget limit (${this.maxComparisonsPerClaim} comparisons scheduled).`,
           });
-          return sourceComparisons;
         }
+      }
 
-        for (const claim of input.claims) {
-          this.metrics.attemptedComparisons++;
-          const comparisonStart = Date.now();
+      for (const selSource of selected) {
+        scheduledTasks.push({
+          claim,
+          source: selSource,
+          snapshotText: this.snapshotsBySourceId.get(selSource.id)!,
+        });
+      }
+    }
 
-          // Use smart bounded excerpt selection
-          const excerpt = extractRelevantExcerpt(snapshotText, claim.claimText, 25000);
+    // 3. Process scheduled comparisons with bounded concurrency
+    const comparisonResults = await mapConcurrent(
+      scheduledTasks,
+      this.maxConcurrency,
+      async (task): Promise<ClaimSourceComparison | null> => {
+        const { claim, source, snapshotText } = task;
+        this.metrics.attemptedComparisons++;
+        const comparisonStart = Date.now();
 
-          // Check if snapshot contains relevant keywords from the claim
-          const lowerSnapshot = snapshotText.toLowerCase();
-          const words = claim.claimText
-            .split(/\s+/)
-            .map((w) => w.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase())
-            .filter((w) => w.length >= 3);
-          const hasRelevantKeywords = words.some((w) => lowerSnapshot.includes(w));
+        // Use smart bounded excerpt selection
+        const excerpt = extractRelevantExcerpt(snapshotText, claim.claimText, 25000);
 
-          const prompt = `You are a forensic evidence comparison agent.
+        // Check if snapshot contains relevant keywords from the claim
+        const lowerSnapshot = snapshotText.toLowerCase();
+        const words = extractClaimKeywords(claim.claimText);
+        const hasRelevantKeywords = words.some((w) => lowerSnapshot.includes(w));
+
+        const prompt = `You are a forensic evidence comparison agent.
 Analyze whether the source excerpt below provides evidence regarding this claim.
 
 Claim: "${claim.claimText}"
@@ -599,7 +792,7 @@ Instructions:
 
 5. Provide a clear forensic explanation in "divergenceNotes".`;
 
-          const schemaDescription = `{
+        const schemaDescription = `{
   "proposedQuote": "string (exact verbatim quotation copied from excerpt, or omit if none)",
   "stance": "SUPPORTS" | "CONTRADICTS" | "INSUFFICIENT",
   "relevance": "DIRECTLY_RELEVANT" | "TANGENTIAL" | "IRRELEVANT",
@@ -618,177 +811,174 @@ Instructions:
   "divergenceNotes": "string (explanation of how source relates to claim)"
 }`;
 
-          let response: ComparisonModelResponse;
-          try {
-            response = await this.llmProvider.generateStructured<ComparisonModelResponse>(
-              prompt,
-              schemaDescription,
-              { temperature: 0, timeoutMs: 25000 },
-            );
-            this.metrics.successfulComparisons++;
-          } catch (err: unknown) {
-            if (err instanceof GeminiAuthError) {
-              throw err;
-            }
-            this.metrics.failedComparisons++;
-            const errMsg = err instanceof Error ? err.message : String(err);
-            const isTimeout =
-              errMsg.toLowerCase().includes('timeout') ||
-              (err instanceof Error && err.name === 'TimeoutError');
-            const isRateLimit = err instanceof GeminiRateLimitError || errMsg.includes('429');
-            const isDemandSpike = errMsg.includes('503') || errMsg.toLowerCase().includes('demand');
+        let response: ComparisonModelResponse;
+        try {
+          response = await this.llmProvider.generateStructured<ComparisonModelResponse>(
+            prompt,
+            schemaDescription,
+            { temperature: 0, timeoutMs: 25000 },
+          );
+          this.metrics.successfulComparisons++;
+        } catch (err: unknown) {
+          if (err instanceof GeminiAuthError) {
+            throw err;
+          }
+          this.metrics.failedComparisons++;
+          const errMsg = err instanceof Error ? err.message : String(err);
+          const isTimeout =
+            errMsg.toLowerCase().includes('timeout') ||
+            (err instanceof Error && err.name === 'TimeoutError');
+          const isRateLimit = err instanceof GeminiRateLimitError || errMsg.includes('429');
+          const isDemandSpike = errMsg.includes('503') || errMsg.toLowerCase().includes('demand');
 
-            this.metrics.failureReasons.push({
-              sourceId: source.id,
+          this.metrics.failureReasons.push({
+            sourceId: source.id,
+            sourceUrl: source.url,
+            error: errMsg.slice(0, 200),
+            isTimeout,
+            isRateLimit,
+            isDemandSpike,
+          });
+
+          console.warn(
+            JSON.stringify({
+              level: 'WARN',
+              event: 'SOURCE_COMPARISON_FAILURE',
               sourceUrl: source.url,
-              error: errMsg.slice(0, 200),
+              durationMs: Date.now() - comparisonStart,
               isTimeout,
               isRateLimit,
               isDemandSpike,
-            });
-
-            console.warn(
-              JSON.stringify({
-                level: 'WARN',
-                event: 'SOURCE_COMPARISON_FAILURE',
-                sourceUrl: source.url,
-                durationMs: Date.now() - comparisonStart,
-                isTimeout,
-                isRateLimit,
-                isDemandSpike,
-                errorMessage: errMsg.slice(0, 150),
-              }),
-            );
-
-            this.diagnostics.push({
-              sourceId: source.id,
-              sourceUrl: source.url,
-              snapshotLength: snapshotText.length,
-              hasRelevantKeywords,
-              llmCandidateQuotationCount: 0,
-              matchResult: 'NO_QUOTE_PROPOSED',
-              divergenceNotesSnippet: `Technical LLM Error: ${errMsg.slice(0, 100)}`,
-            });
-            continue;
-          }
-
-          const matchedSpans: EvidenceSpan[] = [];
-          const omittedSpans: EvidenceSpan[] = [];
-
-          // 1. Attempt deterministic location of proposed quote in snapshot
-          let verifiedSpan: EvidenceSpan | null = null;
-          let matchResult: SafeComparisonDiagnostic['matchResult'] = 'NO_QUOTE_PROPOSED';
-          let matchedOffsetRange: [number, number] | undefined;
-
-          if (response.proposedQuote && response.proposedQuote.trim().length > 0) {
-            verifiedSpan = this.findSpanInSnapshot(source.id, snapshotText, response.proposedQuote);
-            if (verifiedSpan) {
-              matchedOffsetRange = [verifiedSpan.startOffset, verifiedSpan.endOffset];
-              const isExact =
-                snapshotText.slice(verifiedSpan.startOffset, verifiedSpan.endOffset) ===
-                response.proposedQuote.trim();
-              matchResult = isExact ? 'EXACT_MATCH' : 'NORMALIZED_MATCH';
-            } else {
-              matchResult = 'REJECTED_NOT_IN_SNAPSHOT';
-            }
-          }
-
-          // 2. Perform strict generalized semantic gating
-          const { effectiveStance, reasons: gatingReasons } = evaluateSemanticStance(
-            response,
-            Boolean(verifiedSpan),
+              errorMessage: errMsg.slice(0, 150),
+            }),
           );
 
-          if (effectiveStance !== 'INSUFFICIENT' && verifiedSpan) {
-            matchedSpans.push(verifiedSpan);
-          }
-
-          // 3. Attempt deterministic location of omitted context in snapshot ONLY if hasMaterialOmission is true and stance is SUPPORTS
-          if (
-            response.hasMaterialOmission &&
-            response.omittedContext &&
-            effectiveStance === 'SUPPORTS'
-          ) {
-            const omittedSpan = this.findSpanInSnapshot(
-              source.id,
-              snapshotText,
-              response.omittedContext,
-            );
-            if (omittedSpan) {
-              omittedSpans.push(omittedSpan);
-            }
-          }
-
-          // 4. Construct human-readable explanatory divergence notes
-          const baseNotes = response.divergenceNotes || 'Comparison generated from source text.';
-          let divergenceNotes = baseNotes;
-
-          if (gatingReasons.length > 0) {
-            divergenceNotes += ` [Semantic Evaluation: ${gatingReasons.join('; ')}]`;
-          }
-
-          if (
-            response.hasMaterialOmission &&
-            response.materialOmissionExplanation &&
-            effectiveStance === 'SUPPORTS'
-          ) {
-            const framingCat = response.framingCategory || 'MISLEADING_OMISSION';
-            divergenceNotes += ` [FRAMING:${framingCat}] [MATERIAL_OMISSION: ${response.materialOmissionExplanation.trim()}]`;
-          } else if (response.framingCategory === 'ACCURATELY_FRAMED') {
-            divergenceNotes += ' [FRAMING:ACCURATELY_FRAMED]';
-          }
-
-          if (response.proposedQuote && matchResult === 'REJECTED_NOT_IN_SNAPSHOT') {
-            divergenceNotes += ` [Notice: Proposed quotation "${response.proposedQuote.slice(0, 50)}..." could not be located in source snapshot and was excluded.]`;
-          }
-
-          const comparison: ClaimSourceComparison = {
-            id: crypto.randomUUID(),
-            claimId: claim.id,
-            sourceId: source.id,
-            matchedSpans,
-            omittedOriginalSpans: omittedSpans,
-            divergenceNotes,
-            comparisonStatus: matchedSpans.length > 0 ? 'VERIFIED' : 'INSUFFICIENT_EVIDENCE',
-            semanticStance: effectiveStance,
-            origin: 'MODEL_GENERATED',
-          };
-
-          sourceComparisons.push(comparison);
-
-          // Record safe diagnostic entry
-          const diag: SafeComparisonDiagnostic = {
+          this.diagnostics.push({
             sourceId: source.id,
             sourceUrl: source.url,
             snapshotLength: snapshotText.length,
             hasRelevantKeywords,
-            llmCandidateQuotationCount: response.proposedQuote ? 1 : 0,
-            proposedQuoteBounded: response.proposedQuote
-              ? response.proposedQuote.slice(0, 100)
-              : undefined,
-            matchResult,
-            matchedOffsetRange,
-            divergenceNotesSnippet: divergenceNotes.slice(0, 120),
-          };
-          this.diagnostics.push(diag);
-
-          console.log(
-            JSON.stringify({
-              level: 'INFO',
-              event: 'SOURCE_COMPARISON_SUCCESS',
-              sourceUrl: source.url,
-              durationMs: Date.now() - comparisonStart,
-              hasCandidateQuote: !!response.proposedQuote,
-              matchResult,
-            }),
-          );
+            llmCandidateQuotationCount: 0,
+            matchResult: 'NO_QUOTE_PROPOSED',
+            divergenceNotesSnippet: `Technical LLM Error: ${errMsg.slice(0, 100)}`,
+          });
+          return null;
         }
 
-        return sourceComparisons;
+        const matchedSpans: EvidenceSpan[] = [];
+        const omittedSpans: EvidenceSpan[] = [];
+
+        // 1. Attempt deterministic location of proposed quote in snapshot
+        let verifiedSpan: EvidenceSpan | null = null;
+        let matchResult: SafeComparisonDiagnostic['matchResult'] = 'NO_QUOTE_PROPOSED';
+        let matchedOffsetRange: [number, number] | undefined;
+
+        if (response.proposedQuote && response.proposedQuote.trim().length > 0) {
+          verifiedSpan = this.findSpanInSnapshot(source.id, snapshotText, response.proposedQuote);
+          if (verifiedSpan) {
+            matchedOffsetRange = [verifiedSpan.startOffset, verifiedSpan.endOffset];
+            const isExact =
+              snapshotText.slice(verifiedSpan.startOffset, verifiedSpan.endOffset) ===
+              response.proposedQuote.trim();
+            matchResult = isExact ? 'EXACT_MATCH' : 'NORMALIZED_MATCH';
+          } else {
+            matchResult = 'REJECTED_NOT_IN_SNAPSHOT';
+          }
+        }
+
+        // 2. Perform strict generalized semantic gating
+        const { effectiveStance, reasons: gatingReasons } = evaluateSemanticStance(
+          response,
+          Boolean(verifiedSpan),
+        );
+
+        if (effectiveStance !== 'INSUFFICIENT' && verifiedSpan) {
+          matchedSpans.push(verifiedSpan);
+        }
+
+        // 3. Attempt deterministic location of omitted context in snapshot ONLY if hasMaterialOmission is true and stance is SUPPORTS
+        if (
+          response.hasMaterialOmission &&
+          response.omittedContext &&
+          effectiveStance === 'SUPPORTS'
+        ) {
+          const omittedSpan = this.findSpanInSnapshot(
+            source.id,
+            snapshotText,
+            response.omittedContext,
+          );
+          if (omittedSpan) {
+            omittedSpans.push(omittedSpan);
+          }
+        }
+
+        // 4. Construct human-readable explanatory divergence notes
+        const baseNotes = response.divergenceNotes || 'Comparison generated from source text.';
+        let divergenceNotes = baseNotes;
+
+        if (gatingReasons.length > 0) {
+          divergenceNotes += ` [Semantic Evaluation: ${gatingReasons.join('; ')}]`;
+        }
+
+        if (
+          response.hasMaterialOmission &&
+          response.materialOmissionExplanation &&
+          effectiveStance === 'SUPPORTS'
+        ) {
+          const framingCat = response.framingCategory || 'MISLEADING_OMISSION';
+          divergenceNotes += ` [FRAMING:${framingCat}] [MATERIAL_OMISSION: ${response.materialOmissionExplanation.trim()}]`;
+        } else if (response.framingCategory === 'ACCURATELY_FRAMED') {
+          divergenceNotes += ' [FRAMING:ACCURATELY_FRAMED]';
+        }
+
+        if (response.proposedQuote && matchResult === 'REJECTED_NOT_IN_SNAPSHOT') {
+          divergenceNotes += ` [Notice: Proposed quotation "${response.proposedQuote.slice(0, 50)}..." could not be located in source snapshot and was excluded.]`;
+        }
+
+        const comparison: ClaimSourceComparison = {
+          id: crypto.randomUUID(),
+          claimId: claim.id,
+          sourceId: source.id,
+          matchedSpans,
+          omittedOriginalSpans: omittedSpans,
+          divergenceNotes,
+          comparisonStatus: matchedSpans.length > 0 ? 'VERIFIED' : 'INSUFFICIENT_EVIDENCE',
+          semanticStance: effectiveStance,
+          origin: 'MODEL_GENERATED',
+        };
+
+        // Record safe diagnostic entry
+        const diag: SafeComparisonDiagnostic = {
+          sourceId: source.id,
+          sourceUrl: source.url,
+          snapshotLength: snapshotText.length,
+          hasRelevantKeywords,
+          llmCandidateQuotationCount: response.proposedQuote ? 1 : 0,
+          proposedQuoteBounded: response.proposedQuote
+            ? response.proposedQuote.slice(0, 100)
+            : undefined,
+          matchResult,
+          matchedOffsetRange,
+          divergenceNotesSnippet: divergenceNotes.slice(0, 120),
+        };
+        this.diagnostics.push(diag);
+
+        console.log(
+          JSON.stringify({
+            level: 'INFO',
+            event: 'SOURCE_COMPARISON_SUCCESS',
+            sourceUrl: source.url,
+            durationMs: Date.now() - comparisonStart,
+            hasCandidateQuote: !!response.proposedQuote,
+            matchResult,
+          }),
+        );
+
+        return comparison;
       },
     );
 
-    const comparisons = perSourceResults.flat();
+    const comparisons = comparisonResults.filter((c): c is ClaimSourceComparison => c !== null);
     const stageDurationMs = Date.now() - stageStartTime;
 
     console.log(
@@ -800,6 +990,7 @@ Instructions:
         attempted: this.metrics.attemptedComparisons,
         succeeded: this.metrics.successfulComparisons,
         failed: this.metrics.failedComparisons,
+        skipped: this.metrics.skippedComparisons,
         comparisonsCount: comparisons.length,
         timestamp: new Date().toISOString(),
       }),

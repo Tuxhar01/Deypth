@@ -40,6 +40,7 @@ export interface InvestigationPipelineOptions {
   maxCandidatesPerClaim?: number;
   fetchTimeoutMs?: number;
   comparisonConcurrency?: number;
+  maxComparisonsPerClaim?: number;
 }
 
 export interface InvestigationExecutionResult {
@@ -66,6 +67,7 @@ export class InvestigationPipeline {
   private maxCandidatesPerClaim: number;
   private fetchTimeoutMs: number;
   private comparisonConcurrency?: number;
+  private maxComparisonsPerClaim?: number;
 
   constructor(options: InvestigationPipelineOptions = {}) {
     this.llmProvider = options.llmProvider ?? new GeminiLLMProvider();
@@ -75,6 +77,7 @@ export class InvestigationPipeline {
     this.maxCandidatesPerClaim = options.maxCandidatesPerClaim ?? 5;
     this.fetchTimeoutMs = options.fetchTimeoutMs ?? 15000;
     this.comparisonConcurrency = options.comparisonConcurrency;
+    this.maxComparisonsPerClaim = options.maxComparisonsPerClaim;
   }
 
   async runInvestigation(
@@ -216,6 +219,7 @@ export class InvestigationPipeline {
       collectionStage.executeStage({
         candidateUrls,
         timeoutMs: fetchTimeout,
+        candidates,
       }),
     );
 
@@ -229,12 +233,16 @@ export class InvestigationPipeline {
     const comparisonStage = new ClaimSourceComparisonStage(
       this.llmProvider,
       collectionStage.snapshotsBySourceId,
-      this.comparisonConcurrency,
+      {
+        concurrency: this.comparisonConcurrency,
+        maxComparisonsPerClaim: this.maxComparisonsPerClaim,
+      },
     );
     const { comparisons } = await recordStage('CLAIM_SOURCE_COMPARISON', async () => {
       const output = await comparisonStage.executeStage({
         claims,
         sources,
+        candidates,
       });
 
       // Check if all attempted comparisons failed due to technical provider issues
@@ -342,6 +350,14 @@ export class InvestigationPipeline {
           'Due to upstream provider errors during evidence evaluation, available evidence remained insufficient to verify the claim(s).',
         );
       }
+    }
+    if (
+      comparisonStage.metrics.isBudgetExhausted &&
+      comparisonStage.metrics.unevaluatedCandidateCount > 0
+    ) {
+      uncertaintyList.push(
+        `Coverage notice: ${comparisonStage.metrics.unevaluatedCandidateCount} candidate comparison(s) were omitted due to budget constraints (${comparisonStage.metrics.attemptedComparisons} comparisons performed, max ${comparisonStage.maxComparisons} per claim).`,
+      );
     }
     if (verificationResult.uncertaintyNotes && verificationResult.uncertaintyNotes.length > 0) {
       uncertaintyList.push(...verificationResult.uncertaintyNotes);

@@ -106,6 +106,7 @@ export const EvidenceSourceSchema = z.object({
   trustTier: SourceTrustTierSchema.default('UNKNOWN_UNVERIFIED').optional(),
   lineage: SourceLineageSchema.optional(),
   quality: SourceQualityClassificationSchema.optional(),
+  discoveredForClaimIds: z.array(z.string().uuid()).default([]).optional(),
 });
 
 export type EvidenceSource = z.infer<typeof EvidenceSourceSchema>;
