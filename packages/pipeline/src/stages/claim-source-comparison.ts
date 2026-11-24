@@ -250,50 +250,6 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
       }
     }
 
-    // 4. If candidateQuote has multiple sentences or clauses, check each sentence/clause segment
-    const segments = trimmed
-      .split(/(?<=[.!?])\s+|\n+/)
-      .map((s) =>
-        s
-          .trim()
-          .replace(/[.,;:!?]+$/, '')
-          .trim(),
-      )
-      .filter((s) => s.length >= 10);
-
-    for (const seg of segments) {
-      const segExact = findAllExactOccurrences(snapshotText, seg);
-      if (segExact.length > 0) {
-        const match = segExact[0]!;
-        const exactText = match.extractedSlice;
-        const spanHashSha256 = createHash('sha256').update(exactText, 'utf8').digest('hex');
-        return {
-          id: crypto.randomUUID(),
-          sourceId,
-          exactText,
-          startOffset: match.startOffset,
-          endOffset: match.endOffset,
-          spanHashSha256,
-          origin: 'EXTERNAL_UNTRUSTED',
-        };
-      }
-      const segNorm = findAllNormalizedOccurrences(snapshotText, seg);
-      if (segNorm.length > 0) {
-        const match = segNorm[0]!;
-        const exactText = match.extractedSlice;
-        const spanHashSha256 = createHash('sha256').update(exactText, 'utf8').digest('hex');
-        return {
-          id: crypto.randomUUID(),
-          sourceId,
-          exactText,
-          startOffset: match.startOffset,
-          endOffset: match.endOffset,
-          spanHashSha256,
-          origin: 'EXTERNAL_UNTRUSTED',
-        };
-      }
-    }
-
     return null;
   }
 
@@ -487,7 +443,7 @@ Instructions:
               ? response.quoteSubstantiatesStance
               : response.quoteSupportsVerdict !== undefined
                 ? response.quoteSupportsVerdict
-                : true;
+                : false;
 
           let effectiveStance = response.stance || 'INSUFFICIENT';
 
@@ -516,8 +472,21 @@ Instructions:
             combinedNotes.includes('has not occurred');
 
           if (effectiveStance === 'SUPPORTS' && notesIndicateContradiction) {
-            // A false or unproven assertion must never be admitted as SUPPORTS
-            effectiveStance = response.proposedQuote ? 'CONTRADICTS' : 'INSUFFICIENT';
+            // A false or unproven assertion must never be admitted as SUPPORTS.
+            // Only convert to CONTRADICTS if the quotation itself directly supports the contradiction.
+            // If semantic substantiation cannot be established, fail safe to INSUFFICIENT.
+            const quoteLower = (response.proposedQuote || '').toLowerCase();
+            const quoteContainsRefutation =
+              quoteLower.includes('never') ||
+              quoteLower.includes('no human') ||
+              quoteLower.includes('not landed') ||
+              quoteLower.includes('did not occur') ||
+              quoteLower.includes('never occurred') ||
+              quoteLower.includes('has not occurred') ||
+              quoteLower.includes('no mission');
+
+            effectiveStance =
+              response.proposedQuote && quoteContainsRefutation ? 'CONTRADICTS' : 'INSUFFICIENT';
             response.hasMaterialOmission = false;
             response.framingCategory = 'UNDETERMINED';
           }

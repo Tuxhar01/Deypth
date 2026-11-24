@@ -10,7 +10,7 @@ import { InvestigationPipeline } from '../src';
 describe('InvestigationPipeline', () => {
   it('runs end-to-end investigation with verified supporting citation', async () => {
     const statement = 'The Eiffel Tower is located on the Champ de Mars in Paris, France.';
-    const sourceUrl = 'https://www.example-history.org/eiffel-tower';
+    const sourceUrl = 'https://en.wikipedia.org/wiki/Eiffel_Tower';
     const sourceText = `Architectural Overview
 The Eiffel Tower is located on the Champ de Mars in Paris, France.
 It was constructed from 1887 to 1889 as the centerpiece of the 1889 World's Fair.
@@ -37,6 +37,8 @@ The tower stands 330 metres (1,083 ft) tall.`;
           return {
             proposedQuote: 'The Eiffel Tower is located on the Champ de Mars in Paris, France.',
             stance: 'SUPPORTS',
+            relevance: 'DIRECTLY_RELEVANT',
+            quoteSubstantiatesStance: true,
             divergenceNotes: 'Source directly confirms the geographic location in Paris.',
           };
         }
@@ -141,6 +143,8 @@ It has never been moved to any other country or city.`;
           return {
             proposedQuote: 'In 1985 the entire Eiffel Tower was transported to Tokyo.',
             stance: 'SUPPORTS',
+            relevance: 'DIRECTLY_RELEVANT',
+            quoteSubstantiatesStance: true,
             divergenceNotes: 'The source claims it was moved.',
           };
         }
@@ -186,7 +190,7 @@ It has never been moved to any other country or city.`;
 
   it('correctly reports contradiction and marks claim FACTUALLY_INACCURATE', async () => {
     const statement = 'The Eiffel Tower was moved to Tokyo in 1985.';
-    const sourceUrl = 'https://www.example-history.org/eiffel-tower';
+    const sourceUrl = 'https://en.wikipedia.org/wiki/Eiffel_Tower';
     const sourceText = `Historical Records
 The Eiffel Tower has remained permanently in Paris, France since its construction in 1889.
 It has never been moved to Tokyo or any other city.`;
@@ -205,6 +209,8 @@ It has never been moved to Tokyo or any other city.`;
           return {
             proposedQuote: 'It has never been moved to Tokyo or any other city.',
             stance: 'CONTRADICTS',
+            relevance: 'DIRECTLY_RELEVANT',
+            quoteSubstantiatesStance: true,
             divergenceNotes:
               'The source contradicts the claim, confirming it was never moved to Tokyo.',
           };
@@ -274,7 +280,7 @@ It has never been moved to Tokyo or any other city.`;
 
   it('persists investigation to mock database client when provided', async () => {
     const statement = 'The Earth orbits the Sun.';
-    const sourceUrl = 'https://science.org/solar-system';
+    const sourceUrl = 'https://science.nasa.gov/solar-system';
     const sourceText = 'The Earth orbits the Sun once every 365.25 days.';
 
     const mockLLM = new MockLLMProvider({
@@ -289,6 +295,8 @@ It has never been moved to Tokyo or any other city.`;
           return {
             proposedQuote: 'The Earth orbits the Sun once every 365.25 days.',
             stance: 'SUPPORTS',
+            relevance: 'DIRECTLY_RELEVANT',
+            quoteSubstantiatesStance: true,
             divergenceNotes: 'Confirms astronomical orbit.',
           };
         }

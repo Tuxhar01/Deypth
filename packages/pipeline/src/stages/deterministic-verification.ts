@@ -39,8 +39,8 @@ function isAuthoritativeSource(source?: EvidenceSource): boolean {
   }
   if (
     tier === 'SECONDARY_REPORTING' &&
-    (source.quality?.hasEditorialProcess === true ||
-      source.quality?.domainVerification === 'VERIFIED_OUTLET')
+    source.quality?.hasEditorialProcess === true &&
+    source.quality?.domainVerification === 'VERIFIED_OUTLET'
   ) {
     return true;
   }
@@ -281,7 +281,18 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
 
         if (isSupport && notesContradict) {
           isSupport = false;
-          isContradict = true;
+          // Only flip to contradict if the evidence span itself contains refutation
+          const spanTextLower = comp.matchedSpans.map((s) => s.exactText.toLowerCase()).join(' ');
+          const spanSupportsContradiction =
+            spanTextLower.includes('never') ||
+            spanTextLower.includes('no human') ||
+            spanTextLower.includes('not landed') ||
+            spanTextLower.includes('did not occur') ||
+            spanTextLower.includes('never occurred') ||
+            spanTextLower.includes('has not occurred') ||
+            spanTextLower.includes('no mission');
+
+          isContradict = spanSupportsContradiction;
         }
 
         if (isSupport) {

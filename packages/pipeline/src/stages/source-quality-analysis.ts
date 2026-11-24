@@ -23,18 +23,24 @@ export class SourceQualityAnalysisStage implements ISourceQualityAnalyzer {
         const parsed = new URL(source.url);
         const host = parsed.hostname.toLowerCase();
 
-        if (host.endsWith('.gov') || host.endsWith('.mil') || host.endsWith('.int')) {
+        if (
+          host.endsWith('.gov') ||
+          host.endsWith('.mil') ||
+          host.endsWith('.int') ||
+          host.includes('un.org')
+        ) {
           trustTier = 'PRIMARY_OFFICIAL';
           domainVerification = 'OFFICIAL_DOMAIN';
           hasEditorialProcess = true;
-        } else if (
-          host.endsWith('.edu') ||
-          host.includes('arxiv.org') ||
-          host.includes('nature.com')
-        ) {
+        } else if (host.endsWith('.edu') || host.includes('nature.com')) {
           trustTier = 'PEER_REVIEWED_ACADEMIC';
           domainVerification = 'VERIFIED_OUTLET';
           hasEditorialProcess = true;
+        } else if (host.includes('arxiv.org')) {
+          // arXiv hosts scientific preprints prior to formal peer review; verified platform but lacks peer-reviewed certification
+          trustTier = 'SECONDARY_REPORTING';
+          domainVerification = 'UNVERIFIED_THIRD_PARTY';
+          hasEditorialProcess = false;
         } else if (
           host.includes('reuters.com') ||
           host.includes('apnews.com') ||
@@ -45,11 +51,7 @@ export class SourceQualityAnalysisStage implements ISourceQualityAnalyzer {
           trustTier = 'REPUTABLE_NEWS_AGENCY';
           domainVerification = 'VERIFIED_OUTLET';
           hasEditorialProcess = true;
-        } else if (
-          host.includes('wikipedia.org') ||
-          host.includes('britannica.com') ||
-          host.endsWith('.org')
-        ) {
+        } else if (host.includes('wikipedia.org') || host.includes('britannica.com')) {
           trustTier = 'SECONDARY_REPORTING';
           domainVerification = 'VERIFIED_OUTLET';
           hasEditorialProcess = true;

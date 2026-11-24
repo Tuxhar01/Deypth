@@ -122,7 +122,7 @@ EXAMPLES:
   };
 
   if (useMock) {
-    const mockUrl = 'https://archive.history-records.org/eiffel-tower-history';
+    const mockUrl = 'https://en.wikipedia.org/wiki/Eiffel_Tower';
     const mockBody = `Historical Records: The Eiffel Tower has remained permanently in Paris, France since 1889. It was never moved to Tokyo or any other city.`;
 
     pipelineOptions.llmProvider = new MockLLMProvider({
@@ -142,6 +142,8 @@ EXAMPLES:
             return {
               proposedQuote: 'It was never moved to Tokyo or any other city.',
               stance: 'CONTRADICTS',
+              relevance: 'DIRECTLY_RELEVANT',
+              quoteSubstantiatesStance: true,
               divergenceNotes:
                 'Archival records state the Eiffel Tower has never been moved to Tokyo.',
             };
@@ -149,6 +151,8 @@ EXAMPLES:
           return {
             proposedQuote: 'The Eiffel Tower has remained permanently in Paris, France since 1889.',
             stance: 'SUPPORTS',
+            relevance: 'DIRECTLY_RELEVANT',
+            quoteSubstantiatesStance: true,
             divergenceNotes: 'Confirmed permanent location in Paris, France.',
           };
         }
