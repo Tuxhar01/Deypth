@@ -1,14 +1,22 @@
 import { describe, expect, it } from 'vitest';
+import type {
+  AtomicClaim,
+  ClaimSourceComparison,
+  EvidenceSource,
+  EvidenceSpan,
+} from '@ghostwriter/core';
 import {
   MockContentFetchProvider,
   MockLLMProvider,
   MockSearchProvider,
 } from '@ghostwriter/providers';
+import { computeSha256 } from '@ghostwriter/verification';
 import { InvestigationPipeline } from '../src';
 import {
   evaluateSemanticStance,
   type ComparisonModelResponse,
 } from '../src/stages/claim-source-comparison';
+import { DeterministicVerificationStage } from '../src/stages/deterministic-verification';
 
 describe('Phase 2B: Generalized Semantic Evidence Verification (14-Scenario Matrix)', () => {
   // -------------------------------------------------------------------------
@@ -831,5 +839,203 @@ describe('Phase 2B: Generalized Semantic Evidence Verification (14-Scenario Matr
     expect(result.report.evidenceSpans[0]?.exactText).toBe(
       "NASA's Perseverance rover landed on Mars on February 18, 2021",
     );
+  });
+
+  // -------------------------------------------------------------------------
+  // Phase 2B.1: Enforcement Bypass Prevention & Externally Restored Comparisons
+  // -------------------------------------------------------------------------
+  describe('Phase 2B.1: Enforcement Bypass Prevention', () => {
+    it('rejects externally constructed comparison claiming SUPPORTS with invalid span and produces 0 citations and UNVERIFIABLE verdict', async () => {
+      const claimId = crypto.randomUUID();
+      const sourceId = crypto.randomUUID();
+      const spanId = crypto.randomUUID();
+
+      const snapshot = 'United Nations records show the treaty was signed in Paris in 1994.';
+      const snapshotHash = computeSha256(snapshot);
+
+      const claim: AtomicClaim = {
+        id: claimId,
+        claimText: 'The treaty was signed in Paris.',
+        factualStatus: 'UNVERIFIABLE',
+        framingStatus: 'UNDETERMINED',
+      };
+
+      const source: EvidenceSource = {
+        id: sourceId,
+        url: 'https://un.org/treaty-paris',
+        title: 'UN Treaty Database',
+        retrievedAt: new Date().toISOString(),
+        snapshotHashSha256: snapshotHash,
+        trustTier: 'PRIMARY_OFFICIAL',
+      };
+
+      // Externally crafted span with invalid offsets / non-matching text
+      const corruptedSpan: EvidenceSpan = {
+        id: spanId,
+        sourceId,
+        startOffset: 100,
+        endOffset: 150,
+        exactText: 'Fabricated non-existent text that cannot be verified',
+        spanHashSha256: computeSha256('Fabricated non-existent text that cannot be verified'),
+        origin: 'MODEL_GENERATED',
+      };
+
+      // Attacker or restored record asserting SUPPORTS and VERIFIED status
+      const maliciousComparison: ClaimSourceComparison = {
+        id: crypto.randomUUID(),
+        claimId,
+        sourceId,
+        matchedSpans: [corruptedSpan],
+        omittedOriginalSpans: [],
+        divergenceNotes: 'Attacker claims this proves the statement.',
+        comparisonStatus: 'VERIFIED',
+        semanticStance: 'SUPPORTS',
+      };
+
+      const verifier = new DeterministicVerificationStage();
+      const result = await verifier.executeExtendedStage({
+        claims: [claim],
+        sources: [source],
+        spans: [corruptedSpan],
+        snapshotsBySourceId: { [sourceId]: snapshot },
+        comparisons: [maliciousComparison],
+      });
+
+      // 1. Enforcement fails the comparison
+      expect(result.enforcedComparisons[0]?.comparisonStatus).toBe('UNVERIFIABLE');
+      // 2. semanticStance is unconditionally neutralized to INSUFFICIENT
+      expect(result.enforcedComparisons[0]?.semanticStance).toBe('INSUFFICIENT');
+      // 3. Zero citations built despite the comparison claiming SUPPORTS
+      expect(result.citations).toHaveLength(0);
+      // 4. Claim cannot achieve FACTUALLY_ACCURATE; remains UNVERIFIABLE
+      expect(result.updatedClaims[0]?.factualStatus).toBe('UNVERIFIABLE');
+    });
+
+    it('rejects externally constructed comparison claiming CONTRADICTS when snapshot hash mismatches', async () => {
+      const claimId = crypto.randomUUID();
+      const sourceId = crypto.randomUUID();
+      const spanId = crypto.randomUUID();
+
+      const snapshot = 'United Nations records show the treaty was signed in Paris.';
+      const quoteText = 'the treaty was signed in Paris';
+      const startOffset = snapshot.indexOf(quoteText);
+      const endOffset = startOffset + quoteText.length;
+
+      const claim: AtomicClaim = {
+        id: claimId,
+        claimText: 'The treaty was signed in Geneva.',
+        factualStatus: 'UNVERIFIABLE',
+        framingStatus: 'UNDETERMINED',
+      };
+
+      const source: EvidenceSource = {
+        id: sourceId,
+        url: 'https://un.org/treaty-paris',
+        title: 'UN Treaty Database',
+        retrievedAt: new Date().toISOString(),
+        snapshotHashSha256: 'tampered-or-mismatched-hash-value-0000000000000000000000000000000',
+        trustTier: 'PRIMARY_OFFICIAL',
+      };
+
+      const validSpan: EvidenceSpan = {
+        id: spanId,
+        sourceId,
+        startOffset,
+        endOffset,
+        exactText: quoteText,
+        spanHashSha256: computeSha256(quoteText),
+        origin: 'MODEL_GENERATED',
+      };
+
+      const comparison: ClaimSourceComparison = {
+        id: crypto.randomUUID(),
+        claimId,
+        sourceId,
+        matchedSpans: [validSpan],
+        omittedOriginalSpans: [],
+        divergenceNotes: 'UN asserts Paris which contradicts Geneva.',
+        comparisonStatus: 'VERIFIED',
+        semanticStance: 'CONTRADICTS',
+      };
+
+      const verifier = new DeterministicVerificationStage();
+      const result = await verifier.executeExtendedStage({
+        claims: [claim],
+        sources: [source],
+        spans: [validSpan],
+        snapshotsBySourceId: { [sourceId]: snapshot },
+        comparisons: [comparison],
+      });
+
+      expect(result.enforcedComparisons[0]?.comparisonStatus).toBe('UNVERIFIABLE');
+      expect(result.enforcedComparisons[0]?.semanticStance).toBe('INSUFFICIENT');
+      expect(result.citations).toHaveLength(0);
+      expect(result.updatedClaims[0]?.factualStatus).toBe('UNVERIFIABLE');
+    });
+
+    it('legacy comparison with undefined semanticStance cannot produce citations or positive verdict', async () => {
+      const claimId = crypto.randomUUID();
+      const sourceId = crypto.randomUUID();
+      const spanId = crypto.randomUUID();
+
+      const snapshot = 'Official archives record the event took place in 1948.';
+      const quoteText = 'took place in 1948';
+      const startOffset = snapshot.indexOf(quoteText);
+      const endOffset = startOffset + quoteText.length;
+
+      const claim: AtomicClaim = {
+        id: claimId,
+        claimText: 'The event took place in 1948.',
+        factualStatus: 'UNVERIFIABLE',
+        framingStatus: 'UNDETERMINED',
+      };
+
+      const source: EvidenceSource = {
+        id: sourceId,
+        url: 'https://un.org/archive-1948',
+        title: 'UN Archives',
+        retrievedAt: new Date().toISOString(),
+        snapshotHashSha256: computeSha256(snapshot),
+        trustTier: 'PRIMARY_OFFICIAL',
+      };
+
+      const validSpan: EvidenceSpan = {
+        id: spanId,
+        sourceId,
+        startOffset,
+        endOffset,
+        exactText: quoteText,
+        spanHashSha256: computeSha256(quoteText),
+        origin: 'MODEL_GENERATED',
+      };
+
+      // Legacy comparison object without semanticStance
+      const legacyComparison: ClaimSourceComparison = {
+        id: crypto.randomUUID(),
+        claimId,
+        sourceId,
+        matchedSpans: [validSpan],
+        omittedOriginalSpans: [],
+        divergenceNotes: 'Legacy comparison.',
+        comparisonStatus: 'VERIFIED',
+      };
+      delete (legacyComparison as Record<string, unknown>)['semanticStance'];
+
+      const verifier = new DeterministicVerificationStage();
+      const result = await verifier.executeExtendedStage({
+        claims: [claim],
+        sources: [source],
+        spans: [validSpan],
+        snapshotsBySourceId: { [sourceId]: snapshot },
+        comparisons: [legacyComparison],
+      });
+
+      // Semantic stance is normalized to INSUFFICIENT
+      expect(result.enforcedComparisons[0]?.semanticStance).toBe('INSUFFICIENT');
+      // Zero citations because stance is not SUPPORTS or CONTRADICTS
+      expect(result.citations).toHaveLength(0);
+      // Claim remains UNVERIFIABLE
+      expect(result.updatedClaims[0]?.factualStatus).toBe('UNVERIFIABLE');
+    });
   });
 });

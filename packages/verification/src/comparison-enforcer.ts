@@ -38,7 +38,7 @@ export class ComparisonEnforcementEngine {
     if (!claim) {
       comparison.isEnforced = true;
       comparison.comparisonStatus = 'REJECTED';
-      if (comparison.semanticStance) comparison.semanticStance = 'INSUFFICIENT';
+      comparison.semanticStance = 'INSUFFICIENT';
       comparison.enforcementReason = `Referenced claim ${comparison.claimId} not found in state.`;
       return {
         comparisonId: comparison.id,
@@ -58,7 +58,7 @@ export class ComparisonEnforcementEngine {
       this.withdrawJudgments(claim, 'Referenced source missing.');
       comparison.isEnforced = true;
       comparison.comparisonStatus = 'UNVERIFIABLE';
-      if (comparison.semanticStance) comparison.semanticStance = 'INSUFFICIENT';
+      comparison.semanticStance = 'INSUFFICIENT';
       comparison.enforcementReason = reasons.join(' ');
       return {
         comparisonId: comparison.id,
@@ -78,7 +78,7 @@ export class ComparisonEnforcementEngine {
       this.withdrawJudgments(claim, 'Source snapshot missing.');
       comparison.isEnforced = true;
       comparison.comparisonStatus = 'UNVERIFIABLE';
-      if (comparison.semanticStance) comparison.semanticStance = 'INSUFFICIENT';
+      comparison.semanticStance = 'INSUFFICIENT';
       comparison.enforcementReason = reasons.join(' ');
       return {
         comparisonId: comparison.id,
@@ -99,7 +99,7 @@ export class ComparisonEnforcementEngine {
       this.withdrawJudgments(claim, 'Source snapshot hash mismatch.');
       comparison.isEnforced = true;
       comparison.comparisonStatus = 'UNVERIFIABLE';
-      if (comparison.semanticStance) comparison.semanticStance = 'INSUFFICIENT';
+      comparison.semanticStance = 'INSUFFICIENT';
       comparison.enforcementReason = reasons.join(' ');
       return {
         comparisonId: comparison.id,
@@ -121,7 +121,7 @@ export class ComparisonEnforcementEngine {
       this.withdrawJudgments(claim, 'Comparison contains zero evidence spans.');
       comparison.isEnforced = true;
       comparison.comparisonStatus = 'INSUFFICIENT_EVIDENCE';
-      if (comparison.semanticStance) comparison.semanticStance = 'INSUFFICIENT';
+      comparison.semanticStance = 'INSUFFICIENT';
       comparison.enforcementReason = reasons.join(' ');
       return {
         comparisonId: comparison.id,
@@ -170,7 +170,7 @@ export class ComparisonEnforcementEngine {
 
       comparison.isEnforced = true;
       comparison.comparisonStatus = 'UNVERIFIABLE';
-      if (comparison.semanticStance) comparison.semanticStance = 'INSUFFICIENT';
+      comparison.semanticStance = 'INSUFFICIENT';
       comparison.enforcementReason = reasonText;
 
       return {
@@ -187,6 +187,9 @@ export class ComparisonEnforcementEngine {
     // All evidence spans successfully verified
     comparison.isEnforced = true;
     comparison.comparisonStatus = 'VERIFIED';
+    if (!comparison.semanticStance) {
+      comparison.semanticStance = 'INSUFFICIENT';
+    }
     comparison.enforcementReason = `All ${allSpans.length} evidence spans verified against source snapshot. Structural integrity confirmed; semantic assessment remains separate responsibility.`;
 
     return {

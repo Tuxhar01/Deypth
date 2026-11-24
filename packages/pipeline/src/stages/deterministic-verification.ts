@@ -100,12 +100,25 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
       verificationMap.set(span.id, rec);
     }
 
-    // 2. Build citations for verified spans linked to comparisons
+    // 2. Enforce comparisons via ComparisonEnforcementEngine FIRST
+    const enforcedComparisons: ClaimSourceComparison[] = [];
     for (const comparison of input.comparisons) {
+      this.comparisonEnforcer.enforceComparison(comparison, {
+        claims: claimMap,
+        sources: sourceMap,
+        snapshots: snapshotMap,
+        spanVerifier: this.spanVerifier,
+      });
+      enforcedComparisons.push(comparison);
+    }
+
+    // 3. Build citations for verified spans linked to successfully enforced comparisons
+    for (const comparison of enforcedComparisons) {
       // Invariant: Citations must link to comparisons that substantiate a stance (SUPPORTS or CONTRADICTS)
-      // Never build citations from comparisons that are INSUFFICIENT or tangential/irrelevant
+      // Never build citations from comparisons that are INSUFFICIENT, unverified, or tangential/irrelevant
       if (
         comparison.comparisonStatus !== 'VERIFIED' ||
+        (comparison.semanticStance !== 'SUPPORTS' && comparison.semanticStance !== 'CONTRADICTS') ||
         comparison.divergenceNotes.includes('[INSUFFICIENT]') ||
         comparison.divergenceNotes.includes('[Evaluation: Quotation is tangential/irrelevant')
       ) {
@@ -142,18 +155,6 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
           }
         }
       }
-    }
-
-    // 3. Enforce comparisons via ComparisonEnforcementEngine
-    const enforcedComparisons: ClaimSourceComparison[] = [];
-    for (const comparison of input.comparisons) {
-      this.comparisonEnforcer.enforceComparison(comparison, {
-        claims: claimMap,
-        sources: sourceMap,
-        snapshots: snapshotMap,
-        spanVerifier: this.spanVerifier,
-      });
-      enforcedComparisons.push(comparison);
     }
 
     // 4. Update claim factual and framing status based on enforced comparisons and source tiers

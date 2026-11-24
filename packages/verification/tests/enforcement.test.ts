@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type {
-  AtomicClaim,
-  ClaimSourceComparison,
-  EvidenceSource,
-  EvidenceSpan,
-  MissingContextGap,
+import {
+  ClaimSourceComparisonSchema,
+  type AtomicClaim,
+  type ClaimSourceComparison,
+  type EvidenceSource,
+  type EvidenceSpan,
+  type MissingContextGap,
 } from '@ghostwriter/core';
 import {
   ComparisonEnforcementEngine,
@@ -459,6 +460,108 @@ describe('Comparison & Context-Gap Enforcement Engines', () => {
 
       expect(result.isPublishableAsVerified).toBe(false);
       expect(result.rejectionReasons.some((r) => r.includes('Presented text span'))).toBe(true);
+    });
+  });
+
+  describe('Phase 2B.1: Semantic Stance Enforcement & Legacy Schema Defaults', () => {
+    function createValidComparison() {
+      const context = createEnforcementContext();
+      const validComparison: ClaimSourceComparison = {
+        id: comparisonId,
+        claimId,
+        sourceId,
+        matchedSpans: [context.evidenceSpans.get(spanId1)!],
+        omittedOriginalSpans: [context.evidenceSpans.get(spanId2)!],
+        divergenceNotes: 'Revenues reported without accompanying margin compression.',
+      };
+      return { context, validComparison };
+    }
+
+    it('unconditionally resets semanticStance to INSUFFICIENT on snapshot hash mismatch even if previously SUPPORTS', () => {
+      const { context, validComparison } = createValidComparison();
+      validComparison.semanticStance = 'SUPPORTS';
+
+      // Corrupt recorded snapshot hash
+      const source = context.sources.get(sourceId)!;
+      source.snapshotHashSha256 =
+        'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+
+      const result = comparisonEnforcer.enforceComparison(validComparison, context);
+
+      expect(result.isValid).toBe(false);
+      expect(validComparison.comparisonStatus).toBe('UNVERIFIABLE');
+      expect(validComparison.semanticStance).toBe('INSUFFICIENT');
+    });
+
+    it('unconditionally resets semanticStance to INSUFFICIENT on invalid span offsets even if previously CONTRADICTS', () => {
+      const { context, validComparison } = createValidComparison();
+      validComparison.semanticStance = 'CONTRADICTS';
+
+      // Corrupt matched span offsets
+      validComparison.matchedSpans[0]!.startOffset = 9999;
+      validComparison.matchedSpans[0]!.endOffset = 10050;
+
+      const result = comparisonEnforcer.enforceComparison(validComparison, context);
+
+      expect(result.isValid).toBe(false);
+      expect(validComparison.comparisonStatus).toBe('UNVERIFIABLE');
+      expect(validComparison.semanticStance).toBe('INSUFFICIENT');
+    });
+
+    it('unconditionally sets semanticStance to INSUFFICIENT on missing source even when previously undefined (legacy)', () => {
+      const { context, validComparison } = createValidComparison();
+      // Simulating a legacy comparison without semanticStance
+      delete (validComparison as Record<string, unknown>)['semanticStance'];
+      expect(validComparison.semanticStance).toBeUndefined();
+
+      // Point comparison to non-existent source
+      validComparison.sourceId = '99999999-9999-4999-8999-999999999999';
+
+      const result = comparisonEnforcer.enforceComparison(validComparison, context);
+
+      expect(result.isValid).toBe(false);
+      expect(validComparison.comparisonStatus).toBe('UNVERIFIABLE');
+      expect(validComparison.semanticStance).toBe('INSUFFICIENT');
+    });
+
+    it('unconditionally sets semanticStance to INSUFFICIENT on zero evidence spans even when previously undefined', () => {
+      const { context, validComparison } = createValidComparison();
+      delete (validComparison as Record<string, unknown>)['semanticStance'];
+      validComparison.matchedSpans = [];
+      validComparison.omittedOriginalSpans = [];
+
+      const result = comparisonEnforcer.enforceComparison(validComparison, context);
+
+      expect(result.isValid).toBe(false);
+      expect(validComparison.comparisonStatus).toBe('INSUFFICIENT_EVIDENCE');
+      expect(validComparison.semanticStance).toBe('INSUFFICIENT');
+    });
+
+    it('normalizes legacy comparison with absent semanticStance to INSUFFICIENT during enforcement', () => {
+      const rawLegacyComparison = {
+        id: crypto.randomUUID(),
+        claimId,
+        sourceId,
+        matchedSpans: [],
+        omittedOriginalSpans: [],
+        divergenceNotes: 'Legacy comparison record.',
+      };
+
+      const parsed = ClaimSourceComparisonSchema.parse(rawLegacyComparison);
+      const { context } = createValidComparison();
+      comparisonEnforcer.enforceComparison(parsed, context);
+      expect(parsed.semanticStance).toBe('INSUFFICIENT');
+    });
+
+    it('defaults semanticStance to INSUFFICIENT on successful enforcement if semanticStance was undefined', () => {
+      const { context, validComparison } = createValidComparison();
+      delete (validComparison as Record<string, unknown>)['semanticStance'];
+
+      const result = comparisonEnforcer.enforceComparison(validComparison, context);
+
+      expect(result.isValid).toBe(true);
+      expect(validComparison.comparisonStatus).toBe('VERIFIED');
+      expect(validComparison.semanticStance).toBe('INSUFFICIENT');
     });
   });
 });
