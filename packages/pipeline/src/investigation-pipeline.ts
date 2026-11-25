@@ -367,11 +367,8 @@ export class InvestigationPipeline {
 
     // Stage 10: Report Reconstruction
     const reportStage = new ReportReconstructionStage();
-    const evaluatedSourceIds = new Set(
-      comparisonStage.diagnostics
-        .filter((d) => d.matchResult !== 'BUDGET_EXCLUDED')
-        .map((d) => d.sourceId),
-    );
+    // Strictly deduplicated unique sources that had at least one completed comparison
+    const evaluatedSourceIds = new Set(comparisons.map((c) => c.sourceId));
 
     const { report } = await recordStage('REPORT_RECONSTRUCTION', async () =>
       reportStage.executeStage({

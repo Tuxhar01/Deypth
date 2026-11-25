@@ -12,6 +12,7 @@ import {
   InvestigationRequestSchema,
   MAX_RAW_BODY_BYTES,
   type FrontendClaimResult,
+  type FrontendSourceEvaluationStatus,
   type FrontendSourceSummary,
   type FrontendVerifiedCitation,
   type InvestigationErrorResponse,
@@ -109,29 +110,56 @@ export function formatFrontendResponse(params: {
     contextNotes: c.contextNotes,
   }));
 
-  // Determine per-source evaluation status from diagnostics
-  const evaluatedSourceIds = new Set<string>();
-  const budgetSkippedSourceIds = new Set<string>();
+  // Determine per-claim and aggregate source evaluation status from diagnostics
+  const sourceClaimOutcomes = new Map<
+    string,
+    Record<string, 'EVALUATED' | 'BUDGET_SKIPPED' | 'FAILED'>
+  >();
 
   if (result.diagnostics) {
     for (const diag of result.diagnostics) {
+      if (!diag.claimId) continue;
+      let outcomes = sourceClaimOutcomes.get(diag.sourceId);
+      if (!outcomes) {
+        outcomes = {};
+        sourceClaimOutcomes.set(diag.sourceId, outcomes);
+      }
+
       if (diag.matchResult === 'BUDGET_EXCLUDED') {
-        budgetSkippedSourceIds.add(diag.sourceId);
+        outcomes[diag.claimId] = 'BUDGET_SKIPPED';
+      } else if (diag.matchResult === 'PROVIDER_ERROR') {
+        outcomes[diag.claimId] = 'FAILED';
       } else {
-        evaluatedSourceIds.add(diag.sourceId);
+        outcomes[diag.claimId] = 'EVALUATED';
       }
     }
   }
 
   // Format frontend-safe sources (strictly omitting raw snapshot bodies)
   const sources: FrontendSourceSummary[] = report.sources.map((s) => {
-    let evaluationStatus: 'EVALUATED' | 'BUDGET_SKIPPED' | 'UNATTEMPTED' = 'EVALUATED';
-    if (evaluatedSourceIds.has(s.id)) {
-      evaluationStatus = 'EVALUATED';
-    } else if (budgetSkippedSourceIds.has(s.id)) {
-      evaluationStatus = 'BUDGET_SKIPPED';
-    } else if (result.diagnostics && result.diagnostics.length > 0) {
-      evaluationStatus = 'UNATTEMPTED';
+    const perClaim = sourceClaimOutcomes.get(s.id);
+    let evaluationStatus: FrontendSourceEvaluationStatus = 'EVALUATED';
+
+    if (!perClaim || Object.keys(perClaim).length === 0) {
+      evaluationStatus =
+        result.diagnostics && result.diagnostics.length > 0 ? 'UNATTEMPTED' : 'EVALUATED';
+    } else {
+      const outcomes = Object.values(perClaim);
+      const hasEvaluated = outcomes.includes('EVALUATED');
+      const hasSkipped = outcomes.includes('BUDGET_SKIPPED');
+      const hasFailed = outcomes.includes('FAILED');
+
+      if (hasEvaluated && (hasSkipped || hasFailed)) {
+        evaluationStatus = 'PARTIALLY_EVALUATED';
+      } else if (hasEvaluated) {
+        evaluationStatus = 'EVALUATED';
+      } else if (hasFailed) {
+        evaluationStatus = 'FAILED';
+      } else if (hasSkipped) {
+        evaluationStatus = 'BUDGET_SKIPPED';
+      } else {
+        evaluationStatus = 'UNATTEMPTED';
+      }
     }
 
     return {
@@ -142,6 +170,7 @@ export function formatFrontendResponse(params: {
       snapshotHashSha256: s.snapshotHashSha256 ?? '',
       retrievedAt: s.retrievedAt,
       evaluationStatus,
+      perClaimStatus: perClaim && Object.keys(perClaim).length > 0 ? perClaim : undefined,
     };
   });
 

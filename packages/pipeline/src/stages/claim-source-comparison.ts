@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { parse as parseDomain } from 'tldts';
 import type {
   AtomicClaim,
   ClaimSourceComparison,
@@ -242,7 +243,8 @@ export interface SafeComparisonDiagnostic {
     | 'NORMALIZED_MATCH'
     | 'REJECTED_NOT_IN_SNAPSHOT'
     | 'NO_QUOTE_PROPOSED'
-    | 'BUDGET_EXCLUDED';
+    | 'BUDGET_EXCLUDED'
+    | 'PROVIDER_ERROR';
   matchedOffsetRange?: [number, number];
   divergenceNotesSnippet: string;
 }
@@ -327,109 +329,32 @@ export function getHostname(url: string): string {
   }
 }
 
-const TWO_PART_PUBLIC_SUFFIXES = new Set([
-  'co.uk',
-  'gov.uk',
-  'org.uk',
-  'ac.uk',
-  'net.uk',
-  'me.uk',
-  'ltd.uk',
-  'plc.uk',
-  'nhs.uk',
-  'com.au',
-  'net.au',
-  'org.au',
-  'edu.au',
-  'gov.au',
-  'co.nz',
-  'net.nz',
-  'org.nz',
-  'govt.nz',
-  'ac.nz',
-  'co.jp',
-  'ne.jp',
-  'or.jp',
-  'go.jp',
-  'ac.jp',
-  'co.in',
-  'net.in',
-  'org.in',
-  'gen.in',
-  'gov.in',
-  'ac.in',
-  'co.za',
-  'org.za',
-  'gov.za',
-  'edu.za',
-  'com.br',
-  'net.br',
-  'gov.br',
-  'org.br',
-  'edu.br',
-  'com.cn',
-  'net.cn',
-  'org.cn',
-  'gov.cn',
-  'edu.cn',
-  'com.mx',
-  'gob.mx',
-  'edu.mx',
-  'org.mx',
-  'com.sg',
-  'gov.sg',
-  'edu.sg',
-  'com.hk',
-  'gov.hk',
-  'edu.hk',
-]);
-
-const COMMON_SECOND_LEVEL_TLDS = new Set([
-  'co',
-  'com',
-  'org',
-  'net',
-  'gov',
-  'edu',
-  'ac',
-  'gob',
-  'ne',
-  'or',
-  'ltd',
-  'gen',
-]);
-
+/**
+ * Resolves the effective registered domain (eTLD+1) for a URL using the Public Suffix List.
+ *
+ * Design & Integrity Rules:
+ * 1. Uses maintained Public Suffix List (`tldts`) with `allowPrivateDomains: true` to prevent
+ *    collapsing separate private tenants (e.g. distinct user sites on github.io, blogspot.com, s3.amazonaws.com).
+ * 2. Handles multi-label public suffixes (e.g. bbc.co.uk, parliament.uk, sydney.edu.au) and exceptions natively.
+ * 3. Falls back safely to hostname for IP addresses (IPv4, IPv6) and localhost.
+ * 4. Falls back to trimmed/cleaned string for malformed or non-URL inputs.
+ * 5. Matching registered domains serve solely as a comparison-budgeting heuristic to prevent
+ *    monopolization of comparison slots, and MUST NOT be interpreted as guaranteed common editorial ownership.
+ * 6. Institutional authority matching remains strictly separate via exact hostname registry.
+ */
 export function getRegisteredDomain(url: string): string {
-  let hostname: string;
   try {
-    hostname = new URL(url).hostname.toLowerCase();
+    const parsed = parseDomain(url, { allowPrivateDomains: true });
+    if (parsed.domain) {
+      return parsed.domain.toLowerCase();
+    }
+    if (parsed.hostname) {
+      return parsed.hostname.toLowerCase();
+    }
   } catch {
-    const withoutProto = url
-      .trim()
-      .toLowerCase()
-      .replace(/^[a-zA-Z]+:\/\//, '');
-    hostname = withoutProto.split('/')[0]!.split(':')[0]!;
+    // fallback if parsing throws
   }
-
-  hostname = hostname.replace(/\.+$/, '');
-  const parts = hostname.split('.');
-  if (parts.length <= 2) {
-    return hostname;
-  }
-
-  const lastTwo = parts.slice(-2).join('.');
-  const lastPart = parts[parts.length - 1]!;
-  const secondToLast = parts[parts.length - 2]!;
-
-  const isTwoPartSuffix =
-    TWO_PART_PUBLIC_SUFFIXES.has(lastTwo) ||
-    (lastPart.length === 2 && COMMON_SECOND_LEVEL_TLDS.has(secondToLast));
-
-  if (isTwoPartSuffix) {
-    return parts.slice(-3).join('.');
-  }
-
-  return parts.slice(-2).join('.');
+  return url.trim().toLowerCase();
 }
 
 export function isLineageSource(
@@ -1057,7 +982,7 @@ Instructions:
             snapshotLength: snapshotText.length,
             hasRelevantKeywords,
             llmCandidateQuotationCount: 0,
-            matchResult: 'NO_QUOTE_PROPOSED',
+            matchResult: 'PROVIDER_ERROR',
             divergenceNotesSnippet: `Technical LLM Error: ${errMsg.slice(0, 100)}`,
           });
           return null;

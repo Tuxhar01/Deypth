@@ -17,6 +17,7 @@
     "@ghostwriter/db": "workspace:*",
     "@ghostwriter/providers": "workspace:*",
     "@ghostwriter/verification": "workspace:*",
+    "tldts": "^7.5.5",
     "zod": "^3.24.2"
   },
   "devDependencies": {

@@ -456,6 +456,39 @@ describe('Phase 2D.1.1: Scheduling Integrity and Coverage Transparency', () => {
       expect(getRegisteredDomain('https://blog.google.com/ai')).toBe('google.com');
     });
 
+    it('handles adversarial UK domains, subdomains, multi-label suffixes, and lookalikes', () => {
+      // Statutory and public UK multi-label suffixes
+      expect(getRegisteredDomain('https://data.parliament.uk/dataset/123')).toBe('parliament.uk');
+      expect(getRegisteredDomain('https://crime.met.police.uk/news')).toBe('met.police.uk');
+      expect(getRegisteredDomain('https://ox.ac.uk/admissions')).toBe('ox.ac.uk');
+      expect(getRegisteredDomain('https://nationalarchives.gov.uk/titanic')).toBe(
+        'nationalarchives.gov.uk',
+      );
+      expect(getRegisteredDomain('https://www.nhs.uk/conditions')).toBe('www.nhs.uk');
+      expect(getRegisteredDomain('https://trust.nhs.uk/services')).toBe('trust.nhs.uk');
+
+      // Private suffixes: distinct tenants must not collapse into a single publisher
+      expect(getRegisteredDomain('https://author1.github.io/blog')).toBe('author1.github.io');
+      expect(getRegisteredDomain('https://author2.github.io/blog')).toBe('author2.github.io');
+      expect(getRegisteredDomain('https://company.blogspot.com/post')).toBe('company.blogspot.com');
+      expect(getRegisteredDomain('https://mybucket.s3.amazonaws.com/index.html')).toBe(
+        'mybucket.s3.amazonaws.com',
+      );
+
+      // Lookalikes, attacker suffixes, and typosquatting
+      expect(getRegisteredDomain('https://fake-rmg.co.uk/stories')).toBe('fake-rmg.co.uk');
+      expect(getRegisteredDomain('https://rmg.co.uk.attacker.com/page')).toBe('attacker.com');
+      expect(getRegisteredDomain('https://bl.uk.phishing.org/login')).toBe('phishing.org');
+      expect(getRegisteredDomain('https://si.edu.evil.com/fake')).toBe('evil.com');
+
+      // IP addresses, localhost, and malformed URLs
+      expect(getRegisteredDomain('http://127.0.0.1:8080/data')).toBe('127.0.0.1');
+      expect(getRegisteredDomain('http://[::1]:8080/data')).toBe('::1');
+      expect(getRegisteredDomain('http://localhost:3000')).toBe('localhost');
+      expect(getRegisteredDomain('not-a-valid-url')).toBe('not-a-valid-url');
+      expect(getRegisteredDomain('   ')).toBe('');
+    });
+
     it('blocks subdomain evasion of the diversity cap (caps registered domain at 2)', async () => {
       const claim: AtomicClaim = {
         id: crypto.randomUUID(),
@@ -697,6 +730,177 @@ describe('Phase 2D.1.1: Scheduling Integrity and Coverage Transparency', () => {
       // Assert that uncertaintyNotes qualify the result due to budget cap
       expect(result.report.uncertaintyNotes).toBeDefined();
       expect(result.report.uncertaintyNotes).toContain('budget constraints');
+    });
+
+    it('distinguishes provider technical failures from evaluations (records PROVIDER_ERROR and zero completed)', async () => {
+      const claimId = crypto.randomUUID();
+      const claim: AtomicClaim = {
+        id: claimId,
+        documentId: crypto.randomUUID(),
+        claimText: 'Provider failure test statement.',
+        factualStatus: 'UNVERIFIABLE',
+        framingStatus: 'UNDETERMINED',
+        origin: 'USER_INPUT',
+      };
+
+      const sourceId = 'src-failed-llm';
+      const snapshots = new Map([[sourceId, 'Sample document content for failed comparison.']]);
+      const sources: EvidenceSource[] = [
+        {
+          id: sourceId,
+          url: 'https://example.com/unreachable',
+          title: 'Unreachable Provider Source',
+          retrievedAt: new Date().toISOString(),
+          snapshotHashSha256: 'f'.repeat(64),
+          discoveredForClaimIds: [claimId],
+        },
+      ];
+
+      const failingLLM = new MockLLMProvider({
+        structuredHandler: () => {
+          throw new Error('503 Service Unavailable: upstream LLM overloaded');
+        },
+      });
+
+      const stage = new ClaimSourceComparisonStage(failingLLM, snapshots, {
+        maxComparisonsPerClaim: 2,
+      });
+
+      const output = await stage.executeStage({ claims: [claim], sources });
+
+      // No successful comparisons produced
+      expect(output.comparisons).toHaveLength(0);
+
+      // Verify metrics: 1 attempted, 0 successful, 1 failed
+      expect(stage.metrics.attemptedComparisons).toBe(1);
+      expect(stage.metrics.successfulComparisons).toBe(0);
+      expect(stage.metrics.failedComparisons).toBe(1);
+
+      // Verify per-claim metrics: 1 scheduled, 0 completed, 1 failed
+      const perClaim = stage.metrics.perClaimMetrics?.[claimId];
+      expect(perClaim).toBeDefined();
+      expect(perClaim?.scheduledComparisons).toBe(1);
+      expect(perClaim?.completedComparisons).toBe(0);
+      expect(perClaim?.failedComparisons).toBe(1);
+      expect(perClaim?.skippedComparisons).toBe(0);
+
+      // Verify diagnostic records PROVIDER_ERROR
+      expect(stage.diagnostics).toHaveLength(1);
+      const diag = stage.diagnostics[0]!;
+      expect(diag.claimId).toBe(claimId);
+      expect(diag.sourceId).toBe(sourceId);
+      expect(diag.matchResult).toBe('PROVIDER_ERROR');
+      expect(diag.divergenceNotesSnippet).toContain('Technical LLM Error');
+    });
+
+    it('distinguishes source-level evaluation from per-claim evaluation across mixed outcomes', async () => {
+      const claim1Id = crypto.randomUUID();
+      const claim2Id = crypto.randomUUID();
+
+      const claim1: AtomicClaim = {
+        id: claim1Id,
+        documentId: crypto.randomUUID(),
+        claimText: 'First extracted proposition.',
+        factualStatus: 'UNVERIFIABLE',
+        framingStatus: 'UNDETERMINED',
+        origin: 'USER_INPUT',
+      };
+
+      const claim2: AtomicClaim = {
+        id: claim2Id,
+        documentId: crypto.randomUUID(),
+        claimText: 'Second extracted proposition.',
+        factualStatus: 'UNVERIFIABLE',
+        framingStatus: 'UNDETERMINED',
+        origin: 'USER_INPUT',
+      };
+
+      const snapshots = new Map<string, string>();
+      // 4 sources:
+      // src-1: lineage for C1 and C2
+      // src-2: lineage for C1 and C2
+      // src-3: lineage for C1 and C2
+      // src-4: lineage for C2 only
+      for (let i = 1; i <= 4; i++) {
+        snapshots.set(`src-${i}`, `Content for source ${i}.`);
+      }
+
+      const sources: EvidenceSource[] = [
+        {
+          id: 'src-1',
+          url: 'https://domain-1.com/page',
+          title: 'Source 1',
+          retrievedAt: new Date().toISOString(),
+          snapshotHashSha256: '1'.repeat(64),
+          discoveredForClaimIds: [claim1Id, claim2Id],
+        },
+        {
+          id: 'src-2',
+          url: 'https://domain-2.com/page',
+          title: 'Source 2',
+          retrievedAt: new Date().toISOString(),
+          snapshotHashSha256: '2'.repeat(64),
+          discoveredForClaimIds: [claim1Id, claim2Id],
+        },
+        {
+          id: 'src-3',
+          url: 'https://domain-3.com/page',
+          title: 'Source 3',
+          retrievedAt: new Date().toISOString(),
+          snapshotHashSha256: '3'.repeat(64),
+          discoveredForClaimIds: [claim1Id, claim2Id],
+        },
+        {
+          id: 'src-4',
+          url: 'https://domain-4.com/page',
+          title: 'Source 4',
+          retrievedAt: new Date().toISOString(),
+          snapshotHashSha256: '4'.repeat(64),
+          discoveredForClaimIds: [claim2Id],
+        },
+      ];
+
+      // Budget = 2 comparisons per claim
+      // For C1: sources 1 and 2 selected; source 3 and 4 budget-skipped
+      // For C2: sources 1 and 4 selected; source 2 and 3 budget-skipped
+      const stage = new ClaimSourceComparisonStage(
+        new MockLLMProvider({
+          structuredHandler: () => ({ stance: 'INSUFFICIENT', divergenceNotes: 'Eval' }),
+        }),
+        snapshots,
+        { maxComparisonsPerClaim: 2 },
+      );
+
+      const output = await stage.executeStage({
+        claims: [claim1, claim2],
+        sources,
+      });
+
+      // Total scheduled: 2 claims * 2 = 4 comparisons
+      expect(output.metrics?.attemptedComparisons).toBe(4);
+      expect(output.metrics?.skippedComparisons).toBe(4);
+
+      // Verify per-claim metrics
+      expect(stage.metrics.perClaimMetrics?.[claim1Id]?.scheduledComparisons).toBe(2);
+      expect(stage.metrics.perClaimMetrics?.[claim1Id]?.skippedComparisons).toBe(2);
+      expect(stage.metrics.perClaimMetrics?.[claim2Id]?.scheduledComparisons).toBe(2);
+      expect(stage.metrics.perClaimMetrics?.[claim2Id]?.skippedComparisons).toBe(2);
+
+      // Verify diagnostics captured both evaluated and budget-excluded results per claim
+      const c1Diags = stage.diagnostics.filter((d) => d.claimId === claim1Id);
+      const c2Diags = stage.diagnostics.filter((d) => d.claimId === claim2Id);
+      expect(c1Diags).toHaveLength(4);
+      expect(c2Diags).toHaveLength(4);
+
+      const c1EvaluatedSourceIds = c1Diags
+        .filter((d) => d.matchResult !== 'BUDGET_EXCLUDED')
+        .map((d) => d.sourceId);
+      const c1SkippedSourceIds = c1Diags
+        .filter((d) => d.matchResult === 'BUDGET_EXCLUDED')
+        .map((d) => d.sourceId);
+
+      expect(c1EvaluatedSourceIds).toHaveLength(2);
+      expect(c1SkippedSourceIds).toHaveLength(2);
     });
   });
 });

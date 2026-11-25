@@ -28,9 +28,18 @@ export const InvestigationRequestSchema = z.object({
 
 export type InvestigationRequest = z.infer<typeof InvestigationRequestSchema>;
 
-export const FrontendSourceEvaluationStatusSchema = z.enum([
+export const PerClaimSourceEvaluationStatusSchema = z.enum([
   'EVALUATED',
   'BUDGET_SKIPPED',
+  'FAILED',
+]);
+export type PerClaimSourceEvaluationStatus = z.infer<typeof PerClaimSourceEvaluationStatusSchema>;
+
+export const FrontendSourceEvaluationStatusSchema = z.enum([
+  'EVALUATED',
+  'PARTIALLY_EVALUATED',
+  'BUDGET_SKIPPED',
+  'FAILED',
   'UNATTEMPTED',
 ]);
 export type FrontendSourceEvaluationStatus = z.infer<typeof FrontendSourceEvaluationStatusSchema>;
@@ -46,6 +55,7 @@ export const FrontendSourceSummarySchema = z.object({
   snapshotHashSha256: z.string().regex(/^[a-f0-9]{64}$/i),
   retrievedAt: z.string(),
   evaluationStatus: FrontendSourceEvaluationStatusSchema.optional(),
+  perClaimStatus: z.record(z.string().uuid(), PerClaimSourceEvaluationStatusSchema).optional(),
 });
 
 export type FrontendSourceSummary = z.infer<typeof FrontendSourceSummarySchema>;

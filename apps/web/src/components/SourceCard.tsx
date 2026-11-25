@@ -38,12 +38,28 @@ export function SourceCard({ source, index }: SourceCardProps) {
               Budget Skipped
             </span>
           )}
+          {source.evaluationStatus === 'PARTIALLY_EVALUATED' && (
+            <span
+              className="badge-eval-status badge-eval-partial"
+              title="Evaluated for some claims but omitted or failed for others"
+            >
+              Partially Evaluated
+            </span>
+          )}
           {(source.evaluationStatus === 'EVALUATED' || !source.evaluationStatus) && (
             <span
               className="badge-eval-status badge-eval-evaluated"
-              title="Evaluated against claim(s)"
+              title="Evaluated against all scheduled claims"
             >
               Evaluated
+            </span>
+          )}
+          {source.evaluationStatus === 'FAILED' && (
+            <span
+              className="badge-eval-status badge-eval-failed"
+              title="Technical provider failure occurred during comparison"
+            >
+              Evaluation Failed
             </span>
           )}
           {source.evaluationStatus === 'UNATTEMPTED' && (
@@ -76,6 +92,21 @@ export function SourceCard({ source, index }: SourceCardProps) {
           </span>
         </a>
       </div>
+
+      {source.perClaimStatus && Object.keys(source.perClaimStatus).length > 1 && (
+        <div className="source-claim-coverage-row">
+          <span className="source-claim-coverage-label">Per-Claim:</span>
+          {Object.entries(source.perClaimStatus).map(([claimId, st], cIdx) => (
+            <span
+              key={claimId}
+              className={`claim-coverage-tag tag-${st.toLowerCase()}`}
+              title={`Claim #${cIdx + 1}: ${st}`}
+            >
+              {`Claim #${cIdx + 1}: ${st === 'EVALUATED' ? 'Evaluated' : st === 'BUDGET_SKIPPED' ? 'Skipped' : 'Failed'}`}
+            </span>
+          ))}
+        </div>
+      )}
 
       <div className="source-meta-row">
         <span className="source-meta-item">

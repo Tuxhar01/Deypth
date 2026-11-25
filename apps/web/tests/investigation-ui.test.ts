@@ -752,4 +752,53 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
     expect(html).not.toContain('budget-coverage-warning-box');
     expect(html).toContain('100% evaluated');
   });
+
+  // 24. Mixed and Partial Per-Claim Source Evaluation
+  it('24. Mixed and Partial Per-Claim Source Evaluation: renders Partially Evaluated and Evaluation Failed badges with per-claim tags', () => {
+    const claim1Id = 'a1111111-1111-4111-8111-111111111111';
+    const claim2Id = 'a2222222-2222-4222-8222-222222222222';
+
+    const mixedResponse: InvestigationResponse = {
+      ...mockCompletedResponse,
+      claims: [
+        { ...mockClaim, id: claim1Id, claimText: 'Claim 1' },
+        { ...mockClaim, id: claim2Id, claimText: 'Claim 2' },
+      ],
+      sources: [
+        {
+          ...mockSource,
+          id: 'b1111111-1111-4111-8111-111111111111',
+          url: 'https://example.com/partial-source',
+          evaluationStatus: 'PARTIALLY_EVALUATED',
+          perClaimStatus: {
+            [claim1Id]: 'EVALUATED',
+            [claim2Id]: 'BUDGET_SKIPPED',
+          },
+        },
+        {
+          ...mockSource,
+          id: 'b2222222-2222-4222-8222-222222222222',
+          url: 'https://example.com/failed-source',
+          evaluationStatus: 'FAILED',
+          perClaimStatus: {
+            [claim1Id]: 'FAILED',
+          },
+        },
+      ],
+    };
+
+    const html = renderToString(
+      React.createElement(InvestigationSummary, {
+        response: mixedResponse,
+        onReset: () => {},
+      }),
+    );
+
+    expect(html).toContain('Partially Evaluated');
+    expect(html).toContain('badge-eval-partial');
+    expect(html).toContain('Claim #1: Evaluated');
+    expect(html).toContain('Claim #2: Skipped');
+    expect(html).toContain('Evaluation Failed');
+    expect(html).toContain('badge-eval-failed');
+  });
 });

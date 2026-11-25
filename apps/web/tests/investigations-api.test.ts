@@ -16,6 +16,7 @@ import {
 } from '../src/lib/api-types';
 import {
   executeInvestigationRequest,
+  formatFrontendResponse,
   resetConcurrencyForTesting,
   tryAcquireConcurrencySlot,
 } from '../src/lib/investigation-service';
@@ -361,5 +362,165 @@ describe('POST /api/investigations Endpoint Suite', () => {
     expect(res.status).toBe(503);
     const err = res.body as InvestigationErrorResponse;
     expect(err.error).toBe('PROVIDER_AUTH_ERROR');
+  });
+
+  it('14. formatFrontendResponse correctly reflects per-claim and aggregate source evaluation status across mixed outcomes', () => {
+    const claim1Id = '11111111-1111-4111-8111-111111111111';
+    const claim2Id = '22222222-2222-4222-8222-222222222222';
+    const srcPartialId = '33333333-3333-4333-8333-333333333333';
+    const srcFailedId = '44444444-4444-4444-8444-444444444444';
+    const srcSkippedId = '55555555-5555-4555-8555-555555555555';
+
+    const formatted = formatFrontendResponse({
+      requestId: 'req-mixed-test',
+      submittedText: 'Multi-claim investigation text',
+      durationMs: 1500,
+      modelProvenance: {
+        requestedModel: 'gemini-3.5-flash-lite',
+        actualModel: 'gemini-3.5-flash-lite',
+      },
+      result: {
+        investigationId: '66666666-6666-4666-8666-666666666666',
+        statement: 'Multi-claim investigation text',
+        persisted: false,
+        persistenceStatus: 'TRANSIENT_NON_PERSISTED',
+        pipelineRun: {
+          id: '77777777-7777-4777-8777-777777777777',
+          investigationId: '66666666-6666-4666-8666-666666666666',
+          isCompleted: true,
+          hasFailed: false,
+          currentStage: 'REPORT_RECONSTRUCTION',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          stageHistory: [],
+        },
+        report: {
+          id: '88888888-8888-4888-8888-888888888888',
+          inputId: '99999999-9999-4999-8999-999999999999',
+          generatedAt: new Date().toISOString(),
+          executiveSummary: 'Summary',
+          hasSufficientEvidence: true,
+          claims: [
+            {
+              id: claim1Id,
+              documentId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+              claimText: 'First claim',
+              origin: 'USER_INPUT',
+              factualStatus: 'FACTUALLY_ACCURATE',
+              framingStatus: 'ACCURATELY_FRAMED',
+            },
+            {
+              id: claim2Id,
+              documentId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+              claimText: 'Second claim',
+              origin: 'USER_INPUT',
+              factualStatus: 'FACTUALLY_ACCURATE',
+              framingStatus: 'ACCURATELY_FRAMED',
+            },
+          ],
+          relationships: [],
+          sources: [
+            {
+              id: srcPartialId,
+              url: 'https://example.com/partial',
+              title: 'Partial Source',
+              retrievedAt: new Date().toISOString(),
+              snapshotHashSha256: 'a'.repeat(64),
+            },
+            {
+              id: srcFailedId,
+              url: 'https://example.com/failed',
+              title: 'Failed Source',
+              retrievedAt: new Date().toISOString(),
+              snapshotHashSha256: 'b'.repeat(64),
+            },
+            {
+              id: srcSkippedId,
+              url: 'https://example.com/skipped',
+              title: 'Skipped Source',
+              retrievedAt: new Date().toISOString(),
+              snapshotHashSha256: 'c'.repeat(64),
+            },
+          ],
+          evidenceSpans: [],
+          contextGaps: [],
+          verifications: [],
+          citations: [],
+          timelineEvents: [],
+        },
+        diagnostics: [
+          // Partial source: evaluated for C1, budget-skipped for C2
+          {
+            claimId: claim1Id,
+            sourceId: srcPartialId,
+            sourceUrl: 'https://example.com/partial',
+            snapshotLength: 500,
+            hasRelevantKeywords: true,
+            llmCandidateQuotationCount: 1,
+            matchResult: 'EXACT_MATCH',
+            divergenceNotesSnippet: 'Evaluated',
+          },
+          {
+            claimId: claim2Id,
+            sourceId: srcPartialId,
+            sourceUrl: 'https://example.com/partial',
+            snapshotLength: 500,
+            hasRelevantKeywords: true,
+            llmCandidateQuotationCount: 0,
+            matchResult: 'BUDGET_EXCLUDED',
+            divergenceNotesSnippet: 'Budget excluded',
+          },
+          // Failed source: provider error for C1
+          {
+            claimId: claim1Id,
+            sourceId: srcFailedId,
+            sourceUrl: 'https://example.com/failed',
+            snapshotLength: 500,
+            hasRelevantKeywords: true,
+            llmCandidateQuotationCount: 0,
+            matchResult: 'PROVIDER_ERROR',
+            divergenceNotesSnippet: '503 Service Unavailable',
+          },
+          // Skipped source: budget-skipped for C1 and C2
+          {
+            claimId: claim1Id,
+            sourceId: srcSkippedId,
+            sourceUrl: 'https://example.com/skipped',
+            snapshotLength: 500,
+            hasRelevantKeywords: true,
+            llmCandidateQuotationCount: 0,
+            matchResult: 'BUDGET_EXCLUDED',
+            divergenceNotesSnippet: 'Budget excluded',
+          },
+          {
+            claimId: claim2Id,
+            sourceId: srcSkippedId,
+            sourceUrl: 'https://example.com/skipped',
+            snapshotLength: 500,
+            hasRelevantKeywords: true,
+            llmCandidateQuotationCount: 0,
+            matchResult: 'BUDGET_EXCLUDED',
+            divergenceNotesSnippet: 'Budget excluded',
+          },
+        ],
+      },
+    });
+
+    const sPartial = formatted.sources.find((s) => s.id === srcPartialId);
+    expect(sPartial).toBeDefined();
+    expect(sPartial?.evaluationStatus).toBe('PARTIALLY_EVALUATED');
+    expect(sPartial?.perClaimStatus?.[claim1Id]).toBe('EVALUATED');
+    expect(sPartial?.perClaimStatus?.[claim2Id]).toBe('BUDGET_SKIPPED');
+
+    const sFailed = formatted.sources.find((s) => s.id === srcFailedId);
+    expect(sFailed).toBeDefined();
+    expect(sFailed?.evaluationStatus).toBe('FAILED');
+    expect(sFailed?.perClaimStatus?.[claim1Id]).toBe('FAILED');
+
+    const sSkipped = formatted.sources.find((s) => s.id === srcSkippedId);
+    expect(sSkipped).toBeDefined();
+    expect(sSkipped?.evaluationStatus).toBe('BUDGET_SKIPPED');
+    expect(sSkipped?.perClaimStatus?.[claim1Id]).toBe('BUDGET_SKIPPED');
+    expect(sSkipped?.perClaimStatus?.[claim2Id]).toBe('BUDGET_SKIPPED');
   });
 });
