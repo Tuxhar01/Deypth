@@ -142,6 +142,7 @@ CREATE TABLE IF NOT EXISTS claim_source_comparisons (
     matched_span_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
     omitted_span_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
     origin VARCHAR(50) NOT NULL DEFAULT 'MODEL_GENERATED',
+    framing_metadata JSONB,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT fk_comparison_claim FOREIGN KEY (claim_id, investigation_id) 
         REFERENCES atomic_claims(id, investigation_id) ON DELETE CASCADE,

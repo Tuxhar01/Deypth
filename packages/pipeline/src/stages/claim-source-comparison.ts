@@ -7,10 +7,13 @@ import type {
   ClaimSourceComparisonMetrics,
   ClaimSourceComparisonOutput,
   ComparisonFailureRecord,
+  ComparisonFramingMetadata,
   DiscoveredSourceCandidate,
   EvidenceSource,
   EvidenceSpan,
+  FramingVerificationOutcome,
   IClaimSourceComparator,
+  ProposedFramingCategory,
   SourceTrustTier,
 } from '@ghostwriter/core';
 import type { ILLMProvider } from '@ghostwriter/providers';
@@ -1020,20 +1023,48 @@ Instructions:
         }
 
         // 3. Attempt deterministic location of omitted context in snapshot ONLY if hasMaterialOmission is true and stance is SUPPORTS
-        if (
-          response.hasMaterialOmission &&
-          response.omittedContext &&
-          effectiveStance === 'SUPPORTS'
-        ) {
-          const omittedSpan = this.findSpanInSnapshot(
-            source.id,
-            snapshotText,
-            response.omittedContext,
-          );
-          if (omittedSpan) {
-            omittedSpans.push(omittedSpan);
+        let locatedOmittedSpan: EvidenceSpan | undefined;
+        let framingOutcome: FramingVerificationOutcome = 'UNDETERMINED';
+        let isFramingVerified = false;
+
+        const hasOmission = Boolean(response.hasMaterialOmission);
+        const proposedFramingCategory: ProposedFramingCategory =
+          response.framingCategory ?? (hasOmission ? 'MISLEADING_OMISSION' : 'ACCURATELY_FRAMED');
+
+        if (hasOmission) {
+          if (effectiveStance !== 'SUPPORTS') {
+            framingOutcome = 'UNVERIFIED_INSUFFICIENT_EVIDENCE';
+          } else if (!response.omittedContext) {
+            framingOutcome = 'UNVERIFIED_NONEXISTENT_QUOTE';
+          } else {
+            locatedOmittedSpan =
+              this.findSpanInSnapshot(source.id, snapshotText, response.omittedContext) ??
+              undefined;
+            if (locatedOmittedSpan) {
+              omittedSpans.push(locatedOmittedSpan);
+              framingOutcome = 'VERIFIED_MATERIAL_OMISSION';
+              isFramingVerified = true;
+            } else {
+              framingOutcome = 'UNVERIFIED_NONEXISTENT_QUOTE';
+            }
           }
+        } else if (proposedFramingCategory === 'ACCURATELY_FRAMED') {
+          framingOutcome = 'ACCURATELY_FRAMED';
+        } else {
+          framingOutcome = 'NO_OMISSION_PROPOSED';
         }
+
+        const framingMetadata: ComparisonFramingMetadata = {
+          proposedFraming: proposedFramingCategory,
+          hasMaterialOmission: hasOmission,
+          omissionExplanation: response.materialOmissionExplanation?.trim(),
+          sourceId: source.id,
+          omittedQuotation: response.omittedContext,
+          verifiedSpanId: locatedOmittedSpan?.id,
+          verifiedSpan: locatedOmittedSpan,
+          verificationOutcome: framingOutcome,
+          isVerified: isFramingVerified,
+        };
 
         // 4. Construct human-readable explanatory divergence notes
         const baseNotes = response.divergenceNotes || 'Comparison generated from source text.';
@@ -1050,7 +1081,10 @@ Instructions:
         ) {
           const framingCat = response.framingCategory || 'MISLEADING_OMISSION';
           divergenceNotes += ` [FRAMING:${framingCat}] [MATERIAL_OMISSION: ${response.materialOmissionExplanation.trim()}]`;
-        } else if (response.framingCategory === 'ACCURATELY_FRAMED') {
+        } else if (
+          response.framingCategory === 'ACCURATELY_FRAMED' ||
+          (!hasOmission && effectiveStance === 'SUPPORTS')
+        ) {
           divergenceNotes += ' [FRAMING:ACCURATELY_FRAMED]';
         }
 
@@ -1067,6 +1101,7 @@ Instructions:
           divergenceNotes,
           comparisonStatus: matchedSpans.length > 0 ? 'VERIFIED' : 'INSUFFICIENT_EVIDENCE',
           semanticStance: effectiveStance,
+          framingMetadata,
           origin: 'MODEL_GENERATED',
         };
 

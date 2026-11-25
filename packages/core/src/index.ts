@@ -4,6 +4,7 @@ export * from './domain/confidence';
 export * from './domain/document';
 export * from './domain/claim';
 export * from './domain/source';
+export * from './domain/framing';
 export * from './domain/comparison';
 export * from './domain/verification';
 export * from './domain/report';

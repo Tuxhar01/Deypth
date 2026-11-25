@@ -163,6 +163,12 @@ export class ComparisonEnforcementEngine {
     }
 
     if (hasFailedSpan) {
+      if (comparison.framingMetadata) {
+        comparison.framingMetadata.isVerified = false;
+        if (comparison.framingMetadata.verificationOutcome === 'VERIFIED_MATERIAL_OMISSION') {
+          comparison.framingMetadata.verificationOutcome = 'UNVERIFIED_SPAN_HASH_MISMATCH';
+        }
+      }
       const reasonText = reasons.join('; ');
       const withdrawn = this.withdrawJudgments(claim, reasonText);
       withdrawnFactual = withdrawn.factualWithdrawn;
@@ -184,6 +190,78 @@ export class ComparisonEnforcementEngine {
       };
     }
 
+    // 6. Enforce framing metadata integrity if present
+    if (comparison.framingMetadata) {
+      const framing = comparison.framingMetadata;
+
+      // Invariant: Framing metadata sourceId must strictly bind to comparison sourceId
+      if (framing.sourceId !== comparison.sourceId) {
+        framing.isVerified = false;
+        framing.verificationOutcome = 'UNVERIFIED_SOURCE_MISMATCH';
+        reasons.push(
+          `Framing metadata sourceId (${framing.sourceId}) does not match comparison sourceId (${comparison.sourceId}).`,
+        );
+        const withdrawn = this.withdrawJudgments(claim, 'Framing sourceId mismatch.');
+        withdrawnFactual = withdrawnFactual || withdrawn.factualWithdrawn;
+        withdrawnFraming = withdrawnFraming || withdrawn.framingWithdrawn;
+      } else if (framing.hasMaterialOmission) {
+        const spanToCheck =
+          framing.verifiedSpan ??
+          comparison.omittedOriginalSpans.find((s) => s.id === framing.verifiedSpanId);
+
+        if (!spanToCheck) {
+          framing.isVerified = false;
+          framing.verificationOutcome = 'UNVERIFIED_NONEXISTENT_QUOTE';
+        } else if (spanToCheck.sourceId !== comparison.sourceId) {
+          framing.isVerified = false;
+          framing.verificationOutcome = 'UNVERIFIED_SOURCE_MISMATCH';
+          reasons.push(
+            `Framing omitted span ${spanToCheck.id} sourceId (${spanToCheck.sourceId}) does not match comparison sourceId (${comparison.sourceId}).`,
+          );
+          const withdrawn = this.withdrawJudgments(
+            claim,
+            'Framing omitted span sourceId mismatch.',
+          );
+          withdrawnFactual = withdrawnFactual || withdrawn.factualWithdrawn;
+          withdrawnFraming = withdrawnFraming || withdrawn.framingWithdrawn;
+        } else {
+          const verifResult = this.verifier.verifySpan(spanToCheck, snapshot, {
+            expectedSnapshotHash: source.snapshotHashSha256,
+          });
+
+          const isOmittedValid =
+            verifResult.status === 'EXACT_MATCH_VERIFIED' ||
+            verifResult.status === 'NORMALIZED_MATCH_VERIFIED';
+
+          if (!isOmittedValid) {
+            framing.isVerified = false;
+            if (verifResult.status === 'SOURCE_SNAPSHOT_MISMATCH') {
+              framing.verificationOutcome = 'UNVERIFIED_SPAN_HASH_MISMATCH';
+            } else if (verifResult.status === 'OFFSET_MISMATCH') {
+              framing.verificationOutcome = 'UNVERIFIED_SPAN_OFFSET_MISMATCH';
+            } else {
+              framing.verificationOutcome = 'UNVERIFIED_NONEXISTENT_QUOTE';
+            }
+            reasons.push(
+              `Framing omitted span ${spanToCheck.id} failed deterministic verification (${verifResult.status}): ${verifResult.auditLog}`,
+            );
+            const withdrawn = this.withdrawJudgments(
+              claim,
+              'Framing omitted span verification failed.',
+            );
+            withdrawnFactual = withdrawnFactual || withdrawn.factualWithdrawn;
+            withdrawnFraming = withdrawnFraming || withdrawn.framingWithdrawn;
+          } else {
+            // Certified verified material omission
+            framing.isVerified = true;
+            framing.verificationOutcome = 'VERIFIED_MATERIAL_OMISSION';
+            framing.verifiedSpanId = spanToCheck.id;
+            framing.verifiedSpan = spanToCheck;
+          }
+        }
+      }
+    }
+
     // All evidence spans successfully verified
     comparison.isEnforced = true;
     comparison.comparisonStatus = 'VERIFIED';
@@ -195,11 +273,11 @@ export class ComparisonEnforcementEngine {
     return {
       comparisonId: comparison.id,
       claimId: comparison.claimId,
-      isValid: true,
-      withdrawnFactualJudgment: false,
-      withdrawnFramingJudgment: false,
+      isValid: reasons.length === 0,
+      withdrawnFactualJudgment: withdrawnFactual,
+      withdrawnFramingJudgment: withdrawnFraming,
       comparisonStatus: 'VERIFIED',
-      reasons: [],
+      reasons,
     };
   }
 

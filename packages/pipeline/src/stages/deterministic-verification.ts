@@ -1,13 +1,14 @@
-import type {
-  AtomicClaim,
-  CitationRecord,
-  ClaimSourceComparison,
-  DeterministicVerificationInput,
-  DeterministicVerificationOutput,
-  DeterministicVerificationRecord,
-  EvidenceSource,
-  EvidenceSpan,
-  IDeterministicVerifier,
+import {
+  extractFramingMetadata,
+  type AtomicClaim,
+  type CitationRecord,
+  type ClaimSourceComparison,
+  type DeterministicVerificationInput,
+  type DeterministicVerificationOutput,
+  type DeterministicVerificationRecord,
+  type EvidenceSource,
+  type EvidenceSpan,
+  type IDeterministicVerifier,
 } from '@ghostwriter/core';
 import {
   CitationVerifier,
@@ -310,16 +311,85 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
       // 4e. Authoritative support with no authoritative contradiction
       else if (authoritativeSupport.length > 0 && authoritativeContradict.length === 0) {
         claim.factualStatus = 'FACTUALLY_ACCURATE';
+
+        const isComparisonVerifiedMaterialOmission = (comp: ClaimSourceComparison): boolean => {
+          if (comp.comparisonStatus !== 'VERIFIED' || comp.semanticStance !== 'SUPPORTS') {
+            return false;
+          }
+
+          const framing = comp.framingMetadata ?? extractFramingMetadata(comp);
+          if (!framing) {
+            return false;
+          }
+
+          if (
+            !framing.hasMaterialOmission ||
+            !framing.isVerified ||
+            framing.verificationOutcome !== 'VERIFIED_MATERIAL_OMISSION'
+          ) {
+            return false;
+          }
+
+          // Invariant: Omission cannot be accurately framed
+          if (framing.proposedFraming === 'ACCURATELY_FRAMED') {
+            return false;
+          }
+
+          // Invariant: Must strictly bind to comparison sourceId
+          if (framing.sourceId !== comp.sourceId) {
+            return false;
+          }
+
+          // Must have at least one omitted span verified in verificationMap
+          const spanToCheck =
+            framing.verifiedSpan ??
+            comp.omittedOriginalSpans.find((s) => s.id === framing.verifiedSpanId) ??
+            comp.omittedOriginalSpans[0];
+
+          if (!spanToCheck) {
+            return false;
+          }
+
+          if (spanToCheck.sourceId !== comp.sourceId) {
+            return false;
+          }
+
+          const verifRec = verificationMap.get(spanToCheck.id);
+          if (
+            !verifRec ||
+            (verifRec.status !== 'EXACT_MATCH_VERIFIED' &&
+              verifRec.status !== 'NORMALIZED_MATCH_VERIFIED')
+          ) {
+            return false;
+          }
+
+          return true;
+        };
+
         const hasVerifiedMaterialOmission = authoritativeSupport.some(
-          (c) =>
-            c.omittedOriginalSpans.length > 0 &&
-            (c.divergenceNotes.includes('[FRAMING:MISLEADING_OMISSION]') ||
-              c.divergenceNotes.includes('[MATERIAL_OMISSION:')) &&
-            !c.divergenceNotes.includes('[FRAMING:ACCURATELY_FRAMED]'),
+          isComparisonVerifiedMaterialOmission,
         );
-        claim.framingStatus = hasVerifiedMaterialOmission
-          ? 'MISLEADING_OMISSION'
-          : 'ACCURATELY_FRAMED';
+
+        if (hasVerifiedMaterialOmission) {
+          claim.framingStatus = 'MISLEADING_OMISSION';
+        } else {
+          // Check if any authoritative support explicitly confirms accurate framing or evaluated absence of omission
+          const hasAffirmativeAccurateFraming = authoritativeSupport.some((comp) => {
+            const framing = comp.framingMetadata ?? extractFramingMetadata(comp);
+            if (!framing) return false;
+            return (
+              (framing.proposedFraming === 'ACCURATELY_FRAMED' ||
+                framing.verificationOutcome === 'ACCURATELY_FRAMED' ||
+                (!framing.hasMaterialOmission && framing.verificationOutcome !== 'UNDETERMINED')) &&
+              !comp.divergenceNotes.includes('[FRAMING:MISLEADING_OMISSION]')
+            );
+          });
+
+          // Invariant: Do not silently convert missing framing metadata into ACCURATELY_FRAMED
+          claim.framingStatus = hasAffirmativeAccurateFraming
+            ? 'ACCURATELY_FRAMED'
+            : 'UNDETERMINED';
+        }
       }
       // 4f. Authoritative contradiction with no authoritative support
       else if (authoritativeContradict.length > 0 && authoritativeSupport.length === 0) {

@@ -1,11 +1,12 @@
-import type {
-  AtomicClaim,
-  EvidenceSource,
-  EvidenceSpan,
-  IMissingContextDetector,
-  MissingContextDetectionInput,
-  MissingContextDetectionOutput,
-  MissingContextGap,
+import {
+  extractFramingMetadata,
+  type AtomicClaim,
+  type EvidenceSource,
+  type EvidenceSpan,
+  type IMissingContextDetector,
+  type MissingContextDetectionInput,
+  type MissingContextDetectionOutput,
+  type MissingContextGap,
 } from '@ghostwriter/core';
 
 export class MissingContextDetectionStage implements IMissingContextDetector {
@@ -17,28 +18,52 @@ export class MissingContextDetectionStage implements IMissingContextDetector {
         const presentedSpan = comp.matchedSpans[0]!;
         const originalSpan = comp.omittedOriginalSpans[0]!;
 
+        // Resolve typed framing metadata (falling back safely to legacy extraction)
+        const framing = comp.framingMetadata ?? extractFramingMetadata(comp);
+
+        // Only create a missing context gap if a material omission was indicated
+        if (framing && !framing.hasMaterialOmission) {
+          continue;
+        }
+
         let category: MissingContextGap['category'] = 'MISSING_QUALIFIERS';
-        if (comp.divergenceNotes.includes('[FRAMING:OMITTED_TIME_PERIODS]')) {
+        const proposed = framing?.proposedFraming;
+
+        if (
+          proposed === 'OMITTED_TIME_PERIODS' ||
+          comp.divergenceNotes.includes('[FRAMING:OMITTED_TIME_PERIODS]')
+        ) {
           category = 'OMITTED_TIME_PERIODS';
         } else if (
+          proposed === 'CHANGED_DENOMINATORS' ||
+          proposed === 'DISTORTED_DENOMINATOR' ||
           comp.divergenceNotes.includes('[FRAMING:CHANGED_DENOMINATORS]') ||
           comp.divergenceNotes.includes('[FRAMING:DISTORTED_DENOMINATOR]')
         ) {
           category = 'CHANGED_DENOMINATORS';
-        } else if (comp.divergenceNotes.includes('[FRAMING:SELECTIVE_CROPPING]')) {
+        } else if (
+          proposed === 'SELECTIVE_CROPPING' ||
+          comp.divergenceNotes.includes('[FRAMING:SELECTIVE_CROPPING]')
+        ) {
           category = 'SELECTIVE_CROPPING';
         } else if (
+          proposed === 'DECONTEXTUALIZED' ||
+          proposed === 'MISSING_SURROUNDING_TEXT' ||
           comp.divergenceNotes.includes('[FRAMING:DECONTEXTUALIZED]') ||
           comp.divergenceNotes.includes('[FRAMING:MISSING_SURROUNDING_TEXT]')
         ) {
           category = 'MISSING_SURROUNDING_TEXT';
         }
 
-        // Extract clean material omission explanation if structured in divergence notes
-        let gapDescription = comp.divergenceNotes;
-        const materialMatch = comp.divergenceNotes.match(/\[MATERIAL_OMISSION:\s*([^\]]+)\]/);
-        if (materialMatch && materialMatch[1]) {
-          gapDescription = materialMatch[1].trim();
+        // Extract clean material omission explanation from typed metadata, falling back to regex or notes
+        let gapDescription = framing?.omissionExplanation;
+        if (!gapDescription) {
+          const materialMatch = comp.divergenceNotes.match(/\[MATERIAL_OMISSION:\s*([^\]]+)\]/);
+          if (materialMatch && materialMatch[1]) {
+            gapDescription = materialMatch[1].trim();
+          } else {
+            gapDescription = comp.divergenceNotes;
+          }
         }
 
         const gap: MissingContextGap = {

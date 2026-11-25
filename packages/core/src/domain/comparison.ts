@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ComparisonFramingMetadataSchema } from './framing';
 import { ContentOriginSchema } from './provenance';
 import { EvidenceSpanSchema } from './verification';
 
@@ -27,6 +28,7 @@ export const ClaimSourceComparisonSchema = z.object({
   semanticStance: SemanticStanceSchema.default('INSUFFICIENT').optional(),
   isEnforced: z.boolean().default(false).optional(),
   enforcementReason: z.string().optional(),
+  framingMetadata: ComparisonFramingMetadataSchema.optional(),
   origin: ContentOriginSchema.default('MODEL_GENERATED').optional(),
 });
 

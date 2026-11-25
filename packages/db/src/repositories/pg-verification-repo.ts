@@ -236,6 +236,7 @@ interface ComparisonDbRow {
   matched_span_ids: unknown;
   omitted_span_ids: unknown;
   origin: string;
+  framing_metadata?: unknown;
 }
 
 export class PgComparisonGapRepository implements IComparisonGapRepository {
@@ -281,15 +282,16 @@ export class PgComparisonGapRepository implements IComparisonGapRepository {
         `INSERT INTO claim_source_comparisons (
            id, investigation_id, claim_id, source_id, divergence_notes,
            comparison_status, is_enforced, enforcement_reason,
-           matched_span_ids, omitted_span_ids, origin, created_at
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
+           matched_span_ids, omitted_span_ids, origin, framing_metadata, created_at
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW())
          ON CONFLICT (id) DO UPDATE SET
            divergence_notes = EXCLUDED.divergence_notes,
            comparison_status = EXCLUDED.comparison_status,
            is_enforced = EXCLUDED.is_enforced,
            enforcement_reason = EXCLUDED.enforcement_reason,
            matched_span_ids = EXCLUDED.matched_span_ids,
-           omitted_span_ids = EXCLUDED.omitted_span_ids;`,
+           omitted_span_ids = EXCLUDED.omitted_span_ids,
+           framing_metadata = EXCLUDED.framing_metadata;`,
         [
           validated.id,
           investigationId,
@@ -302,6 +304,7 @@ export class PgComparisonGapRepository implements IComparisonGapRepository {
           JSON.stringify(validated.matchedSpans),
           JSON.stringify(validated.omittedOriginalSpans),
           validated.origin ?? 'MODEL_GENERATED',
+          validated.framingMetadata ? JSON.stringify(validated.framingMetadata) : null,
         ],
       );
     }
@@ -312,7 +315,7 @@ export class PgComparisonGapRepository implements IComparisonGapRepository {
   ): Promise<ClaimSourceComparison[]> {
     const res = await this.session.query<ComparisonDbRow>(
       `SELECT id, claim_id, source_id, divergence_notes, comparison_status, is_enforced,
-              enforcement_reason, matched_span_ids, omitted_span_ids, origin
+              enforcement_reason, matched_span_ids, omitted_span_ids, origin, framing_metadata
        FROM claim_source_comparisons WHERE investigation_id = $1;`,
       [investigationId],
     );
@@ -326,6 +329,10 @@ export class PgComparisonGapRepository implements IComparisonGapRepository {
         typeof row.omitted_span_ids === 'string'
           ? JSON.parse(row.omitted_span_ids)
           : (row.omitted_span_ids ?? []);
+      const framing =
+        row.framing_metadata && typeof row.framing_metadata === 'string'
+          ? JSON.parse(row.framing_metadata)
+          : (row.framing_metadata ?? undefined);
 
       return ClaimSourceComparisonSchema.parse({
         id: row.id,
@@ -337,6 +344,7 @@ export class PgComparisonGapRepository implements IComparisonGapRepository {
         enforcementReason: row.enforcement_reason ?? undefined,
         matchedSpans: matched,
         omittedOriginalSpans: omitted,
+        framingMetadata: framing ?? undefined,
         origin: row.origin,
       });
     });
