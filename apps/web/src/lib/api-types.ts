@@ -137,6 +137,9 @@ export const FrontendStatementFramingSchema = z.object({
   explanation: z.string(),
   uncertaintyNotes: z.string().optional(),
   isVerified: z.boolean(),
+  semanticSupportVerified: z.boolean().optional(),
+  contextualCoverageStatus: z.string().optional(),
+  contextualConflictDetected: z.boolean().optional(),
 });
 
 export type FrontendStatementFraming = z.infer<typeof FrontendStatementFramingSchema>;

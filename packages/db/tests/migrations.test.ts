@@ -213,6 +213,9 @@ describe('Database Migration Engine', () => {
         framingClassification: 'MISLEADING_OMISSION',
         explanation: 'Verified omission of vital safety capacity context.',
         isVerified: true,
+        semanticSupportVerified: true,
+        contextualCoverageStatus: 'ADEQUATE',
+        contextualConflictDetected: false,
       };
 
       await invRepo.createInvestigation({

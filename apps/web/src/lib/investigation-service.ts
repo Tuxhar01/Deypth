@@ -275,6 +275,12 @@ export function formatFrontendResponse(params: {
             uncertaintyNotes:
               (report.statementFraming ?? result.statementFraming)!.uncertaintyNotes ?? undefined,
             isVerified: (report.statementFraming ?? result.statementFraming)!.isVerified,
+            semanticSupportVerified: (report.statementFraming ?? result.statementFraming)!
+              .semanticSupportVerified,
+            contextualCoverageStatus: (report.statementFraming ?? result.statementFraming)!
+              .contextualCoverageStatus,
+            contextualConflictDetected: (report.statementFraming ?? result.statementFraming)!
+              .contextualConflictDetected,
           }
         : undefined,
     hasSufficientEvidence: report.hasSufficientEvidence,

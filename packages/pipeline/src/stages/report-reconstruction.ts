@@ -51,6 +51,8 @@ export class ReportReconstructionStage implements IReportGenerator {
 
     if (
       input.statementFraming &&
+      input.statementFraming.isVerified &&
+      input.statementFraming.semanticSupportVerified &&
       input.statementFraming.framingClassification !== 'ACCURATELY_FRAMED' &&
       input.statementFraming.framingClassification !== 'UNDETERMINED'
     ) {

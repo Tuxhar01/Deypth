@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import type {
   AtomicClaim,
@@ -51,6 +51,8 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
       title: 'Board of Trade Titanic Inquiry',
       retrievedAt: new Date().toISOString(),
       snapshotHashSha256: source1Hash,
+      origin: 'EXTERNAL_UNTRUSTED',
+      trustTier: 'PRIMARY_OFFICIAL',
       isContextual: false,
     };
 
@@ -60,6 +62,8 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
       title: 'Titanic Passenger & Lifeboat Manifest',
       retrievedAt: new Date().toISOString(),
       snapshotHashSha256: source2Hash,
+      origin: 'EXTERNAL_UNTRUSTED',
+      trustTier: 'PRIMARY_OFFICIAL',
       isContextual: true,
     };
 
@@ -119,6 +123,8 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
         hasMaterialOmission: true,
         missingContext:
           'Total lifeboat capacity was only 1,178 for 2,224 passengers and crew aboard.',
+        quoteSupportsMissingContext: true,
+        isMaterialToStatement: true,
         explanation:
           'While literally exceeding 1894 regulations, carrying only 1,178 lifeboat seats for over 2,200 people created a fatal capacity deficit.',
         citations: [
@@ -151,7 +157,8 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
 
   // 2. Accurate Framing
   it('2. Accurate framing -> confirms statement complete and fair without false omission alerts', async () => {
-    const { claim1, source1, comparison1, verification1, snapshots } = createTestFixtures();
+    const { claim1, source1, source2, comparison1, verification1, snapshots } =
+      createTestFixtures();
     const statement =
       'The Titanic carried 20 lifeboats, exceeding British Board of Trade regulations, but providing capacity for only 1,178 of the 2,224 people aboard.';
 
@@ -171,14 +178,14 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
     const { assessment } = await stage.executeStage({
       statement,
       claims: [claim1],
-      sources: [source1],
+      sources: [source1, source2],
       comparisons: [comparison1],
       verifications: [verification1],
     });
 
     expect(assessment.framingClassification).toBe('ACCURATELY_FRAMED');
-    expect(assessment.evidenceOutcome).toBe('CRYPTOGRAPHICALLY_VERIFIED');
-    expect(assessment.isVerified).toBe(true);
+    expect(assessment.evidenceOutcome).toBe('NO_OMISSION_OBSERVED');
+    expect(assessment.isVerified).toBe(false);
     expect(assessment.missingContext).toBeUndefined();
   });
 
@@ -194,6 +201,8 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
         materialImplication: 'Implies the lifeboat count was an adequate safety provision.',
         hasMaterialOmission: true,
         missingContext: 'Capacity was limited to 1,178 people.',
+        quoteSupportsMissingContext: true,
+        isMaterialToStatement: true,
         explanation:
           'Source 1 confirms 20 lifeboats, but Source 2 establishes only 1,178 capacity.',
         citations: [
@@ -266,6 +275,8 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
         materialImplication: 'Omission claimed.',
         hasMaterialOmission: true,
         missingContext: 'Missing baseline.',
+        quoteSupportsMissingContext: true,
+        isMaterialToStatement: true,
         explanation: 'Omission.',
         citations: [
           {
@@ -305,6 +316,8 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
         materialImplication: 'Omission claimed.',
         hasMaterialOmission: true,
         missingContext: 'Missing baseline.',
+        quoteSupportsMissingContext: true,
+        isMaterialToStatement: true,
         explanation: 'Omission.',
         citations: [
           {
@@ -342,6 +355,8 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
         materialImplication: 'Omission claimed.',
         hasMaterialOmission: true,
         missingContext: 'Missing baseline.',
+        quoteSupportsMissingContext: true,
+        isMaterialToStatement: true,
         explanation: 'Omission.',
         citations: [
           {
@@ -458,6 +473,8 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
         hasMaterialOmission: true,
         missingContext:
           'Capacity was limited to between 1,178 and 1,180 people depending on inquiry source.',
+        quoteSupportsMissingContext: true,
+        isMaterialToStatement: true,
         explanation:
           'Historical sources report slight discrepancies in lifeboat capacity estimates.',
         citations: [
@@ -496,6 +513,8 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
         materialImplication: 'Implied lifeboats were sufficient for all aboard.',
         hasMaterialOmission: true,
         missingContext: 'Only 1,178 capacity for 2,224 persons.',
+        quoteSupportsMissingContext: true,
+        isMaterialToStatement: true,
         explanation: 'Catastrophic omission of denominator.',
         citations: [
           {
@@ -588,7 +607,8 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
     const result = await pipeline.runInvestigation(statement);
     expect(result.report.statementFraming).toBeDefined();
     expect(result.report.statementFraming?.framingClassification).toBe('ACCURATELY_FRAMED');
-    expect(result.report.statementFraming?.isVerified).toBe(true);
+    expect(result.report.statementFraming?.evidenceOutcome).toBe('NO_OMISSION_OBSERVED');
+    expect(result.report.statementFraming?.isVerified).toBe(false);
   });
 
   // 14. UI Display Integration
@@ -642,6 +662,8 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
         hasMaterialOmission: true,
         missingContext:
           'The 20 lifeboats provided capacity for only 1,178 persons, leaving over 1,000 passengers and crew without lifeboats among the 2,224 on board.',
+        quoteSupportsMissingContext: true,
+        isMaterialToStatement: true,
         explanation:
           'While literally exceeding the 1894 Board of Trade rule which required only 16 boats, the lifeboats could only hold approximately 53% of the souls aboard.',
         citations: [
@@ -695,6 +717,8 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
       title: 'Metropolis Crime Report',
       retrievedAt: new Date().toISOString(),
       snapshotHashSha256: statHash,
+      origin: 'EXTERNAL_UNTRUSTED',
+      trustTier: 'PRIMARY_OFFICIAL',
       isContextual: true,
     };
 
@@ -731,6 +755,8 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
         hasMaterialOmission: true,
         missingContext:
           'Metropolis population doubled from 500,000 to 1,000,000, causing the per-capita crime rate to fall by 25%.',
+        quoteSupportsMissingContext: true,
+        isMaterialToStatement: true,
         explanation:
           'Presenting the raw count without the doubling of population distorts the reality that per-capita crime actually declined.',
         citations: [
@@ -784,6 +810,8 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
       title: 'TechCorp Q1 Earnings',
       retrievedAt: new Date().toISOString(),
       snapshotHashSha256: timeHash,
+      origin: 'EXTERNAL_UNTRUSTED',
+      trustTier: 'PRIMARY_OFFICIAL',
       isContextual: true,
     };
 
@@ -820,6 +848,8 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
         hasMaterialOmission: true,
         missingContext:
           'The sequential comparison was against a one-off $6 billion asset sale in Q4 2025; normalized revenue grew 15% year-over-year.',
+        quoteSupportsMissingContext: true,
+        isMaterialToStatement: true,
         explanation:
           'Comparing against a quarter inflated by a one-off asset sale distorts the continuing operational health of the company.',
         citations: [
@@ -874,7 +904,9 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
       title: 'WHO/CDC Measles Report',
       retrievedAt: new Date().toISOString(),
       snapshotHashSha256: measlesHash,
-      isContextual: false,
+      origin: 'EXTERNAL_UNTRUSTED',
+      trustTier: 'PRIMARY_OFFICIAL',
+      isContextual: true,
     };
 
     const comparison: ClaimSourceComparison = {
@@ -925,8 +957,8 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
     });
 
     expect(assessment.framingClassification).toBe('ACCURATELY_FRAMED');
-    expect(assessment.evidenceOutcome).toBe('CRYPTOGRAPHICALLY_VERIFIED');
-    expect(assessment.isVerified).toBe(true);
+    expect(assessment.evidenceOutcome).toBe('NO_OMISSION_OBSERVED');
+    expect(assessment.isVerified).toBe(false);
     expect(assessment.missingContext).toBeUndefined();
   });
 
@@ -957,5 +989,590 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
     expect(assessment.evidenceOutcome).toBe('INSUFFICIENT_EVIDENCE');
     expect(assessment.isVerified).toBe(false);
     expect(assessment.explanation).toContain('no evidence sources were discovered');
+  });
+
+  // ==========================================================================
+  // SECTION I: PHASE 2D.3.2 ADVERSARIAL FRAMING INTEGRITY TESTS (13 SCENARIOS)
+  // ==========================================================================
+
+  describe('Phase 2D.3.2 Adversarial Integrity Hardening', () => {
+    // 1. Unrelated quotes
+    it('Adversarial 1: Real quote cited to support unrelated omission -> fails closed to UNDETERMINED (SEMANTIC_SUPPORT_UNVERIFIED)', async () => {
+      const { claim1, source1, source2, comparison1, verification1, snapshots } =
+        createTestFixtures();
+      const statement = 'The Titanic carried 20 lifeboats exceeding regulations.';
+
+      const mockLLM = new MockLLMProvider({
+        structuredHandler: () => ({
+          proposedFraming: 'MISLEADING_OMISSION',
+          materialImplication: 'Implies the ship was constructed from chocolate.',
+          hasMaterialOmission: true,
+          missingContext: 'The hull was made of milk chocolate.',
+          quoteSupportsMissingContext: false, // Citation does NOT prove this!
+          isMaterialToStatement: false,
+          explanation: 'The cited quote describes regulations, not hull construction.',
+          citations: [
+            {
+              sourceId: source1.id,
+              exactQuote:
+                'exceeding the Board of Trade regulations of 1894 which required 16 lifeboats',
+            },
+          ],
+        }),
+      });
+
+      const stage = new StatementFramingStage(mockLLM, snapshots);
+      const { assessment } = await stage.executeStage({
+        statement,
+        claims: [claim1],
+        sources: [source1, source2],
+        comparisons: [comparison1],
+        verifications: [verification1],
+      });
+
+      expect(assessment.framingClassification).toBe('UNDETERMINED');
+      expect(assessment.evidenceOutcome).toBe('SEMANTIC_SUPPORT_UNVERIFIED');
+      expect(assessment.isVerified).toBe(false);
+      expect(assessment.semanticSupportVerified).toBe(false);
+    });
+
+    // 2. Fabricated assertion with real quote
+    it('Adversarial 2: Fabricated omission assertion with real quote -> fails closed to UNDETERMINED (SEMANTIC_SUPPORT_UNVERIFIED)', async () => {
+      const { claim1, source1, source2, comparison1, verification1, snapshots } =
+        createTestFixtures();
+      const statement = 'The Titanic carried 20 lifeboats exceeding regulations.';
+
+      const mockLLM = new MockLLMProvider({
+        structuredHandler: () => ({
+          proposedFraming: 'MISLEADING_OMISSION',
+          materialImplication: 'Omission of non-material detail.',
+          hasMaterialOmission: true,
+          missingContext: 'The ship carried 100 sacks of potatoes.',
+          quoteSupportsMissingContext: true,
+          isMaterialToStatement: false, // NOT material to the statement!
+          explanation: 'Non-material detail does not change the core implication.',
+          citations: [
+            {
+              sourceId: source2.id,
+              exactQuote: 'total capacity of only 1,178 people',
+            },
+          ],
+        }),
+      });
+
+      const stage = new StatementFramingStage(mockLLM, snapshots);
+      const { assessment } = await stage.executeStage({
+        statement,
+        claims: [claim1],
+        sources: [source1, source2],
+        comparisons: [comparison1],
+        verifications: [verification1],
+      });
+
+      expect(assessment.framingClassification).toBe('UNDETERMINED');
+      expect(assessment.evidenceOutcome).toBe('SEMANTIC_SUPPORT_UNVERIFIED');
+      expect(assessment.isVerified).toBe(false);
+    });
+
+    // 3. Ordinary brevity
+    it('Adversarial 3: Ordinary brevity in concise statement -> assessed ACCURATELY_FRAMED without false alarm', async () => {
+      const { claim1, source1, source2, comparison1, verification1, snapshots } =
+        createTestFixtures();
+      const statement = 'The Titanic sank on April 15, 1912.';
+
+      const mockLLM = new MockLLMProvider({
+        structuredHandler: () => ({
+          proposedFraming: 'ACCURATELY_FRAMED',
+          materialImplication: 'Statement is an ordinary, accurate summary.',
+          hasMaterialOmission: false,
+          explanation: 'Ordinary brevity is not a misleading omission.',
+          citations: [],
+        }),
+      });
+
+      const stage = new StatementFramingStage(mockLLM, snapshots);
+      const { assessment } = await stage.executeStage({
+        statement,
+        claims: [claim1],
+        sources: [source1, source2],
+        comparisons: [comparison1],
+        verifications: [verification1],
+      });
+
+      expect(assessment.framingClassification).toBe('ACCURATELY_FRAMED');
+      expect(assessment.evidenceOutcome).toBe('NO_OMISSION_OBSERVED');
+      expect(assessment.isVerified).toBe(false);
+    });
+
+    // 4. Missing contextual evidence
+    it('Adversarial 4: Zero contextual sources retrieved -> fails closed to UNDETERMINED (INSUFFICIENT_CONTEXTUAL_COVERAGE)', async () => {
+      const { claim1, source1, comparison1, verification1, snapshots } = createTestFixtures();
+      const statement = 'The Titanic carried 20 lifeboats.';
+
+      const mockLLM = new MockLLMProvider({
+        structuredHandler: () => ({
+          proposedFraming: 'ACCURATELY_FRAMED',
+          materialImplication: 'Statement appears accurate.',
+          hasMaterialOmission: false,
+          explanation: 'No omissions observed.',
+          citations: [],
+        }),
+      });
+
+      const stage = new StatementFramingStage(mockLLM, snapshots);
+      // Only source1 (isContextual: false) provided
+      const { assessment } = await stage.executeStage({
+        statement,
+        claims: [claim1],
+        sources: [source1],
+        comparisons: [comparison1],
+        verifications: [verification1],
+      });
+
+      expect(assessment.framingClassification).toBe('UNDETERMINED');
+      expect(assessment.evidenceOutcome).toBe('INSUFFICIENT_CONTEXTUAL_COVERAGE');
+      expect(assessment.isVerified).toBe(false);
+      expect(assessment.contextualCoverageStatus).toBe('NONE');
+    });
+
+    // 5. Contradictory snapshots
+    it('Adversarial 5: Contradictory contextual evidence detected -> fails closed to UNDETERMINED (CONTRADICTORY_CONTEXTUAL_EVIDENCE)', async () => {
+      const { claim1, source1, source2, comparison1, verification1, snapshots } =
+        createTestFixtures();
+      const statement = 'The Titanic carried 20 lifeboats.';
+
+      const mockLLM = new MockLLMProvider({
+        structuredHandler: () => ({
+          proposedFraming: 'MISLEADING_OMISSION',
+          materialImplication: 'Omission with disputed numbers.',
+          hasMaterialOmission: true,
+          missingContext: 'Disputed capacity estimates.',
+          contextualConflictDetected: true,
+          explanation:
+            'One source claims 1,178 capacity while another official document claims 1,500 capacity.',
+          citations: [],
+        }),
+      });
+
+      const stage = new StatementFramingStage(mockLLM, snapshots);
+      const { assessment } = await stage.executeStage({
+        statement,
+        claims: [claim1],
+        sources: [source1, source2],
+        comparisons: [comparison1],
+        verifications: [verification1],
+      });
+
+      expect(assessment.framingClassification).toBe('UNDETERMINED');
+      expect(assessment.evidenceOutcome).toBe('CONTRADICTORY_CONTEXTUAL_EVIDENCE');
+      expect(assessment.contextualConflictDetected).toBe(true);
+      expect(assessment.isVerified).toBe(false);
+    });
+
+    // 6. Low-credibility sources
+    it('Adversarial 6: Omission cited from low-credibility blog -> fails closed to UNDETERMINED (LOW_CREDIBILITY_SOURCE)', async () => {
+      const { claim1, source1, comparison1, verification1, snapshots } = createTestFixtures();
+      const statement = 'The Titanic carried 20 lifeboats.';
+
+      const blogSourceId = crypto.randomUUID();
+      const blogUrl = 'https://unverified-conspiracy-blog.com/titanic';
+      const blogText = 'The official records hid that only 500 people could fit in the lifeboats.';
+      const blogHash = computeSha256(blogText);
+
+      const blogSource: EvidenceSource = {
+        id: blogSourceId,
+        url: blogUrl,
+        title: 'Random Conspiracy Blog',
+        retrievedAt: new Date().toISOString(),
+        snapshotHashSha256: blogHash,
+        trustTier: 'SELF_PUBLISHED_OR_SOCIAL',
+        isContextual: true,
+      };
+
+      snapshots.set(blogSourceId, blogText);
+
+      const mockLLM = new MockLLMProvider({
+        structuredHandler: () => ({
+          proposedFraming: 'MISLEADING_OMISSION',
+          materialImplication: 'Implies safety standards were met.',
+          hasMaterialOmission: true,
+          missingContext: 'Only 500 capacity.',
+          quoteSupportsMissingContext: true,
+          isMaterialToStatement: true,
+          explanation: 'Blog asserts dramatic shortfall.',
+          citations: [
+            {
+              sourceId: blogSourceId,
+              exactQuote: 'only 500 people could fit in the lifeboats',
+            },
+          ],
+        }),
+      });
+
+      const stage = new StatementFramingStage(mockLLM, snapshots);
+      const { assessment } = await stage.executeStage({
+        statement,
+        claims: [claim1],
+        sources: [source1, blogSource],
+        comparisons: [comparison1],
+        verifications: [verification1],
+      });
+
+      expect(assessment.framingClassification).toBe('UNDETERMINED');
+      expect(assessment.evidenceOutcome).toBe('LOW_CREDIBILITY_SOURCE');
+      expect(assessment.isVerified).toBe(false);
+      expect(assessment.explanation).toContain('institutional editorial credibility standards');
+    });
+
+    // 7. Passages beyond 5,000 characters
+    it('Adversarial 7: Denominator located at offset 12,000 -> captured by excerpt windowing and verified', async () => {
+      const { claim1, source1, comparison1, verification1 } = createTestFixtures();
+      const statement = 'The Titanic carried 20 lifeboats.';
+
+      // Create a 25,000 char document with filler, and place the key denominator at offset ~12,500
+      const paddingBefore = 'Historical marine records and background context. '.repeat(250);
+      const keyPassage =
+        'Archival evidence confirms total capacity was limited to only 1,178 passengers among all 20 lifeboats.';
+      const paddingAfter =
+        'Additional procedural details of the post-disaster Board of Trade inquiries. '.repeat(150);
+      const longSnapshotText = paddingBefore + '\n\n' + keyPassage + '\n\n' + paddingAfter;
+      const longHash = computeSha256(longSnapshotText);
+
+      const longSourceId = crypto.randomUUID();
+      const longSource: EvidenceSource = {
+        id: longSourceId,
+        url: 'https://nationalarchives.gov.uk/titanic-inquiry-full-report',
+        title: 'Full 1912 Titanic Inquiry Report',
+        retrievedAt: new Date().toISOString(),
+        snapshotHashSha256: longHash,
+        trustTier: 'PRIMARY_OFFICIAL',
+        isContextual: true,
+      };
+
+      const snapshots = new Map<string, string>([
+        [source1.id, source1Text],
+        [longSourceId, longSnapshotText],
+      ]);
+
+      const mockLLM = new MockLLMProvider({
+        structuredHandler: () => ({
+          proposedFraming: 'MISLEADING_OMISSION',
+          materialImplication: 'Implies adequate lifeboat capacity.',
+          hasMaterialOmission: true,
+          missingContext: 'Total capacity was limited to only 1,178 passengers.',
+          quoteSupportsMissingContext: true,
+          isMaterialToStatement: true,
+          explanation: 'Long document proves severe capacity shortage far down in text.',
+          citations: [
+            {
+              sourceId: longSourceId,
+              exactQuote: 'total capacity was limited to only 1,178 passengers',
+            },
+          ],
+        }),
+      });
+
+      const stage = new StatementFramingStage(mockLLM, snapshots);
+      const { assessment } = await stage.executeStage({
+        statement,
+        claims: [claim1],
+        sources: [source1, longSource],
+        comparisons: [comparison1],
+        verifications: [verification1],
+      });
+
+      expect(assessment.framingClassification).toBe('MISLEADING_OMISSION');
+      expect(assessment.evidenceOutcome).toBe('CRYPTOGRAPHICALLY_VERIFIED');
+      expect(assessment.isVerified).toBe(true);
+      expect(assessment.verifiedSpans).toHaveLength(1);
+      expect(assessment.verifiedSpans[0]!.startOffset).toBeGreaterThan(5000);
+    });
+
+    // 8. Duplicate quotes in navigation vs body
+    it('Adversarial 8: Duplicate quote in navigation header vs body -> disambiguation selects body occurrence', async () => {
+      const { claim1, source1, comparison1, verification1 } = createTestFixtures();
+      const statement = 'The Titanic carried 20 lifeboats.';
+
+      const targetQuote = 'lifeboat capacity was strictly restricted';
+      const navSnapshotText = `<nav><a href="/regulations">Home > Regulations > ${targetQuote}</a></nav>
+<div class="content">
+  <p>The substantive inquiry findings concluded that ${targetQuote} during the construction phase.</p>
+</div>`;
+      const navHash = computeSha256(navSnapshotText);
+      const navSourceId = crypto.randomUUID();
+
+      const navSource: EvidenceSource = {
+        id: navSourceId,
+        url: 'https://nationalarchives.gov.uk/inquiry-summary',
+        title: 'National Archives Inquiry Summary',
+        retrievedAt: new Date().toISOString(),
+        snapshotHashSha256: navHash,
+        trustTier: 'PRIMARY_OFFICIAL',
+        isContextual: true,
+      };
+
+      const snapshots = new Map<string, string>([
+        [source1.id, source1Text],
+        [navSourceId, navSnapshotText],
+      ]);
+
+      const mockLLM = new MockLLMProvider({
+        structuredHandler: () => ({
+          proposedFraming: 'MISLEADING_OMISSION',
+          materialImplication: 'Omission of capacity restriction.',
+          hasMaterialOmission: true,
+          missingContext: 'Capacity was restricted.',
+          quoteSupportsMissingContext: true,
+          isMaterialToStatement: true,
+          explanation: 'Capacity was restricted.',
+          citations: [
+            {
+              sourceId: navSourceId,
+              exactQuote: targetQuote,
+              surroundingContext:
+                'substantive inquiry findings concluded that lifeboat capacity was strictly restricted during the construction',
+            },
+          ],
+        }),
+      });
+
+      const stage = new StatementFramingStage(mockLLM, snapshots);
+      const { assessment } = await stage.executeStage({
+        statement,
+        claims: [claim1],
+        sources: [source1, navSource],
+        comparisons: [comparison1],
+        verifications: [verification1],
+      });
+
+      expect(assessment.isVerified).toBe(true);
+      expect(assessment.verifiedSpans).toHaveLength(1);
+      // The body occurrence should be selected, not the nav occurrence at offset < 50
+      expect(assessment.verifiedSpans[0]!.startOffset).toBeGreaterThan(50);
+    });
+
+    // 9. Unexpected framing stage exception
+    it('Adversarial 9: Unexpected framing stage exception -> pipeline catches, logs, and returns UNDETERMINED without crashing', async () => {
+      const statement = 'The James Webb Space Telescope launched on December 25, 2021.';
+      const testSourceUrl = 'https://science.nasa.gov/mission/webb/';
+      const testSnapshotText = `NASA Spacecraft Details
+Webb launched on Dec. 25th 2021.
+It is an international program led by NASA with its partners.`;
+      const testHash = computeSha256(testSnapshotText);
+
+      const mockLLM = new MockLLMProvider({
+        structuredHandler: (prompt: string) => {
+          if (prompt.includes('extract atomic, verifiable factual claims')) {
+            return {
+              claims: [{ claimText: statement, quoteInInput: statement }],
+            };
+          }
+          if (prompt.includes('targeted, neutral web search queries')) {
+            return { queries: ['Webb launch date'] };
+          }
+          if (prompt.includes('forensic evidence comparison agent')) {
+            return {
+              proposedQuote: 'Webb launched on Dec. 25th 2021.',
+              relevance: 'DIRECTLY_RELEVANT',
+              stance: 'SUPPORTS',
+              entityAlignment: 'EXACT_MATCH',
+              predicateRelation: 'EQUIVALENT',
+              temporalAlignment: 'EXACT_OR_CONTAINED',
+              modality: 'FACTUAL_HISTORICAL',
+              evidenceEntailmentRelation: 'AFFIRMS_PROPOSITION',
+              contextCompleteness: 'SELF_CONTAINED_CONTIGUOUS',
+              quoteSupportsVerdict: true,
+              divergenceNotes: 'Fact confirmed.',
+            };
+          }
+          if (prompt.includes('epistemological framing analyst')) {
+            // Stage 9B throws unexpected unhandled error
+            throw new Error('Fatal out-of-memory or parsing crash during framing synthesis');
+          }
+          return {};
+        },
+      });
+
+      const searchProvider = new MockSearchProvider({
+        defaultResults: [{ url: testSourceUrl, title: 'NASA Webb', snippet: 'Webb launched' }],
+      });
+      const fetchProvider = new MockContentFetchProvider({
+        urlMap: {
+          [testSourceUrl]: {
+            url: testSourceUrl,
+            body: testSnapshotText,
+            sha256: testHash,
+            retrievedAt: new Date().toISOString(),
+          },
+        },
+      });
+
+      const pipeline = new InvestigationPipeline({
+        llmProvider: mockLLM,
+        searchProvider,
+        fetchProvider,
+      });
+
+      // Explicitly spy on executeStage to throw an unhandled internal error
+      vi.spyOn(StatementFramingStage.prototype, 'executeStage').mockRejectedValueOnce(
+        new Error('Fatal unhandled error in Stage 9B'),
+      );
+
+      // Pipeline MUST NOT crash!
+      const result = await pipeline.runInvestigation(statement);
+      expect(result.report).toBeDefined();
+      expect(result.report.claims[0]!.factualStatus).toBe('FACTUALLY_ACCURATE');
+      expect(result.report.statementFraming).toBeDefined();
+      expect(result.report.statementFraming?.framingClassification).toBe('UNDETERMINED');
+      expect(result.report.statementFraming?.evidenceOutcome).toBe('UNVERIFIED');
+      expect(result.report.statementFraming?.explanation).toContain('unexpected stage failure');
+      expect(result.pipelineRun.isCompleted).toBe(true);
+    });
+
+    // 10. Provider 429/503 during framing
+    it('Adversarial 10: Provider 429 quota exhaustion during framing -> fails closed to UNDETERMINED with UNVERIFIED', async () => {
+      const { claim1, source1, source2, comparison1, verification1, snapshots } =
+        createTestFixtures();
+      const statement = 'The Titanic was equipped with 20 lifeboats.';
+
+      const mockLLM = new MockLLMProvider({
+        structuredHandler: () => {
+          throw new Error('429 Resource has been exhausted (e.g. check quota).');
+        },
+      });
+
+      const stage = new StatementFramingStage(mockLLM, snapshots);
+      const { assessment } = await stage.executeStage({
+        statement,
+        claims: [claim1],
+        sources: [source1, source2],
+        comparisons: [comparison1],
+        verifications: [verification1],
+      });
+
+      expect(assessment.framingClassification).toBe('UNDETERMINED');
+      expect(assessment.evidenceOutcome).toBe('UNVERIFIED');
+      expect(assessment.isVerified).toBe(false);
+      expect(assessment.explanation).toContain('provider error: 429 Resource has been exhausted');
+    });
+
+    // 11. Supported omissions
+    it('Adversarial 11: Genuine misleading omission with credible source -> verified MISLEADING_OMISSION', async () => {
+      const { claim1, source1, source2, comparison1, verification1, snapshots } =
+        createTestFixtures();
+      const statement = 'The Titanic was equipped with 20 lifeboats exceeding regulations.';
+
+      const mockLLM = new MockLLMProvider({
+        structuredHandler: () => ({
+          proposedFraming: 'MISLEADING_OMISSION',
+          materialImplication: 'Implies adequate capacity for all passengers.',
+          hasMaterialOmission: true,
+          missingContext: 'The 20 lifeboats held only 1,178 of 2,224 people.',
+          quoteSupportsMissingContext: true,
+          isMaterialToStatement: true,
+          explanation: 'Demonstrable capacity shortfall confirmed by Board of Trade inquiry.',
+          citations: [
+            {
+              sourceId: source2.id,
+              exactQuote: 'total capacity of only 1,178 people',
+            },
+          ],
+        }),
+      });
+
+      const stage = new StatementFramingStage(mockLLM, snapshots);
+      const { assessment } = await stage.executeStage({
+        statement,
+        claims: [claim1],
+        sources: [source1, source2],
+        comparisons: [comparison1],
+        verifications: [verification1],
+      });
+
+      expect(assessment.framingClassification).toBe('MISLEADING_OMISSION');
+      expect(assessment.evidenceOutcome).toBe('CRYPTOGRAPHICALLY_VERIFIED');
+      expect(assessment.isVerified).toBe(true);
+      expect(assessment.semanticSupportVerified).toBe(true);
+    });
+
+    // 12. Factual verdict invariance
+    it('Adversarial 12: Atomic factual status remains FACTUALLY_ACCURATE regardless of framing verdict', async () => {
+      const { claim1, source1, source2, comparison1, verification1, snapshots } =
+        createTestFixtures();
+      const statement = 'The Titanic was equipped with 20 lifeboats.';
+
+      const mockLLM = new MockLLMProvider({
+        structuredHandler: () => ({
+          proposedFraming: 'MISLEADING_OMISSION',
+          materialImplication: 'Misleading framing.',
+          hasMaterialOmission: true,
+          missingContext: 'Shortfall omitted.',
+          quoteSupportsMissingContext: true,
+          isMaterialToStatement: true,
+          explanation: 'Severe framing distortion.',
+          citations: [
+            {
+              sourceId: source2.id,
+              exactQuote: 'total capacity of only 1,178 people',
+            },
+          ],
+        }),
+      });
+
+      const stage = new StatementFramingStage(mockLLM, snapshots);
+      const { assessment } = await stage.executeStage({
+        statement,
+        claims: [claim1],
+        sources: [source1, source2],
+        comparisons: [comparison1],
+        verifications: [verification1],
+      });
+
+      expect(assessment.framingClassification).toBe('MISLEADING_OMISSION');
+      // Subclaim factual accuracy is invariant
+      expect(claim1.factualStatus).toBe('FACTUALLY_ACCURATE');
+    });
+
+    // 13. Report safety (unverified assertions do not leak into executiveSummary)
+    it('Adversarial 13: Unverified framing assertions do not leak into executiveSummary', async () => {
+      const { claim1, source1, verification1 } = createTestFixtures();
+      const statement = 'The Titanic was equipped with 20 lifeboats.';
+
+      const mockAssessment: StatementFramingAssessment = {
+        id: crypto.randomUUID(),
+        statement,
+        proposedFraming: 'UNDETERMINED',
+        materialImplication: 'Unverified speculation.',
+        evidenceOutcome: 'SEMANTIC_SUPPORT_UNVERIFIED',
+        supportingSourceIds: [source1.id],
+        contextualSourceIds: [],
+        verifiedSpans: [],
+        framingClassification: 'UNDETERMINED',
+        explanation: 'Unverified rumor that lifeboats were defective.',
+        isVerified: false,
+        semanticSupportVerified: false,
+      };
+
+      const { ReportReconstructionStage } = await import('../src/stages/report-reconstruction');
+      const reportStage = new ReportReconstructionStage();
+      const { report } = await reportStage.executeStage({
+        inputId: crypto.randomUUID(),
+        documentId: crypto.randomUUID(),
+        claims: [claim1],
+        relationships: [],
+        sources: [source1],
+        evidenceSpans: [],
+        contextGaps: [],
+        verifications: [verification1],
+        citations: [],
+        timelineEvents: [],
+        hasSufficientEvidence: true,
+        statementFraming: mockAssessment,
+      });
+
+      // Executive summary must NOT contain unverified framing assertions!
+      expect(report.executiveSummary).not.toContain('Statement framing finding:');
+      expect(report.executiveSummary).not.toContain('Unverified rumor');
+    });
   });
 });

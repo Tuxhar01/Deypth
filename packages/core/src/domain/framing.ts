@@ -192,6 +192,11 @@ export type StatementContextualSpanRef = z.infer<typeof StatementContextualSpanR
  */
 export const StatementFramingEvidenceOutcomeSchema = z.enum([
   'CRYPTOGRAPHICALLY_VERIFIED',
+  'NO_OMISSION_OBSERVED',
+  'SEMANTIC_SUPPORT_UNVERIFIED',
+  'LOW_CREDIBILITY_SOURCE',
+  'CONTRADICTORY_CONTEXTUAL_EVIDENCE',
+  'INSUFFICIENT_CONTEXTUAL_COVERAGE',
   'QUOTE_NOT_IN_SNAPSHOT',
   'SPAN_HASH_MISMATCH',
   'OFFSET_MISMATCH',
@@ -222,6 +227,9 @@ export const StatementFramingAssessmentSchema = z.object({
   explanation: z.string().min(1),
   uncertaintyNotes: z.string().optional(),
   isVerified: z.boolean().default(false),
+  semanticSupportVerified: z.boolean().default(false).optional(),
+  contextualCoverageStatus: z.enum(['ADEQUATE', 'INSUFFICIENT', 'NONE']).default('NONE').optional(),
+  contextualConflictDetected: z.boolean().default(false).optional(),
 });
 
 export type StatementFramingAssessment = z.infer<typeof StatementFramingAssessmentSchema>;

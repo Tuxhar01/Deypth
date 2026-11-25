@@ -523,4 +523,25 @@ describe('POST /api/investigations Endpoint Suite', () => {
     expect(sSkipped?.perClaimStatus?.[claim1Id]).toBe('BUDGET_SKIPPED');
     expect(sSkipped?.perClaimStatus?.[claim2Id]).toBe('BUDGET_SKIPPED');
   });
+
+  it('13. POST /api/investigations serializes statementFraming with full schema validation and provenance', async () => {
+    const pipeline = createMockPipeline();
+    const result = await pipeline.runInvestigation(
+      'The James Webb Space Telescope launched on December 25, 2021.',
+    );
+
+    const formatted = formatFrontendResponse({
+      requestId: 'req-framing-test',
+      submittedText: 'The James Webb Space Telescope launched on December 25, 2021.',
+      durationMs: 120,
+      result,
+      modelProvenance: { requestedModel: 'gemini-1.5-pro', actualModel: 'gemini-1.5-pro' },
+    });
+
+    const parsed = InvestigationResponseSchema.parse(formatted);
+    expect(parsed.statementFraming).toBeDefined();
+    expect(parsed.statementFraming?.statement).toContain('James Webb Space Telescope');
+    expect(parsed.statementFraming?.framingClassification).toBeDefined();
+    expect(parsed.statementFraming?.evidenceOutcome).toBeDefined();
+  });
 });

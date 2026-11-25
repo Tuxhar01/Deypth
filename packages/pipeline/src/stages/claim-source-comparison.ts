@@ -616,6 +616,15 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
     // 1. Identify sources with missing snapshots and record diagnostics
     const eligibleSources: EvidenceSource[] = [];
     for (const source of input.sources) {
+      // Contextual-only sources are evaluated exclusively in Stage 9B (Statement Framing)
+      // and must not distort atomic claim comparison budgets or diagnostics.
+      const isContextualOnly =
+        source.isContextual === true &&
+        (!source.discoveredForClaimIds || source.discoveredForClaimIds.length === 0);
+      if (isContextualOnly) {
+        continue;
+      }
+
       if (!this.snapshotsBySourceId.has(source.id)) {
         console.warn(
           JSON.stringify({

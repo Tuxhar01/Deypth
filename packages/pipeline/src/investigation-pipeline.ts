@@ -369,14 +369,14 @@ export class InvestigationPipeline {
     const uncertaintyNotes =
       uncertaintyList.length > 0 ? Array.from(new Set(uncertaintyList)).join(' ') : undefined;
 
-    // Stage 9b: Statement Framing Synthesis
-    const framingStage = new StatementFramingStage(
-      this.llmProvider,
-      collectionStage.snapshotsBySourceId,
-    );
-    const { assessment: statementFraming } = await recordStage(
-      'STATEMENT_FRAMING_SYNTHESIS',
-      async () =>
+    // Stage 9b: Statement Framing Synthesis with fault isolation
+    let statementFraming: StatementFramingAssessment;
+    try {
+      const framingStage = new StatementFramingStage(
+        this.llmProvider,
+        collectionStage.snapshotsBySourceId,
+      );
+      const stageOutput = await recordStage('STATEMENT_FRAMING_SYNTHESIS', async () =>
         framingStage.executeStage({
           statement: input.rawContent,
           documentId: document.id,
@@ -385,12 +385,51 @@ export class InvestigationPipeline {
           comparisons: verificationResult.enforcedComparisons,
           verifications: verificationResult.verifications,
         }),
-    );
+      );
+      statementFraming = stageOutput.assessment;
+    } catch (stageErr: unknown) {
+      console.error(
+        JSON.stringify({
+          level: 'ERROR',
+          event: 'STATEMENT_FRAMING_STAGE_FAILURE',
+          error: (stageErr as Error).message,
+          investigationId,
+        }),
+      );
+      statementFraming = {
+        id: crypto.randomUUID(),
+        statement: input.rawContent,
+        documentId: document.id,
+        proposedFraming: 'UNDETERMINED',
+        materialImplication: 'Statement framing undetermined due to processing failure.',
+        evidenceOutcome: 'UNVERIFIED',
+        supportingSourceIds: Array.from(
+          new Set(
+            verificationResult.enforcedComparisons
+              .filter((c) => c.semanticStance === 'SUPPORTS' || c.comparisonStatus === 'VERIFIED')
+              .map((c) => c.sourceId),
+          ),
+        ),
+        contextualSourceIds: [],
+        verifiedSpans: [],
+        framingClassification: 'UNDETERMINED',
+        explanation: `Statement framing synthesis encountered an unexpected stage failure: ${(stageErr as Error).message}`,
+        uncertaintyNotes: 'Internal stage error during statement framing evaluation.',
+        isVerified: false,
+        semanticSupportVerified: false,
+        contextualCoverageStatus: 'INSUFFICIENT',
+        contextualConflictDetected: false,
+      };
+    }
 
     // Stage 10: Report Reconstruction
     const reportStage = new ReportReconstructionStage();
     // Strictly deduplicated unique sources that had at least one completed comparison
     const evaluatedSourceIds = new Set(comparisons.map((c) => c.sourceId));
+    // Atomic sources evaluated for claim comparisons (excluding contextual-only sources)
+    const atomicSources = sources.filter(
+      (s) => !s.isContextual || (s.discoveredForClaimIds && s.discoveredForClaimIds.length > 0),
+    );
 
     const { report } = await recordStage('REPORT_RECONSTRUCTION', async () =>
       reportStage.executeStage({
@@ -408,7 +447,7 @@ export class InvestigationPipeline {
         uncertaintyNotes,
         statementFraming,
         evidenceCoverage: {
-          totalDiscoveredSources: sources.length,
+          totalDiscoveredSources: atomicSources.length,
           evaluatedSources: evaluatedSourceIds.size,
           skippedComparisons: comparisonStage.metrics.skippedComparisons,
           isBudgetExhausted: comparisonStage.metrics.isBudgetExhausted,
