@@ -3,6 +3,7 @@ import { AtomicClaimSchema, ClaimRelationshipSchema } from './claim';
 import { TimelineEventSchema } from './comparison';
 import { ConfidenceAssessmentSchema } from './confidence';
 import { MissingContextGapSchema } from './context-gap';
+import { StatementFramingAssessmentSchema } from './framing';
 import { EvidenceSourceSchema } from './source';
 import {
   CitationRecordSchema,
@@ -49,6 +50,7 @@ export const InvestigationReportSchema = z.object({
   hasSufficientEvidence: z.boolean(),
   uncertaintyNotes: z.string().optional(),
   evidenceCoverage: EvidenceCoverageSchema.optional(),
+  statementFraming: StatementFramingAssessmentSchema.optional(),
   confidence: ConfidenceAssessmentSchema.optional(),
 });
 

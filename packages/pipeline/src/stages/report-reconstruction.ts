@@ -49,6 +49,14 @@ export class ReportReconstructionStage implements IReportGenerator {
       executiveSummary = `Investigation concluded across ${input.claims.length} claim(s) with ${verifiedCitationCount} deterministically verified evidence citation(s). Findings: ${breakdown.join(', ')}.`;
     }
 
+    if (
+      input.statementFraming &&
+      input.statementFraming.framingClassification !== 'ACCURATELY_FRAMED' &&
+      input.statementFraming.framingClassification !== 'UNDETERMINED'
+    ) {
+      executiveSummary += ` Statement framing finding: ${input.statementFraming.framingClassification} (${input.statementFraming.explanation})`;
+    }
+
     // Assemble any supplemental uncertainty notes from sources or claims
     const uncertaintyParts: string[] = [];
     if (input.uncertaintyNotes) {
@@ -86,6 +94,7 @@ export class ReportReconstructionStage implements IReportGenerator {
       hasSufficientEvidence: input.hasSufficientEvidence,
       uncertaintyNotes: combinedUncertainty,
       evidenceCoverage: input.evidenceCoverage,
+      statementFraming: input.statementFraming,
       confidence: {
         calibrationStatus: 'UNCALIBRATED',
         auditRationale:

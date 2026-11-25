@@ -113,6 +113,34 @@ export const EvidenceCoverageSchema = z.object({
 
 export type EvidenceCoverage = z.infer<typeof EvidenceCoverageSchema>;
 
+export const FrontendStatementFramingSchema = z.object({
+  id: z.string().uuid(),
+  statement: z.string(),
+  proposedFraming: z.string(),
+  materialImplication: z.string(),
+  missingContext: z.string().optional(),
+  evidenceOutcome: z.string(),
+  supportingSourceIds: z.array(z.string().uuid()),
+  contextualSourceIds: z.array(z.string().uuid()),
+  verifiedSpans: z.array(
+    z.object({
+      sourceId: z.string().uuid(),
+      sourceUrl: z.string(),
+      spanId: z.string().uuid(),
+      exactText: z.string(),
+      startOffset: z.number().int().nonnegative(),
+      endOffset: z.number().int().positive(),
+      isVerified: z.boolean(),
+    }),
+  ),
+  framingClassification: z.string(),
+  explanation: z.string(),
+  uncertaintyNotes: z.string().optional(),
+  isVerified: z.boolean(),
+});
+
+export type FrontendStatementFraming = z.infer<typeof FrontendStatementFramingSchema>;
+
 /**
  * Stable, versioned response contract for POST /api/investigations.
  */
@@ -131,6 +159,7 @@ export const InvestigationResponseSchema = z.object({
   citations: z.array(FrontendVerifiedCitationSchema),
   uncertaintyNotes: z.string().optional(),
   evidenceCoverage: EvidenceCoverageSchema.optional(),
+  statementFraming: FrontendStatementFramingSchema.optional(),
   hasSufficientEvidence: z.boolean(),
   persisted: z.boolean(),
   persistenceStatus: z.string(),

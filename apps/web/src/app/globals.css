@@ -1504,6 +1504,164 @@ a {
   padding: 1.75rem;
 }
 
+/* Overall Statement Framing Card */
+.statement-framing-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-medium);
+  border-radius: 0.875rem;
+  padding: 1.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.statement-framing-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.statement-framing-badge-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.badge-framing-misleading_omission,
+.badge-framing-distorted_denominator,
+.badge-framing-decontextualized,
+.badge-framing-exaggerated_magnitude {
+  background: rgba(239, 68, 68, 0.15);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 0.75rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 0.375rem;
+}
+
+.badge-framing-accurately_framed {
+  background: rgba(34, 197, 94, 0.15);
+  color: #4ade80;
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 0.75rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 0.375rem;
+}
+
+.badge-framing-undetermined {
+  background: rgba(148, 163, 184, 0.15);
+  color: #94a3b8;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 0.75rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 0.375rem;
+}
+
+.statement-framing-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.statement-framing-implication {
+  font-size: 0.95rem;
+  font-style: italic;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin: 0;
+}
+
+.statement-framing-explanation {
+  font-size: 0.95rem;
+  color: var(--text-primary);
+  line-height: 1.55;
+  margin: 0;
+}
+
+.statement-framing-omission-box {
+  background: rgba(239, 68, 68, 0.08);
+  border-left: 3px solid #ef4444;
+  border-radius: 0.375rem;
+  padding: 0.875rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.omission-box-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #f87171;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.omission-box-text {
+  font-size: 0.9rem;
+  color: #fca5a5;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.statement-framing-spans {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.contextual-quotes-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.contextual-quote-item {
+  background: var(--bg-deep);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.5rem;
+  padding: 0.75rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.contextual-quote-text {
+  font-size: 0.9rem;
+  color: #ffffff;
+  font-style: italic;
+  margin: 0;
+  line-height: 1.45;
+}
+
+.contextual-quote-source {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.contextual-quote-source a {
+  color: var(--accent-cyan);
+  text-decoration: underline;
+}
+
+.statement-framing-uncertainty {
+  background: rgba(234, 179, 8, 0.08);
+  border-left: 3px solid #eab308;
+  border-radius: 0.375rem;
+  padding: 0.75rem 1rem;
+}
+
 .assessment-hierarchy-strip {
   background: var(--bg-deep);
   border: 1px solid var(--border-subtle);

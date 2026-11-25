@@ -11,6 +11,7 @@ import type {
   PipelineRun,
   PipelineStageName,
   StageExecutionRecord,
+  StatementFramingAssessment,
 } from '@ghostwriter/core';
 
 export interface InvestigationEntity {
@@ -18,6 +19,7 @@ export interface InvestigationEntity {
   targetClaimOrEvent: string;
   status: 'CREATED' | 'IN_PROGRESS' | 'COMPLETED' | 'FAILED' | 'ARCHIVED';
   metadata: Record<string, unknown>;
+  statementFraming?: StatementFramingAssessment | null;
   createdAt: string;
   updatedAt: string;
 }

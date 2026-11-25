@@ -801,4 +801,61 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
     expect(html).toContain('Evaluation Failed');
     expect(html).toContain('badge-eval-failed');
   });
+
+  // 25. Overall Statement Framing Section Rendering
+  it('25. Overall Statement Framing Section: renders framing classification, explanation, missing context, verified quotes and uncertainty', () => {
+    const framingResponse: InvestigationResponse = {
+      ...mockCompletedResponse,
+      statementFraming: {
+        id: 'f1111111-1111-4111-8111-111111111111',
+        statement: 'The Titanic carried 20 lifeboats exceeding regulations.',
+        proposedFraming: 'MISLEADING_OMISSION',
+        materialImplication:
+          'Implies lifeboats were sufficient for all passengers and crew on board.',
+        missingContext:
+          'The 20 lifeboats only accommodated 1,178 of the 2,224 people on board, leaving over 1,000 without lifeboat capacity.',
+        evidenceOutcome: 'CRYPTOGRAPHICALLY_VERIFIED',
+        supportingSourceIds: [mockSource.id],
+        contextualSourceIds: [mockSource.id],
+        verifiedSpans: [
+          {
+            sourceId: mockSource.id,
+            sourceUrl: mockSource.url,
+            spanId: 's1111111-1111-4111-8111-111111111111',
+            exactText: 'total lifeboat capacity of 1,178 for 2,224 persons aboard',
+            startOffset: 100,
+            endOffset: 156,
+            isVerified: true,
+          },
+        ],
+        framingClassification: 'MISLEADING_OMISSION',
+        explanation:
+          'While the ship technically exceeded outdated 1894 regulations, carrying only 1,178 lifeboat seats for over 2,200 people created a catastrophic 50% capacity deficit.',
+        uncertaintyNotes: 'Board of Trade regulations were updated in 1914 following the inquiry.',
+        isVerified: true,
+      },
+    };
+
+    const html = renderToString(
+      React.createElement(InvestigationSummary, {
+        response: framingResponse,
+        onReset: () => {},
+      }),
+    );
+
+    expect(html).toContain('Overall Statement Framing');
+    expect(html).toContain('DOCUMENT-LEVEL FRAMING SYNTHESIS');
+    expect(html).toContain('badge-framing-misleading_omission');
+    expect(html).toContain('MISLEADING OMISSION');
+    expect(html).toContain('CRYPTOGRAPHICALLY VERIFIED');
+    expect(html).toContain('Cryptographically Verified');
+    expect(html).toContain(
+      'Implies lifeboats were sufficient for all passengers and crew on board.',
+    );
+    expect(html).toContain('catastrophic 50% capacity deficit');
+    expect(html).toContain('Material Missing Context / Baseline:');
+    expect(html).toContain('The 20 lifeboats only accommodated 1,178');
+    expect(html).toContain('total lifeboat capacity of 1,178 for 2,224 persons aboard');
+    expect(html).toContain('Board of Trade regulations were updated in 1914');
+  });
 });

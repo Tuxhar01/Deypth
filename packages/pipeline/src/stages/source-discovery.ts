@@ -89,6 +89,71 @@ Generate 1 to 2 targeted, neutral web search queries to find official records, p
       }
     }
 
+    // Contextual query generation for document/statement framing (missing denominators, qualifiers, baselines)
+    if (input.statement && input.statement.trim().length > 0) {
+      const maxContextual = input.maxContextualQueries ?? 2;
+      const contextPrompt = `You are an investigative search strategist evaluating the completeness and framing of a statement.
+Given the overall statement being investigated:
+"${input.statement}"
+
+Generate 1 to 2 targeted, neutral web search queries to find essential contextual baselines, denominators, total capacities, or qualifying conditions that may be omitted from the statement.`;
+
+      const schemaDescription = `{
+  "queries": ["string (concise search query)"]
+}`;
+
+      let contextualQueries: string[] = [];
+      try {
+        const res = await this.llmProvider.generateStructured<QueryGenResponse>(
+          contextPrompt,
+          schemaDescription,
+          { temperature: 0 },
+        );
+        contextualQueries =
+          res.queries?.filter((q: string) => typeof q === 'string' && q.trim().length > 0) ?? [];
+      } catch {
+        contextualQueries = [];
+      }
+
+      contextualQueries = contextualQueries.slice(0, maxContextual);
+      const maxCandidatesPerContextQuery = 2;
+
+      for (const query of contextualQueries) {
+        try {
+          const searchResults = await this.searchProvider.search(
+            query,
+            maxCandidatesPerContextQuery,
+          );
+          for (let i = 0; i < searchResults.length; i++) {
+            if (i >= maxCandidatesPerContextQuery) break;
+            const res = searchResults[i]!;
+
+            // Strict SSRF guard check on discovered candidate URL
+            const ssrfCheck = validateUrlForSsrf(res.url);
+            if (!ssrfCheck.isSafe) {
+              continue;
+            }
+
+            candidates.push({
+              id: crypto.randomUUID(),
+              queryUsed: query,
+              candidateUrl: res.url,
+              searchEngineRank: i + 1,
+              snippet: res.snippet || '',
+              discoveredAt: new Date().toISOString(),
+              origin: 'EXTERNAL_UNTRUSTED',
+              isContextual: true,
+            });
+          }
+        } catch (err: unknown) {
+          if (err instanceof SearchAuthError) {
+            throw err;
+          }
+          console.warn(`Contextual search failed for query "${query}":`, (err as Error).message);
+        }
+      }
+    }
+
     return { candidates };
   }
 

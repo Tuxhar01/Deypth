@@ -9,4 +9,5 @@ export * from './stages/source-quality-analysis';
 export * from './stages/claim-source-comparison';
 export * from './stages/missing-context-detection';
 export * from './stages/deterministic-verification';
+export * from './stages/statement-framing';
 export * from './stages/report-reconstruction';

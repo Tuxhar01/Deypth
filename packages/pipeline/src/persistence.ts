@@ -9,6 +9,7 @@ import type {
   EvidenceSpan,
   MissingContextGap,
   PipelineRun,
+  StatementFramingAssessment,
 } from '@ghostwriter/core';
 import { createRepositories, type IDatabaseClient, type IDatabaseSession } from '@ghostwriter/db';
 
@@ -26,6 +27,7 @@ export interface PersistencePayload {
   comparisons: ClaimSourceComparison[];
   contextGaps: MissingContextGap[];
   pipelineRun: PipelineRun;
+  statementFraming?: StatementFramingAssessment;
 }
 
 export interface PersistenceResult {
@@ -60,6 +62,7 @@ export async function persistInvestigation(
           claimsCount: payload.claims.length,
           citationsCount: payload.citations.length,
         },
+        statementFraming: payload.statementFraming,
       });
 
       // 2. Input document

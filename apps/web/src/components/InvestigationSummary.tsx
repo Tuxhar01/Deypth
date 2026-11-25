@@ -154,6 +154,83 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
             <p className="summary-paragraph">{response.summary}</p>
           </div>
 
+          {/* Overall Statement Framing Section */}
+          {response.statementFraming && (
+            <div className="statement-framing-card" data-testid="statement-framing-section">
+              <div className="card-header-clean">
+                <span className="eyebrow-mini">DOCUMENT-LEVEL FRAMING SYNTHESIS</span>
+                <h3 className="section-title">Overall Statement Framing</h3>
+              </div>
+
+              <div className="statement-framing-body">
+                <div className="statement-framing-badge-row">
+                  <span className="hierarchy-sublabel">Framing Verdict:</span>
+                  <span
+                    className={`badge-status badge-framing-${response.statementFraming.framingClassification.toLowerCase()}`}
+                  >
+                    {response.statementFraming.framingClassification.replace(/_/g, ' ')}
+                  </span>
+                  <span className="badge-status badge-info">
+                    {response.statementFraming.evidenceOutcome.replace(/_/g, ' ')}
+                  </span>
+                  {response.statementFraming.isVerified && (
+                    <span className="badge-status badge-success">Cryptographically Verified</span>
+                  )}
+                </div>
+
+                <div className="statement-framing-block">
+                  <span className="hierarchy-sublabel">Original Statement Implication:</span>
+                  <p className="statement-framing-implication">
+                    {response.statementFraming.materialImplication}
+                  </p>
+                </div>
+
+                <div className="statement-framing-block">
+                  <span className="hierarchy-sublabel">Framing Assessment &amp; Explanation:</span>
+                  <p className="statement-framing-explanation">
+                    {response.statementFraming.explanation}
+                  </p>
+                </div>
+
+                {response.statementFraming.missingContext && (
+                  <div className="statement-framing-omission-box">
+                    <span className="omission-box-label">Material Missing Context / Baseline:</span>
+                    <p className="omission-box-text">{response.statementFraming.missingContext}</p>
+                  </div>
+                )}
+
+                {response.statementFraming.verifiedSpans &&
+                  response.statementFraming.verifiedSpans.length > 0 && (
+                    <div className="statement-framing-spans">
+                      <span className="hierarchy-sublabel">Verified Contextual Quotes:</span>
+                      <ul className="contextual-quotes-list">
+                        {response.statementFraming.verifiedSpans.map((span) => (
+                          <li key={span.spanId} className="contextual-quote-item">
+                            <blockquote className="contextual-quote-text">
+                              &ldquo;{span.exactText}&rdquo;
+                            </blockquote>
+                            <span className="contextual-quote-source">
+                              Source:{' '}
+                              <a href={span.sourceUrl} target="_blank" rel="noopener noreferrer">
+                                {span.sourceUrl}
+                              </a>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                {response.statementFraming.uncertaintyNotes && (
+                  <div className="statement-framing-uncertainty">
+                    <span className="hierarchy-sublabel">Uncertainty &amp; Boundary Notes:</span>
+                    <p className="uncertainty-text">{response.statementFraming.uncertaintyNotes}</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Extracted Claims Section */}
           <div className="claims-section">
             <div className="section-header-clean">

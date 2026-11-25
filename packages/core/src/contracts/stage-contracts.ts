@@ -3,6 +3,7 @@ import { AtomicClaimSchema, ClaimRelationshipSchema } from '../domain/claim';
 import { ClaimSourceComparisonSchema, TimelineEventSchema } from '../domain/comparison';
 import { MissingContextGapSchema } from '../domain/context-gap';
 import { DocumentRecordSchema } from '../domain/document';
+import { StatementFramingAssessmentSchema } from '../domain/framing';
 import { InvestigationInputSchema } from '../domain/investigation';
 import { PipelineErrorSchema } from '../domain/pipeline-run';
 import {
@@ -72,7 +73,9 @@ export type ClaimRelationshipAnalysisOutput = z.infer<typeof ClaimRelationshipAn
 export const SourceDiscoveryInputSchema = z.object({
   claimIds: z.array(z.string().uuid()),
   claims: z.array(AtomicClaimSchema),
+  statement: z.string().optional(),
   maxCandidatesPerClaim: z.number().int().positive().default(5),
+  maxContextualQueries: z.number().int().positive().default(2).optional(),
 });
 export type SourceDiscoveryInput = z.infer<typeof SourceDiscoveryInputSchema>;
 
@@ -182,6 +185,24 @@ export const DeterministicVerificationOutputSchema = z.object({
 export type DeterministicVerificationOutput = z.infer<typeof DeterministicVerificationOutputSchema>;
 
 // ============================================================================
+// STAGE 9B: STATEMENT FRAMING CONTRACT
+// ============================================================================
+export const StatementFramingInputSchema = z.object({
+  statement: z.string().min(1),
+  documentId: z.string().uuid().optional(),
+  claims: z.array(AtomicClaimSchema),
+  sources: z.array(EvidenceSourceSchema),
+  comparisons: z.array(ClaimSourceComparisonSchema),
+  verifications: z.array(DeterministicVerificationRecordSchema),
+});
+export type StatementFramingInput = z.infer<typeof StatementFramingInputSchema>;
+
+export const StatementFramingOutputSchema = z.object({
+  assessment: StatementFramingAssessmentSchema,
+});
+export type StatementFramingOutput = z.infer<typeof StatementFramingOutputSchema>;
+
+// ============================================================================
 // STAGE 10: REPORT RECONSTRUCTION CONTRACT
 // ============================================================================
 export const ReportReconstructionInputSchema = z.object({
@@ -198,6 +219,7 @@ export const ReportReconstructionInputSchema = z.object({
   hasSufficientEvidence: z.boolean(),
   uncertaintyNotes: z.string().optional(),
   evidenceCoverage: EvidenceCoverageSchema.optional(),
+  statementFraming: StatementFramingAssessmentSchema.optional(),
 });
 export type ReportReconstructionInput = z.infer<typeof ReportReconstructionInputSchema>;
 

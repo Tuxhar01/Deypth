@@ -6,6 +6,7 @@ import type {
   PipelineRun,
   PipelineStageName,
   StageExecutionRecord,
+  StatementFramingAssessment,
 } from '@ghostwriter/core';
 import type { IDatabaseClient } from '@ghostwriter/db';
 import {
@@ -30,6 +31,7 @@ import { MissingContextDetectionStage } from './stages/missing-context-detection
 import { ReportReconstructionStage } from './stages/report-reconstruction';
 import { SourceDiscoveryStage } from './stages/source-discovery';
 import { SourceQualityAnalysisStage } from './stages/source-quality-analysis';
+import { StatementFramingStage } from './stages/statement-framing';
 import { persistInvestigation } from './persistence';
 
 export interface InvestigationPipelineOptions {
@@ -52,6 +54,7 @@ export interface InvestigationExecutionResult {
   pipelineRun: PipelineRun;
   diagnostics?: SafeComparisonDiagnostic[];
   comparisonMetrics?: ClaimSourceComparisonMetrics;
+  statementFraming?: StatementFramingAssessment;
 }
 
 export interface InvestigationRunOptions {
@@ -202,6 +205,7 @@ export class InvestigationPipeline {
       discoveryStage.executeStage({
         claimIds: claims.map((c) => c.id),
         claims,
+        statement: document.rawContent,
         maxCandidatesPerClaim: this.maxCandidatesPerClaim,
       }),
     );
@@ -365,6 +369,24 @@ export class InvestigationPipeline {
     const uncertaintyNotes =
       uncertaintyList.length > 0 ? Array.from(new Set(uncertaintyList)).join(' ') : undefined;
 
+    // Stage 9b: Statement Framing Synthesis
+    const framingStage = new StatementFramingStage(
+      this.llmProvider,
+      collectionStage.snapshotsBySourceId,
+    );
+    const { assessment: statementFraming } = await recordStage(
+      'STATEMENT_FRAMING_SYNTHESIS',
+      async () =>
+        framingStage.executeStage({
+          statement: input.rawContent,
+          documentId: document.id,
+          claims: verificationResult.updatedClaims,
+          sources,
+          comparisons: verificationResult.enforcedComparisons,
+          verifications: verificationResult.verifications,
+        }),
+    );
+
     // Stage 10: Report Reconstruction
     const reportStage = new ReportReconstructionStage();
     // Strictly deduplicated unique sources that had at least one completed comparison
@@ -384,6 +406,7 @@ export class InvestigationPipeline {
         timelineEvents: [],
         hasSufficientEvidence,
         uncertaintyNotes,
+        statementFraming,
         evidenceCoverage: {
           totalDiscoveredSources: sources.length,
           evaluatedSources: evaluatedSourceIds.size,
@@ -413,6 +436,7 @@ export class InvestigationPipeline {
         comparisons: verificationResult.enforcedComparisons,
         contextGaps,
         pipelineRun,
+        statementFraming,
       },
       this.dbClient,
     );
@@ -426,6 +450,7 @@ export class InvestigationPipeline {
       pipelineRun,
       diagnostics: comparisonStage.diagnostics,
       comparisonMetrics: comparisonStage.metrics,
+      statementFraming,
     };
   }
 }

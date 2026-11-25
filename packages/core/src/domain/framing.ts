@@ -156,3 +156,72 @@ export function extractFramingMetadata(
     isVerified,
   };
 }
+
+/**
+ * Final framing classification for the overall statement / document.
+ */
+export const StatementFramingClassificationSchema = z.enum([
+  'ACCURATELY_FRAMED',
+  'MISLEADING_OMISSION',
+  'DECONTEXTUALIZED',
+  'EXAGGERATED_MAGNITUDE',
+  'DISTORTED_DENOMINATOR',
+  'UNDETERMINED',
+]);
+
+export type StatementFramingClassification = z.infer<typeof StatementFramingClassificationSchema>;
+
+/**
+ * Deterministically verified contextual span citation.
+ */
+export const StatementContextualSpanRefSchema = z.object({
+  sourceId: z.string().uuid(),
+  sourceUrl: z.string().url(),
+  spanId: z.string().uuid(),
+  exactText: z.string().min(1),
+  startOffset: z.number().int().nonnegative(),
+  endOffset: z.number().int().positive(),
+  isVerified: z.boolean(),
+  verificationAuditLog: z.string().optional(),
+});
+
+export type StatementContextualSpanRef = z.infer<typeof StatementContextualSpanRefSchema>;
+
+/**
+ * Deterministic evidence verification status for statement-level framing.
+ */
+export const StatementFramingEvidenceOutcomeSchema = z.enum([
+  'CRYPTOGRAPHICALLY_VERIFIED',
+  'QUOTE_NOT_IN_SNAPSHOT',
+  'SPAN_HASH_MISMATCH',
+  'OFFSET_MISMATCH',
+  'SOURCE_UNREACHABLE',
+  'INSUFFICIENT_EVIDENCE',
+  'UNVERIFIED',
+]);
+
+export type StatementFramingEvidenceOutcome = z.infer<typeof StatementFramingEvidenceOutcomeSchema>;
+
+/**
+ * Structured, evidence-grounded document-level framing assessment.
+ * Evaluates whether an original statement conveys a materially misleading implication
+ * even when its atomic subclaims are individually factually accurate.
+ */
+export const StatementFramingAssessmentSchema = z.object({
+  id: z.string().uuid(),
+  statement: z.string().min(1),
+  documentId: z.string().uuid().optional(),
+  proposedFraming: ProposedFramingCategorySchema,
+  materialImplication: z.string().min(1),
+  missingContext: z.string().optional(),
+  evidenceOutcome: StatementFramingEvidenceOutcomeSchema,
+  supportingSourceIds: z.array(z.string().uuid()).default([]),
+  contextualSourceIds: z.array(z.string().uuid()).default([]),
+  verifiedSpans: z.array(StatementContextualSpanRefSchema).default([]),
+  framingClassification: StatementFramingClassificationSchema,
+  explanation: z.string().min(1),
+  uncertaintyNotes: z.string().optional(),
+  isVerified: z.boolean().default(false),
+});
+
+export type StatementFramingAssessment = z.infer<typeof StatementFramingAssessmentSchema>;

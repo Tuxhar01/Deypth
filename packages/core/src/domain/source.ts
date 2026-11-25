@@ -76,13 +76,14 @@ export type SourceQualityClassification = z.infer<typeof SourceQualityClassifica
  */
 export const DiscoveredSourceCandidateSchema = z.object({
   id: z.string().uuid(),
-  claimId: z.string().uuid(),
+  claimId: z.string().uuid().optional(),
   queryUsed: z.string().min(1),
   candidateUrl: z.string().url(),
   searchEngineRank: z.number().int().positive(),
   snippet: z.string(),
   discoveredAt: z.string().datetime(),
   origin: ContentOriginSchema.default('EXTERNAL_UNTRUSTED'),
+  isContextual: z.boolean().default(false).optional(),
 });
 
 export type DiscoveredSourceCandidate = z.infer<typeof DiscoveredSourceCandidateSchema>;
@@ -107,6 +108,7 @@ export const EvidenceSourceSchema = z.object({
   lineage: SourceLineageSchema.optional(),
   quality: SourceQualityClassificationSchema.optional(),
   discoveredForClaimIds: z.array(z.string().uuid()).default([]).optional(),
+  isContextual: z.boolean().default(false).optional(),
 });
 
 export type EvidenceSource = z.infer<typeof EvidenceSourceSchema>;

@@ -1,23 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import type { ClaimSourceComparison } from '@ghostwriter/core';
+import type { ClaimSourceComparison, StatementFramingAssessment } from '@ghostwriter/core';
 import { createTestDatabase } from './test-utils';
 import { PgComparisonGapRepository } from '../src/repositories/pg-verification-repo';
+import { PgInvestigationRepository } from '../src/repositories/pg-investigation-repo';
 
 describe('Database Migration Engine', () => {
-  it('applies migrations in sequence from an empty database (001 followed by 002)', async () => {
+  it('applies migrations in sequence from an empty database (001, 002, 003)', async () => {
     const { client, runner, cleanup } = await createTestDatabase();
     try {
       // 1. Initial run on empty database
       const result1 = await runner.runMigrations();
-      expect(result1.applied.length).toBe(2);
+      expect(result1.applied.length).toBe(3);
       expect(result1.applied[0]).toContain('initial_schema');
       expect(result1.applied[1]).toContain('framing_metadata');
+      expect(result1.applied[2]).toContain('statement_framing');
       expect(result1.alreadyApplied).toHaveLength(0);
 
-      // Verify schema_migrations table was populated with both versions
+      // Verify schema_migrations table was populated with all three versions
       const applied = await runner.getAppliedVersions();
       expect(applied.has(1)).toBe(true);
       expect(applied.has(2)).toBe(true);
+      expect(applied.has(3)).toBe(true);
 
       // Verify essential tables exist
       const res = await client.query<{ table_name: string }>(
@@ -46,6 +49,13 @@ describe('Database Migration Engine', () => {
          WHERE table_name = 'claim_source_comparisons' AND column_name = 'framing_metadata';`,
       );
       expect(colRes.rows).toHaveLength(1);
+
+      // Verify column statement_framing exists on investigations
+      const colRes2 = await client.query<{ column_name: string }>(
+        `SELECT column_name FROM information_schema.columns 
+         WHERE table_name = 'investigations' AND column_name = 'statement_framing';`,
+      );
+      expect(colRes2.rows).toHaveLength(1);
     } finally {
       await cleanup();
     }
@@ -123,16 +133,18 @@ describe('Database Migration Engine', () => {
         ],
       );
 
-      // Step 3: Upgrade database by running all migrations (executing migration 002)
+      // Step 3: Upgrade database by running all migrations (executing migrations 002 and 003)
       const step2Result = await runner.runMigrations();
-      expect(step2Result.applied).toHaveLength(1);
+      expect(step2Result.applied).toHaveLength(2);
       expect(step2Result.applied[0]).toContain('framing_metadata');
+      expect(step2Result.applied[1]).toContain('statement_framing');
       expect(step2Result.alreadyApplied).toHaveLength(1);
       expect(step2Result.alreadyApplied[0]).toContain('initial_schema');
 
       const appliedAfterStep2 = await runner.getAppliedVersions();
       expect(appliedAfterStep2.has(1)).toBe(true);
       expect(appliedAfterStep2.has(2)).toBe(true);
+      expect(appliedAfterStep2.has(3)).toBe(true);
 
       // Step 4: Verify legacy record has NULL framing_metadata and is read seamlessly via repository
       const repo = new PgComparisonGapRepository(client);
@@ -186,10 +198,42 @@ describe('Database Migration Engine', () => {
       expect(retrievedNew?.framingMetadata?.verificationOutcome).toBe('VERIFIED_MATERIAL_OMISSION');
       expect(retrievedNew?.framingMetadata?.isVerified).toBe(true);
 
-      // Step 7: Verify idempotency after upgrade (running again applies 0)
+      // Step 7: Verify saving and loading investigation with statementFraming
+      const invRepo = new PgInvestigationRepository(client);
+      const invWithFramingId = '66666666-6666-4666-8666-666666666666';
+      const mockStatementFraming: StatementFramingAssessment = {
+        id: '77777777-7777-4777-8777-777777777777',
+        statement: 'Test statement for framing persistence',
+        proposedFraming: 'MISLEADING_OMISSION',
+        materialImplication: 'Crucial context omitted.',
+        evidenceOutcome: 'CRYPTOGRAPHICALLY_VERIFIED',
+        supportingSourceIds: [sourceId],
+        contextualSourceIds: [],
+        verifiedSpans: [],
+        framingClassification: 'MISLEADING_OMISSION',
+        explanation: 'Verified omission of vital safety capacity context.',
+        isVerified: true,
+      };
+
+      await invRepo.createInvestigation({
+        id: invWithFramingId,
+        targetClaimOrEvent: 'Test statement for framing persistence',
+        status: 'COMPLETED',
+        metadata: {},
+        statementFraming: mockStatementFraming,
+      });
+
+      const retrievedInv = await invRepo.findInvestigationById(invWithFramingId);
+      expect(retrievedInv).toBeDefined();
+      expect(retrievedInv?.statementFraming).toBeDefined();
+      expect(retrievedInv?.statementFraming?.framingClassification).toBe('MISLEADING_OMISSION');
+      expect(retrievedInv?.statementFraming?.evidenceOutcome).toBe('CRYPTOGRAPHICALLY_VERIFIED');
+      expect(retrievedInv?.statementFraming?.isVerified).toBe(true);
+
+      // Step 8: Verify idempotency after upgrade (running again applies 0)
       const step3Result = await runner.runMigrations();
       expect(step3Result.applied).toHaveLength(0);
-      expect(step3Result.alreadyApplied).toHaveLength(2);
+      expect(step3Result.alreadyApplied).toHaveLength(3);
     } finally {
       await cleanup();
     }

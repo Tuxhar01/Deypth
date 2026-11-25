@@ -33,13 +33,19 @@ export class EvidenceCollectionStage implements IEvidenceCollector {
 
     // Map normalized candidate URL to set of claim IDs that requested it
     const claimIdsByNormUrl = new Map<string, Set<string>>();
+    const contextualUrls = new Set<string>();
     if (input.candidates) {
       for (const cand of input.candidates) {
         const norm = normalizeUrl(cand.candidateUrl);
-        if (!claimIdsByNormUrl.has(norm)) {
-          claimIdsByNormUrl.set(norm, new Set());
+        if (cand.claimId) {
+          if (!claimIdsByNormUrl.has(norm)) {
+            claimIdsByNormUrl.set(norm, new Set());
+          }
+          claimIdsByNormUrl.get(norm)!.add(cand.claimId);
         }
-        claimIdsByNormUrl.get(norm)!.add(cand.claimId);
+        if (cand.isContextual) {
+          contextualUrls.add(norm);
+        }
       }
     }
 
@@ -70,6 +76,7 @@ export class EvidenceCollectionStage implements IEvidenceCollector {
 
           const norm = normalizeUrl(fetched.url);
           const discoveredForClaimIds = Array.from(claimIdsByNormUrl.get(norm) ?? []);
+          const isContextual = contextualUrls.has(norm);
 
           const source: EvidenceSource = {
             id: sourceId,
@@ -80,6 +87,7 @@ export class EvidenceCollectionStage implements IEvidenceCollector {
             origin: 'EXTERNAL_UNTRUSTED',
             trustTier: 'UNKNOWN_UNVERIFIED',
             discoveredForClaimIds,
+            isContextual,
           };
 
           sources.push(source);

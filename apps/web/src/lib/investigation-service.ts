@@ -243,6 +243,40 @@ export function formatFrontendResponse(params: {
           isBudgetExhausted: report.evidenceCoverage.isBudgetExhausted,
         }
       : undefined,
+    statementFraming:
+      (report.statementFraming ?? result.statementFraming)
+        ? {
+            id: (report.statementFraming ?? result.statementFraming)!.id,
+            statement: (report.statementFraming ?? result.statementFraming)!.statement,
+            proposedFraming: (report.statementFraming ?? result.statementFraming)!.proposedFraming,
+            materialImplication: (report.statementFraming ?? result.statementFraming)!
+              .materialImplication,
+            missingContext:
+              (report.statementFraming ?? result.statementFraming)!.missingContext ?? undefined,
+            evidenceOutcome: (report.statementFraming ?? result.statementFraming)!.evidenceOutcome,
+            supportingSourceIds: (report.statementFraming ?? result.statementFraming)!
+              .supportingSourceIds,
+            contextualSourceIds: (report.statementFraming ?? result.statementFraming)!
+              .contextualSourceIds,
+            verifiedSpans: (report.statementFraming ?? result.statementFraming)!.verifiedSpans.map(
+              (v) => ({
+                sourceId: v.sourceId,
+                sourceUrl: v.sourceUrl,
+                spanId: v.spanId,
+                exactText: v.exactText,
+                startOffset: v.startOffset,
+                endOffset: v.endOffset,
+                isVerified: v.isVerified,
+              }),
+            ),
+            framingClassification: (report.statementFraming ?? result.statementFraming)!
+              .framingClassification,
+            explanation: (report.statementFraming ?? result.statementFraming)!.explanation,
+            uncertaintyNotes:
+              (report.statementFraming ?? result.statementFraming)!.uncertaintyNotes ?? undefined,
+            isVerified: (report.statementFraming ?? result.statementFraming)!.isVerified,
+          }
+        : undefined,
     hasSufficientEvidence: report.hasSufficientEvidence,
     persisted: result.persisted,
     persistenceStatus: result.persistenceStatus,

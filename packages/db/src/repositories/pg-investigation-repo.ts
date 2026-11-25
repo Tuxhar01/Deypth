@@ -25,16 +25,24 @@ export class PgInvestigationRepository implements IInvestigationRepository {
     inv: Omit<InvestigationEntity, 'createdAt' | 'updatedAt'>,
   ): Promise<InvestigationEntity> {
     const res = await this.session.query<InvestigationEntity>(
-      `INSERT INTO investigations (id, target_claim_or_event, status, metadata, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, NOW(), NOW())
+      `INSERT INTO investigations (id, target_claim_or_event, status, metadata, statement_framing, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
        ON CONFLICT (id) DO UPDATE SET
          target_claim_or_event = EXCLUDED.target_claim_or_event,
          status = EXCLUDED.status,
          metadata = EXCLUDED.metadata,
+         statement_framing = EXCLUDED.statement_framing,
          updated_at = NOW()
        RETURNING id, target_claim_or_event as "targetClaimOrEvent", status, metadata, 
+                 statement_framing as "statementFraming",
                  created_at as "createdAt", updated_at as "updatedAt";`,
-      [inv.id, inv.targetClaimOrEvent, inv.status, JSON.stringify(inv.metadata ?? {})],
+      [
+        inv.id,
+        inv.targetClaimOrEvent,
+        inv.status,
+        JSON.stringify(inv.metadata ?? {}),
+        inv.statementFraming ? JSON.stringify(inv.statementFraming) : null,
+      ],
     );
 
     return res.rows[0]!;
@@ -43,6 +51,7 @@ export class PgInvestigationRepository implements IInvestigationRepository {
   async findInvestigationById(id: string): Promise<InvestigationEntity | null> {
     const res = await this.session.query<InvestigationEntity>(
       `SELECT id, target_claim_or_event as "targetClaimOrEvent", status, metadata, 
+              statement_framing as "statementFraming",
               created_at as "createdAt", updated_at as "updatedAt"
        FROM investigations WHERE id = $1;`,
       [id],
@@ -76,6 +85,7 @@ export class PgInvestigationRepository implements IInvestigationRepository {
   async listInvestigations(limit = 20): Promise<InvestigationEntity[]> {
     const res = await this.session.query<InvestigationEntity>(
       `SELECT id, target_claim_or_event as "targetClaimOrEvent", status, metadata, 
+              statement_framing as "statementFraming",
               created_at as "createdAt", updated_at as "updatedAt"
        FROM investigations ORDER BY created_at DESC LIMIT $1;`,
       [limit],
