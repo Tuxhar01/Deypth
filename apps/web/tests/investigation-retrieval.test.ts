@@ -128,4 +128,70 @@ describe('Investigation Retrieval & Demo Gallery', () => {
       expect(successOutcome.investigation.submittedText).toBe('Private Proprietary Claim');
     }
   });
+
+  it('denies retrieval for legacy or untokenized database records without valid accessTokenHash', async () => {
+    const legacyId = '77777777-7777-4777-8777-777777777777';
+    const malformedId = '66666666-6666-4666-8666-666666666666';
+
+    const mockClient = {
+      query: vi.fn(async (sql: string, params?: unknown[]) => {
+        if (sql.includes('FROM investigations WHERE id =')) {
+          if (params?.[0] === legacyId) {
+            return {
+              rows: [
+                {
+                  id: legacyId,
+                  targetClaimOrEvent: 'Legacy Database Investigation',
+                  status: 'COMPLETED',
+                  metadata: {}, // Missing accessTokenHash entirely
+                  statementFraming: null,
+                  createdAt: new Date('2026-11-20T10:00:00Z').toISOString(),
+                  updatedAt: new Date('2026-11-20T10:01:00Z').toISOString(),
+                },
+              ],
+              rowCount: 1,
+            };
+          }
+          if (params?.[0] === malformedId) {
+            return {
+              rows: [
+                {
+                  id: malformedId,
+                  targetClaimOrEvent: 'Corrupted Token Hash Investigation',
+                  status: 'COMPLETED',
+                  metadata: { accessTokenHash: 'not-a-valid-sha256-hex-hash' }, // Malformed
+                  statementFraming: null,
+                  createdAt: new Date('2026-11-20T10:00:00Z').toISOString(),
+                  updatedAt: new Date('2026-11-20T10:01:00Z').toISOString(),
+                },
+              ],
+              rowCount: 1,
+            };
+          }
+        }
+        return { rows: [], rowCount: 0 };
+      }),
+      transaction: vi.fn(),
+      isConnected: vi.fn().mockResolvedValue(true),
+      close: vi.fn(),
+    } as unknown as IDatabaseClient;
+
+    setDatabaseClientForTesting(mockClient);
+
+    // 1. Missing hash -> FORBIDDEN even with token
+    const legacyOutcome = await getStoredInvestigation(legacyId, { accessToken: 'some-token' });
+    expect(legacyOutcome.status).toBe('FORBIDDEN');
+    if (legacyOutcome.status === 'FORBIDDEN') {
+      expect(legacyOutcome.message).toContain('lacks a valid authorization hash');
+    }
+
+    // 2. Malformed hash -> FORBIDDEN even with token
+    const malformedOutcome = await getStoredInvestigation(malformedId, {
+      accessToken: 'some-token',
+    });
+    expect(malformedOutcome.status).toBe('FORBIDDEN');
+    if (malformedOutcome.status === 'FORBIDDEN') {
+      expect(malformedOutcome.message).toContain('lacks a valid authorization hash');
+    }
+  });
 });

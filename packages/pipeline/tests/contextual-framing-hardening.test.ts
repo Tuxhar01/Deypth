@@ -289,22 +289,27 @@ describe('Phase 2E.4: Contextual Evidence Grounding Hardening', () => {
     };
 
     const mockLLM = new MockLLMProvider({
-      structuredHandler: () => ({
-        proposedFraming: 'MISLEADING_OMISSION',
-        materialImplication: 'Implies adequate lifeboats for all passengers.',
-        hasMaterialOmission: true,
-        missingContext: 'Total passenger capacity was certified for only 1,178 people.',
-        quoteSupportsMissingContext: true,
-        isMaterialToStatement: true,
-        explanation: 'Deep excerpt confirms total capacity was limited to 1,178 passengers.',
-        citations: [
-          {
-            sourceId,
-            exactQuote:
-              'total passenger capacity among all 20 lifeboats was certified for only 1,178 people',
-          },
-        ],
-      }),
+      structuredHandler: (prompt: string) => {
+        const match = prompt.match(/\[Passage (C1_\d+)\]: "[^"]*total passenger capacity[^"]*"/);
+        const cId = match ? match[1]! : 'C1_2';
+        return {
+          proposedFraming: 'MISLEADING_OMISSION',
+          materialImplication: 'Implies adequate lifeboats for all passengers.',
+          hasMaterialOmission: true,
+          missingContext: 'Total passenger capacity was certified for only 1,178 people.',
+          quoteSupportsMissingContext: true,
+          isMaterialToStatement: true,
+          explanation: 'Deep excerpt confirms total capacity was limited to 1,178 passengers.',
+          citations: [
+            {
+              sourceId,
+              candidateId: cId,
+              exactQuote:
+                'total passenger capacity among all 20 lifeboats was certified for only 1,178 people',
+            },
+          ],
+        };
+      },
     });
 
     const stage = new StatementFramingStage(mockLLM, new Map([[sourceId, deepSnapshot]]));
@@ -579,6 +584,7 @@ describe('Phase 2E.4: Contextual Evidence Grounding Hardening', () => {
         citations: [
           {
             sourceId,
+            candidateId: 'C1_1',
             exactQuote:
               'The Titanic carried four collapsible lifeboats alongside sixteen wooden cutters.',
           },

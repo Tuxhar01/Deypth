@@ -130,6 +130,7 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
         citations: [
           {
             sourceId: source2.id,
+            candidateId: 'C2_1',
             exactQuote:
               'total capacity of only 1,178 people, leaving over 1,000 passengers and crew without lifeboat accommodation among the 2,224 persons aboard',
           },
@@ -208,6 +209,7 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
         citations: [
           {
             sourceId: source2.id,
+            candidateId: 'C2_1',
             exactQuote: 'total capacity of only 1,178 people',
           },
         ],
@@ -244,6 +246,7 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
         citations: [
           {
             sourceId: source2.id,
+            candidateId: 'C2_1',
             exactQuote: 'The lifeboats were locked with heavy chains preventing deployment.', // Hallucinated!
           },
         ],
@@ -281,6 +284,7 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
         citations: [
           {
             sourceId: '99999999-9999-9999-9999-999999999999', // Non-existent source ID
+            candidateId: 'C1_1',
             exactQuote: 'Some quote',
           },
         ],
@@ -322,6 +326,7 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
         citations: [
           {
             sourceId: source2.id,
+            candidateId: 'C2_1',
             exactQuote: 'total capacity of only 1,178 people',
           },
         ],
@@ -361,6 +366,7 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
         citations: [
           {
             sourceId: source2.id,
+            candidateId: 'C2_1',
             exactQuote: targetQuote,
           },
         ],
@@ -480,6 +486,7 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
         citations: [
           {
             sourceId: source2.id,
+            candidateId: 'C2_1',
             exactQuote: 'total capacity of only 1,178 people',
           },
         ],
@@ -519,6 +526,7 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
         citations: [
           {
             sourceId: source2.id,
+            candidateId: 'C2_1',
             exactQuote: 'total capacity of only 1,178 people',
           },
         ],
@@ -669,6 +677,7 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
         citations: [
           {
             sourceId: source2.id,
+            candidateId: 'C2_1',
             exactQuote:
               'total capacity of only 1,178 people, leaving over 1,000 passengers and crew without lifeboat accommodation among the 2,224 persons aboard',
           },
@@ -762,6 +771,7 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
         citations: [
           {
             sourceId,
+            candidateId: 'C1_1',
             exactQuote:
               'population of Metropolis doubled from 500,000 to 1,000,000, resulting in a 25% decline in the violent crime rate per 100,000 residents',
           },
@@ -855,6 +865,7 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
         citations: [
           {
             sourceId,
+            candidateId: 'C1_1',
             exactQuote:
               'down 30% compared to Q4 2025 which had recorded a one-off $6 billion asset sale, but representing a 15% increase year-over-year',
           },
@@ -1014,6 +1025,7 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
           citations: [
             {
               sourceId: source1.id,
+              candidateId: 'C1_1',
               exactQuote:
                 'exceeding the Board of Trade regulations of 1894 which required 16 lifeboats',
             },
@@ -1054,6 +1066,7 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
           citations: [
             {
               sourceId: source2.id,
+              candidateId: 'C2_1',
               exactQuote: 'total capacity of only 1,178 people',
             },
           ],
@@ -1203,6 +1216,7 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
           citations: [
             {
               sourceId: blogSourceId,
+              candidateId: 'C2_1',
               exactQuote: 'only 500 people could fit in the lifeboats',
             },
           ],
@@ -1255,21 +1269,26 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
       ]);
 
       const mockLLM = new MockLLMProvider({
-        structuredHandler: () => ({
-          proposedFraming: 'MISLEADING_OMISSION',
-          materialImplication: 'Implies adequate lifeboat capacity.',
-          hasMaterialOmission: true,
-          missingContext: 'Total capacity was limited to only 1,178 passengers.',
-          quoteSupportsMissingContext: true,
-          isMaterialToStatement: true,
-          explanation: 'Long document proves severe capacity shortage far down in text.',
-          citations: [
-            {
-              sourceId: longSourceId,
-              exactQuote: 'total capacity was limited to only 1,178 passengers',
-            },
-          ],
-        }),
+        structuredHandler: (prompt: string) => {
+          const match = prompt.match(/\[Passage (C2_\d+)\]: "[^"]*1,178[^"]*"/);
+          const cId = match ? match[1]! : 'C2_1';
+          return {
+            proposedFraming: 'MISLEADING_OMISSION',
+            materialImplication: 'Implies adequate lifeboat capacity.',
+            hasMaterialOmission: true,
+            missingContext: 'Total capacity was limited to only 1,178 passengers.',
+            quoteSupportsMissingContext: true,
+            isMaterialToStatement: true,
+            explanation: 'Long document proves severe capacity shortage far down in text.',
+            citations: [
+              {
+                sourceId: longSourceId,
+                candidateId: cId,
+                exactQuote: 'total capacity was limited to only 1,178 passengers',
+              },
+            ],
+          };
+        },
       });
 
       const stage = new StatementFramingStage(mockLLM, snapshots);
@@ -1328,6 +1347,7 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
           citations: [
             {
               sourceId: navSourceId,
+              candidateId: 'C2_1',
               exactQuote: targetQuote,
               surroundingContext:
                 'substantive inquiry findings concluded that lifeboat capacity was strictly restricted during the construction',
@@ -1474,6 +1494,7 @@ It is an international program led by NASA with its partners.`;
           citations: [
             {
               sourceId: source2.id,
+              candidateId: 'C2_1',
               exactQuote: 'total capacity of only 1,178 people',
             },
           ],
@@ -1513,6 +1534,7 @@ It is an international program led by NASA with its partners.`;
           citations: [
             {
               sourceId: source2.id,
+              candidateId: 'C2_1',
               exactQuote: 'total capacity of only 1,178 people',
             },
           ],

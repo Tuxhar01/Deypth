@@ -73,8 +73,9 @@ pnpm migrate
 
 2. **Process Lifecycle Quota:**
    - To guard against accidental quota exhaustion under free/tier-1 provider keys, `DEFAULT_MAX_PROCESS_INVESTIGATIONS = 25`.
-   - When 25 investigations have run, the server returns HTTP 429 `GLOBAL_ALLOWANCE_EXHAUSTED` with `Retry-After: 300`.
-   - This quota is process-local and resets upon container/process restart.
+   - The limit is derived from provider allowances: under Gemini free tier (1,500 requests/day, 15 RPM), each investigation dispatches up to 19 coordinated model requests (with 3 attempts reserved for framing). A single container running up to 25 investigations consumes at most ~475 requests, comfortably within free tier and daily quotas.
+   - When 25 investigations have run, the server returns HTTP 429 `GLOBAL_ALLOWANCE_EXHAUSTED` (without a misleading `Retry-After` header, since the quota is process-local and resets only upon process restart).
+   - This quota resets upon container/process restart.
 
 ---
 

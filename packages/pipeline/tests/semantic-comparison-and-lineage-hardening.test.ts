@@ -207,6 +207,7 @@ describe('Phase 2E.2: Live-Discovered Semantic and Lineage Corrections', () => {
         citations: [
           {
             sourceId: source2Id,
+            candidateId: 'C2_1',
             exactQuote: 'total capacity of only 1,178 people for 2,224 passengers and crew aboard',
           },
         ],

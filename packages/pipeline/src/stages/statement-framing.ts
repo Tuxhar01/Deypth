@@ -1031,15 +1031,39 @@ INSTRUCTIONS:
           };
         }
 
-        matchedStart = cand.startOffset;
-        matchedEnd = cand.endOffset;
-        matchedText = cand.exactText;
+        // If an exactQuote is also explicitly supplied, verify it is contained verbatim in candidate passage
+        // and narrow matched bounds to the disambiguated quote within the passage.
+        if (
+          cit.exactQuote &&
+          typeof cit.exactQuote === 'string' &&
+          cit.exactQuote.trim().length > 0
+        ) {
+          const tQuote = cit.exactQuote.trim();
+          const matches = findAllExactOccurrences(cand.exactText, tQuote);
+          if (matches.length === 0) {
+            return {
+              assessment: buildUndetermined(
+                'QUOTE_NOT_IN_SNAPSHOT',
+                `Cited quote "${tQuote.slice(0, 60)}..." not found verbatim in candidate passage "${cId}".`,
+              ),
+            };
+          }
+          const best = selectBestOccurrence(cand.exactText, matches, cit.surroundingContext);
+          matchedStart = cand.startOffset + best.startOffset;
+          matchedEnd = cand.startOffset + best.endOffset;
+          matchedText = best.extractedSlice;
+        } else {
+          matchedStart = cand.startOffset;
+          matchedEnd = cand.endOffset;
+          matchedText = cand.exactText;
+        }
       } else if (
         cit.exactQuote &&
         typeof cit.exactQuote === 'string' &&
         cit.exactQuote.trim().length > 0
       ) {
-        // Historical report backward-compatibility fallback when candidateId is omitted
+        // Enforce candidate-ID contract for all new production model responses:
+        // First check quote existence and excerpt boundary to preserve detailed diagnostic outcomes:
         const tQuote = cit.exactQuote.trim();
         const matches = findAllExactOccurrences(snapshotText, tQuote);
         if (matches.length === 0) {
@@ -1059,6 +1083,16 @@ INSTRUCTIONS:
             ),
           };
         }
+        // If candidate passages were extracted and presented in the prompt, citations MUST cite candidateId.
+        if (allCandidates.length > 0) {
+          return {
+            assessment: buildUndetermined(
+              'QUOTE_NOT_IN_SNAPSHOT',
+              `Production framing citation for source ${cit.sourceId} omitted candidateId. Model responses must cite candidate passage IDs.`,
+            ),
+          };
+        }
+        // Legacy report backward-compatibility fallback when candidateId is omitted AND allCandidates was empty
         matchedStart = best.startOffset;
         matchedEnd = best.endOffset;
         matchedText = best.extractedSlice;

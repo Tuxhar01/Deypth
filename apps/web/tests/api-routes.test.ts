@@ -20,7 +20,7 @@ describe('API Route Handlers: Health & By-ID Retrieval', () => {
     expect(data.status).toBe('healthy');
     expect(data.service).toBe('deypth-web');
     expect(data.version).toBe('0.1.0');
-    expect(data.database).toMatch(/connected|transient/);
+    expect(data.database).toMatch(/connected|transient|configured|error/);
     expect(typeof data.uptimeSeconds).toBe('number');
 
     // Ensure internal capacity, concurrency, and deadlines are NOT leaked
@@ -159,5 +159,87 @@ describe('API Route Handlers: Health & By-ID Retrieval', () => {
     expect(resValidBearer.headers.get('Cache-Control')).toBe(
       'private, no-store, no-cache, must-revalidate',
     );
+  });
+
+  it('GET /api/investigations/[id] returns 403 FORBIDDEN for database records lacking valid token hash', async () => {
+    const untokenizedId = '55555555-5555-4555-8555-555555555555';
+
+    const mockClient = {
+      query: vi.fn(async (sql: string, params?: unknown[]) => {
+        if (sql.includes('FROM investigations WHERE id =')) {
+          if (params?.[0] === untokenizedId) {
+            return {
+              rows: [
+                {
+                  id: untokenizedId,
+                  targetClaimOrEvent: 'Untokenized Investigation',
+                  status: 'COMPLETED',
+                  metadata: {}, // Missing accessTokenHash
+                  statementFraming: null,
+                  createdAt: new Date('2026-11-20T10:00:00Z').toISOString(),
+                  updatedAt: new Date('2026-11-20T10:01:00Z').toISOString(),
+                },
+              ],
+              rowCount: 1,
+            };
+          }
+        }
+        return { rows: [], rowCount: 0 };
+      }),
+      transaction: vi.fn(),
+      isConnected: vi.fn().mockResolvedValue(true),
+      close: vi.fn(),
+    } as unknown as IDatabaseClient;
+
+    setDatabaseClientForTesting(mockClient);
+
+    const req = new NextRequest(`http://localhost:3000/api/investigations/${untokenizedId}`, {
+      headers: { 'x-access-token': 'any-token' },
+    });
+    const res = await getInvestigationById(req, {
+      params: Promise.resolve({ id: untokenizedId }),
+    });
+
+    expect(res.status).toBe(403);
+    const data = await res.json();
+    expect(data.error).toBe('FORBIDDEN');
+    expect(data.message).toContain('lacks a valid authorization hash');
+  });
+
+  it('GET /api/health accurately distinguishes connected, transient, and error states', async () => {
+    // 1. Without DATABASE_URL -> transient
+    delete process.env['DATABASE_URL'];
+    const resTransient = await getHealth();
+    const dataTransient = await resTransient.json();
+    expect(dataTransient.database).toBe('transient');
+
+    // 2. With DATABASE_URL and connected client -> connected
+    process.env['DATABASE_URL'] = 'postgresql://localhost:5432/test';
+    const mockClientConnected = {
+      query: vi.fn(),
+      transaction: vi.fn(),
+      isConnected: vi.fn().mockResolvedValue(true),
+      close: vi.fn(),
+    } as unknown as IDatabaseClient;
+    setDatabaseClientForTesting(mockClientConnected);
+
+    const resConnected = await getHealth();
+    const dataConnected = await resConnected.json();
+    expect(dataConnected.database).toBe('connected');
+
+    // 3. With DATABASE_URL and failing client -> error
+    const mockClientError = {
+      query: vi.fn(),
+      transaction: vi.fn(),
+      isConnected: vi.fn().mockResolvedValue(false),
+      close: vi.fn(),
+    } as unknown as IDatabaseClient;
+    setDatabaseClientForTesting(mockClientError);
+
+    const resError = await getHealth();
+    const dataError = await resError.json();
+    expect(dataError.database).toBe('error');
+
+    delete process.env['DATABASE_URL'];
   });
 });

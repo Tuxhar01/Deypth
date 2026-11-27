@@ -45,30 +45,38 @@ export async function getStoredInvestigation(
     }
 
     // 3. Authorization check for private investigation
-    const storedTokenHash = investigation.metadata?.['accessTokenHash'] as string | undefined;
-    if (storedTokenHash) {
-      const providedToken = authOptions?.accessToken?.trim();
-      if (!providedToken) {
-        return {
-          status: 'UNAUTHORIZED',
-          message: 'An access token is required to view this private investigation.',
-        };
-      }
+    // Deny retrieval of database investigations without a valid accessTokenHash.
+    // Legacy records or untokenized records must NEVER be treated as public.
+    const storedTokenHash = investigation.metadata?.['accessTokenHash'];
+    if (typeof storedTokenHash !== 'string' || !/^[0-9a-fA-F]{64}$/.test(storedTokenHash.trim())) {
+      return {
+        status: 'FORBIDDEN',
+        message:
+          'This investigation record lacks a valid authorization hash and cannot be retrieved.',
+      };
+    }
 
-      const candidateHash = crypto.createHash('sha256').update(providedToken).digest('hex');
-      const expectedBuffer = Buffer.from(storedTokenHash, 'hex');
-      const candidateBuffer = Buffer.from(candidateHash, 'hex');
+    const providedToken = authOptions?.accessToken?.trim();
+    if (!providedToken) {
+      return {
+        status: 'UNAUTHORIZED',
+        message: 'An access token is required to view this private investigation.',
+      };
+    }
 
-      const isMatch =
-        expectedBuffer.length === candidateBuffer.length &&
-        crypto.timingSafeEqual(expectedBuffer, candidateBuffer);
+    const candidateHash = crypto.createHash('sha256').update(providedToken).digest('hex');
+    const expectedBuffer = Buffer.from(storedTokenHash.trim(), 'hex');
+    const candidateBuffer = Buffer.from(candidateHash, 'hex');
 
-      if (!isMatch) {
-        return {
-          status: 'FORBIDDEN',
-          message: 'Invalid access token for this private investigation.',
-        };
-      }
+    const isMatch =
+      expectedBuffer.length === candidateBuffer.length &&
+      crypto.timingSafeEqual(expectedBuffer, candidateBuffer);
+
+    if (!isMatch) {
+      return {
+        status: 'FORBIDDEN',
+        message: 'Invalid access token for this private investigation.',
+      };
     }
 
     const [claims, sources, citations, runs] = await Promise.all([

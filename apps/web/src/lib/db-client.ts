@@ -35,10 +35,17 @@ export function getDatabaseClient(): IDatabaseClient | null {
   return clientInstance;
 }
 
+export type DatabaseHealthStatus = 'connected' | 'configured' | 'transient' | 'error';
+
 /**
  * Checks connectivity to the configured database.
+ * Returns:
+ * - 'connected': DATABASE_URL is configured and live query succeeded.
+ * - 'configured': DATABASE_URL is set but client has not yet connected or is being initialized.
+ * - 'transient': DATABASE_URL is omitted or not a PostgreSQL URL (in-memory mode).
+ * - 'error': DATABASE_URL is configured but connection attempt failed.
  */
-export async function checkDatabaseHealth(): Promise<'connected' | 'transient' | 'error'> {
+export async function checkDatabaseHealth(): Promise<DatabaseHealthStatus> {
   const dbUrl = process.env['DATABASE_URL'];
   if (!dbUrl || !dbUrl.startsWith('postgresql://')) {
     return 'transient';
@@ -46,7 +53,7 @@ export async function checkDatabaseHealth(): Promise<'connected' | 'transient' |
 
   const client = getDatabaseClient();
   if (!client) {
-    return 'transient';
+    return 'configured';
   }
 
   try {
@@ -70,6 +77,15 @@ export async function closeDatabaseClient(): Promise<void> {
     poolInstance = null;
     clientInstance = null;
   }
+}
+
+// Register process exit listeners for graceful container shutdown
+if (typeof window === 'undefined' && typeof process !== 'undefined') {
+  const gracefulShutdown = () => {
+    closeDatabaseClient().catch(() => {});
+  };
+  process.once('SIGTERM', gracefulShutdown);
+  process.once('SIGINT', gracefulShutdown);
 }
 
 /**

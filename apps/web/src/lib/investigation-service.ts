@@ -620,9 +620,6 @@ export async function executeInvestigationRequest(
           'The server demonstration quota has been reached for this server process (process limit exceeded). This limit resets when the application process restarts or when reconfigured by the administrator.',
         requestId,
       },
-      headers: {
-        'Retry-After': '300',
-      },
     };
   }
 

@@ -41,6 +41,6 @@ describe('Global Process Investigation Allowance', () => {
 
     expect(res.status).toBe(429);
     expect((res.body as InvestigationErrorResponse).error).toBe('GLOBAL_ALLOWANCE_EXHAUSTED');
-    expect(res.headers?.['Retry-After']).toBe('300');
+    expect(res.headers?.['Retry-After']).toBeUndefined();
   });
 });

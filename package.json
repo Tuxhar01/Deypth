@@ -6,6 +6,7 @@
   "packageManager": "pnpm@12.21.0",
   "scripts": {
     "build": "pnpm --filter @ghostwriter/web build",
+    "start": "pnpm --filter @ghostwriter/web start",
     "typecheck": "pnpm -r run typecheck",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -13,9 +14,11 @@
     "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,json,md}\"",
     "test": "vitest run",
     "test:postgres": "pnpm --filter @ghostwriter/db test",
+    "test:real-postgres": "tsx scripts/test-real-postgres.ts",
     "migrate": "tsx scripts/migrate.ts",
     "investigate": "tsx scripts/investigate.ts",
-    "smoke:live": "tsx scripts/smoke-live.ts"
+    "smoke:live": "tsx scripts/smoke-live.ts",
+    "smoke:deployment": "tsx scripts/smoke-deployment.ts"
   },
   "dependencies": {
     "@ghostwriter/core": "workspace:*",
