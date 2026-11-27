@@ -17,7 +17,7 @@ describe('Global Process Investigation Allowance', () => {
   it('reports initial process allowance state correctly', () => {
     const state = getProcessAllowanceState();
     expect(state.current).toBe(0);
-    expect(state.max).toBe(100);
+    expect(state.max).toBe(25);
     expect(state.exhausted).toBe(false);
   });
 
@@ -41,6 +41,6 @@ describe('Global Process Investigation Allowance', () => {
 
     expect(res.status).toBe(429);
     expect((res.body as InvestigationErrorResponse).error).toBe('GLOBAL_ALLOWANCE_EXHAUSTED');
-    expect(res.headers?.['Retry-After']).toBe('3600');
+    expect(res.headers?.['Retry-After']).toBe('300');
   });
 });

@@ -3627,6 +3627,30 @@ a {
   color: var(--text-secondary);
 }
 
+.demo-provenance-disclaimer {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  margin-top: 0.25rem;
+  line-height: 1.4;
+}
+
+.demo-card-provenance-tag {
+  margin-bottom: 0.5rem;
+}
+
+.provenance-pill {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-medium);
+  border-radius: 4px;
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
 /* Demo Access Key Modal */
 .modal-backdrop {
   position: fixed;

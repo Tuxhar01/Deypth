@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { createRepositories } from '@ghostwriter/db';
 import type {
   InvestigationResponse,
@@ -7,31 +8,67 @@ import type {
 import { getDatabaseClient } from './db-client';
 import { getDemoInvestigationById } from './demo-gallery';
 
+export type InvestigationRetrievalOutcome =
+  | { status: 'SUCCESS'; investigation: InvestigationResponse; isPublicDemo: boolean }
+  | { status: 'UNAUTHORIZED'; message: string }
+  | { status: 'FORBIDDEN'; message: string }
+  | { status: 'NOT_FOUND'; message: string };
+
 /**
- * Retrieves an investigation by its unique ID.
+ * Retrieves an investigation by its unique ID with explicit private report authorization.
  * Safe public boundary:
- * - Serves pre-computed demonstration records when ID matches a demo fixture.
- * - Queries PostgreSQL repositories when DATABASE_URL is configured.
+ * - Serves pre-computed demonstration records publicly when ID matches a demo fixture.
+ * - Enforces access token verification against SHA-256 hash stored in database metadata for private reports.
  * - Never enumerates private investigations or discloses raw snapshot contents.
  */
-export async function getStoredInvestigation(id: string): Promise<InvestigationResponse | null> {
-  // 1. Check demonstration gallery first
+export async function getStoredInvestigation(
+  id: string,
+  authOptions?: { accessToken?: string },
+): Promise<InvestigationRetrievalOutcome> {
+  // 1. Check demonstration gallery first (public access)
   const demo = getDemoInvestigationById(id);
   if (demo) {
-    return demo;
+    return { status: 'SUCCESS', investigation: demo, isPublicDemo: true };
   }
 
   // 2. Check PostgreSQL database client
   const dbClient = getDatabaseClient();
   if (!dbClient) {
-    return null;
+    return { status: 'NOT_FOUND', message: `Investigation with ID "${id}" was not found.` };
   }
 
   try {
     const repos = createRepositories(dbClient);
     const investigation = await repos.investigations.findInvestigationById(id);
     if (!investigation) {
-      return null;
+      return { status: 'NOT_FOUND', message: `Investigation with ID "${id}" was not found.` };
+    }
+
+    // 3. Authorization check for private investigation
+    const storedTokenHash = investigation.metadata?.['accessTokenHash'] as string | undefined;
+    if (storedTokenHash) {
+      const providedToken = authOptions?.accessToken?.trim();
+      if (!providedToken) {
+        return {
+          status: 'UNAUTHORIZED',
+          message: 'An access token is required to view this private investigation.',
+        };
+      }
+
+      const candidateHash = crypto.createHash('sha256').update(providedToken).digest('hex');
+      const expectedBuffer = Buffer.from(storedTokenHash, 'hex');
+      const candidateBuffer = Buffer.from(candidateHash, 'hex');
+
+      const isMatch =
+        expectedBuffer.length === candidateBuffer.length &&
+        crypto.timingSafeEqual(expectedBuffer, candidateBuffer);
+
+      if (!isMatch) {
+        return {
+          status: 'FORBIDDEN',
+          message: 'Invalid access token for this private investigation.',
+        };
+      }
     }
 
     const [claims, sources, citations, runs] = await Promise.all([
@@ -123,41 +160,48 @@ export async function getStoredInvestigation(id: string): Promise<InvestigationR
     const isCompleted = investigation.status === 'COMPLETED';
 
     return {
-      schemaVersion: '2.0.0',
-      requestId: `retrieved-${investigation.id}`,
-      investigationId: investigation.id,
-      status: isCompleted
-        ? frontendCitations.length > 0
-          ? 'COMPLETED'
-          : 'INSUFFICIENT_EVIDENCE'
-        : 'FAILED',
-      submittedText: investigation.targetClaimOrEvent,
-      generatedAt: investigation.createdAt,
-      durationMs,
-      modelProvenance: {
-        requestedModel: (investigation.metadata['model'] as string) ?? 'gemini-3.1-flash-lite',
-        actualModel: (investigation.metadata['model'] as string) ?? 'gemini-3.1-flash-lite',
+      status: 'SUCCESS',
+      investigation: {
+        schemaVersion: '2.0.0',
+        requestId: `retrieved-${investigation.id}`,
+        investigationId: investigation.id,
+        status: isCompleted
+          ? frontendCitations.length > 0
+            ? 'COMPLETED'
+            : 'INSUFFICIENT_EVIDENCE'
+          : 'FAILED',
+        submittedText: investigation.targetClaimOrEvent,
+        generatedAt: investigation.createdAt,
+        durationMs,
+        modelProvenance: {
+          requestedModel: (investigation.metadata['model'] as string) ?? 'gemini-3.1-flash-lite',
+          actualModel: (investigation.metadata['model'] as string) ?? 'gemini-3.1-flash-lite',
+        },
+        summary:
+          (investigation.metadata['summary'] as string) ??
+          `Investigation record retrieved from database for: "${investigation.targetClaimOrEvent}".`,
+        claims: claims.map((c) => ({
+          id: c.id,
+          claimText: c.claimText,
+          factualStatus: c.factualStatus ?? 'UNVERIFIABLE',
+          framingStatus: c.framingStatus ?? 'UNDETERMINED',
+          contextNotes: c.contextNotes,
+          hasEvaluatedEvidence: true,
+        })),
+        sources: frontendSources,
+        citations: frontendCitations,
+        statementFraming: investigation.statementFraming ?? undefined,
+        hasSufficientEvidence: frontendCitations.length > 0,
+        persisted: true,
+        persistenceStatus: 'PERSISTED',
       },
-      summary:
-        (investigation.metadata['summary'] as string) ??
-        `Investigation record retrieved from database for: "${investigation.targetClaimOrEvent}".`,
-      claims: claims.map((c) => ({
-        id: c.id,
-        claimText: c.claimText,
-        factualStatus: c.factualStatus ?? 'UNVERIFIABLE',
-        framingStatus: c.framingStatus ?? 'UNDETERMINED',
-        contextNotes: c.contextNotes,
-        hasEvaluatedEvidence: true,
-      })),
-      sources: frontendSources,
-      citations: frontendCitations,
-      statementFraming: investigation.statementFraming ?? undefined,
-      hasSufficientEvidence: frontendCitations.length > 0,
-      persisted: true,
-      persistenceStatus: 'PERSISTED',
+      isPublicDemo: false,
     };
   } catch (err) {
     console.error('Failed to retrieve investigation from database:', err);
-    return null;
+    return {
+      status: 'NOT_FOUND',
+      message: `Investigation with ID "${id}" could not be retrieved.`,
+    };
   }
 }

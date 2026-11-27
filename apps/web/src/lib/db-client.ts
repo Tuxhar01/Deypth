@@ -9,6 +9,10 @@ let clientInstance: IDatabaseClient | null = null;
  * Operates in transient non-persisted mode if DATABASE_URL is omitted or invalid.
  */
 export function getDatabaseClient(): IDatabaseClient | null {
+  if (clientInstance) {
+    return clientInstance;
+  }
+
   const dbUrl = process.env['DATABASE_URL'];
   if (!dbUrl || !dbUrl.startsWith('postgresql://')) {
     return null;

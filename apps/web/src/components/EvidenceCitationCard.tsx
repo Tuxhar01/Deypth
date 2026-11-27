@@ -1,15 +1,21 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import type { FrontendVerifiedCitation } from '../lib/api-types';
 import { VERIFICATION_STATUS_META } from '../lib/status-labels';
 
 export interface EvidenceCitationCardProps {
   citation: FrontendVerifiedCitation;
   index: number;
+  isDemoExample?: boolean;
 }
 
-export function EvidenceCitationCard({ citation, index }: EvidenceCitationCardProps) {
+export function EvidenceCitationCard({
+  citation,
+  index,
+  isDemoExample,
+}: EvidenceCitationCardProps) {
+  const [isOpen, setIsOpen] = useState(index === 0);
   const verificationMeta = VERIFICATION_STATUS_META[citation.verificationStatus] ?? {
     label: citation.verificationStatus,
     description: 'Unknown verification status.',
@@ -34,9 +40,13 @@ export function EvidenceCitationCard({ citation, index }: EvidenceCitationCardPr
           <span className="citation-index-pill">{`Citation #${index + 1}`}</span>
           <span
             className={`badge-verification ${isExact ? 'badge-exact-verified' : 'badge-normalized-verified'}`}
-            title={verificationMeta.description}
+            title={
+              isDemoExample
+                ? 'Deterministic verification within offline demonstration fixture'
+                : verificationMeta.description
+            }
           >
-            {verificationMeta.label}
+            {isDemoExample ? 'Deterministic Fixture Span' : verificationMeta.label}
           </span>
         </div>
 
@@ -73,7 +83,11 @@ export function EvidenceCitationCard({ citation, index }: EvidenceCitationCardPr
         </p>
       </div>
 
-      <details className="citation-provenance-disclosure">
+      <details
+        className="citation-provenance-disclosure"
+        open={isOpen}
+        onToggle={(e) => setIsOpen((e.target as HTMLDetailsElement).open)}
+      >
         <summary className="provenance-summary">Cryptographic Provenance &amp; Offsets</summary>
         <div className="provenance-content">
           <div className="provenance-row">
@@ -95,8 +109,9 @@ export function EvidenceCitationCard({ citation, index }: EvidenceCitationCardPr
             <code className="provenance-code">{citation.claimId}</code>
           </div>
           <p className="provenance-disclaimer">
-            Citation verification confirms the exact characters above are present in the retrieved
-            source snapshot. It does not certify that the source itself is universally truthful.
+            {isDemoExample
+              ? 'This citation is an illustrative offline fixture demonstrating deterministic character-span matching within a simulated source snapshot.'
+              : 'Citation verification confirms the exact characters above are present in the retrieved source snapshot. It does not certify that the source itself is universally truthful.'}
           </p>
         </div>
       </details>

@@ -858,4 +858,86 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
     expect(html).toContain('total lifeboat capacity of 1,178 for 2,224 persons aboard');
     expect(html).toContain('Board of Trade regulations were updated in 1914');
   });
+
+  // 26. Demonstration Provenance & Verification Badge Eligibility
+  it('26. Demonstration Provenance: renders explicit offline fixture banner, disclaimers, and deterministic fixture spans without false live badges', () => {
+    const demoResponse: InvestigationResponse = {
+      ...mockCompletedResponse,
+      isDemoExample: true,
+      demoProvenanceType: 'MANUAL_OFFLINE_FIXTURE',
+      provenance: 'Curated offline demonstration fixture',
+      demoDisclaimer:
+        'This record is a deterministic offline demonstration fixture. Citations reflect exact substring verification against simulated documents.',
+      statementFraming: {
+        id: 'f-demo-1',
+        statement: 'Test statement for demo',
+        proposedFraming: 'ACCURATELY_FRAMED',
+        materialImplication: 'Implies claim context is complete and accurate.',
+        evidenceOutcome: 'CRYPTOGRAPHICALLY_VERIFIED',
+        supportingSourceIds: [mockSource.id],
+        contextualSourceIds: [mockSource.id],
+        verifiedSpans: [],
+        framingClassification: 'ACCURATELY_FRAMED',
+        explanation: 'Demo explanation',
+        isVerified: true,
+      },
+    };
+
+    const html = renderToString(
+      React.createElement(InvestigationSummary, {
+        response: demoResponse,
+        onReset: () => {},
+      }),
+    );
+
+    // Provenance banner checks
+    expect(html).toContain('demo-provenance-banner');
+    expect(html).toContain('OFFLINE FIXTURE');
+    expect(html).toContain('Curated offline demonstration fixture');
+    expect(html).toContain('deterministic offline demonstration fixture');
+
+    // Citation badge check (must show Deterministic Fixture Span, not live publisher verification)
+    expect(html).toContain('Deterministic Fixture Span');
+    expect(html).not.toContain('Cryptographic Exact Match Verified');
+
+    // Statement framing badge check
+    expect(html).toContain('Deterministic Offline Fixture');
+    expect(html).not.toContain('Quotation verified against captured source');
+  });
+
+  // 27. Authentic Live Investigation Verification Badging
+  it('27. Authentic Live Badging: non-demo investigation renders exact cryptographic verification and live publisher badges', () => {
+    const liveResponse: InvestigationResponse = {
+      ...mockCompletedResponse,
+      isDemoExample: false,
+      statementFraming: {
+        id: 'f-live-1',
+        statement: 'Live verified statement',
+        proposedFraming: 'ACCURATELY_FRAMED',
+        materialImplication: 'Implies claim context is verified.',
+        evidenceOutcome: 'CRYPTOGRAPHICALLY_VERIFIED',
+        supportingSourceIds: [mockSource.id],
+        contextualSourceIds: [mockSource.id],
+        verifiedSpans: [],
+        framingClassification: 'ACCURATELY_FRAMED',
+        explanation: 'Live explanation',
+        isVerified: true,
+      },
+    };
+
+    const html = renderToString(
+      React.createElement(InvestigationSummary, {
+        response: liveResponse,
+        onReset: () => {},
+      }),
+    );
+
+    // Should NOT have demo provenance banner
+    expect(html).not.toContain('demo-provenance-banner');
+    expect(html).not.toContain('OFFLINE FIXTURE');
+
+    // Live verification badges
+    expect(html).toContain('Exact Match Verified');
+    expect(html).toContain('Quotation verified against captured source');
+  });
 });

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type { IDatabaseClient } from '@ghostwriter/db';
 import { InvestigationPipeline, type InvestigationExecutionResult } from '@ghostwriter/pipeline';
 import {
@@ -67,7 +68,7 @@ export interface ProcessAllowanceState {
 }
 
 let processInvestigationsCount = 0;
-export const DEFAULT_MAX_PROCESS_INVESTIGATIONS = 100;
+export const DEFAULT_MAX_PROCESS_INVESTIGATIONS = 25;
 
 export function getProcessAllowanceState(): ProcessAllowanceState {
   const envVal = process.env['MAX_PROCESS_INVESTIGATIONS'];
@@ -232,6 +233,7 @@ export function formatFrontendResponse(params: {
   durationMs: number;
   result: InvestigationExecutionResult;
   modelProvenance: ModelProvenance;
+  accessToken?: string;
 }): InvestigationResponse {
   const { requestId, submittedText, durationMs, result, modelProvenance } = params;
   const { report, pipelineRun } = result;
@@ -449,6 +451,7 @@ export function formatFrontendResponse(params: {
     hasSufficientEvidence: report.hasSufficientEvidence,
     persisted: result.persisted,
     persistenceStatus: result.persistenceStatus,
+    accessToken: params.accessToken,
   };
 }
 
@@ -614,11 +617,11 @@ export async function executeInvestigationRequest(
       body: {
         error: 'GLOBAL_ALLOWANCE_EXHAUSTED',
         message:
-          'The server demonstration quota has been reached for this session (maximum investigations exceeded). Please contact the administrator.',
+          'The server demonstration quota has been reached for this server process (process limit exceeded). This limit resets when the application process restarts or when reconfigured by the administrator.',
         requestId,
       },
       headers: {
-        'Retry-After': '3600',
+        'Retry-After': '300',
       },
     };
   }
@@ -698,10 +701,18 @@ export async function executeInvestigationRequest(
       }, deadlineMs);
     });
 
+    const reportAccessToken =
+      crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '');
+    const accessTokenHash = crypto.createHash('sha256').update(reportAccessToken).digest('hex');
+
     let result: InvestigationExecutionResult;
     try {
       result = await Promise.race([
-        pipeline.runInvestigation(text, { signal: abortController.signal, deadlineMs }),
+        pipeline.runInvestigation(text, {
+          signal: abortController.signal,
+          deadlineMs,
+          metadata: { accessTokenHash },
+        }),
         deadlinePromise,
       ]);
     } finally {
@@ -749,6 +760,7 @@ export async function executeInvestigationRequest(
       durationMs,
       result,
       modelProvenance,
+      accessToken: reportAccessToken,
     });
 
     console.log(

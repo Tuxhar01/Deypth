@@ -30,8 +30,8 @@ export function DemoGallery({ onSelectReport, isLoading }: DemoGalleryProps) {
           </h3>
         </div>
         <p className="demo-gallery-subtitle">
-          Explore complete, deterministically verified investigations without consuming live
-          provider quota.
+          Explore deterministic case studies without consuming live provider quota. These examples
+          are offline illustrative fixtures for UI evaluation.
         </p>
       </div>
 
@@ -41,6 +41,10 @@ export function DemoGallery({ onSelectReport, isLoading }: DemoGalleryProps) {
             <div className="demo-card-header">
               <span className="demo-card-category">{item.category}</span>
               <span className={`badge-status badge-${item.variant}`}>{item.verdict}</span>
+            </div>
+
+            <div className="demo-card-provenance-tag">
+              <span className="provenance-pill">{item.provenanceLabel}</span>
             </div>
 
             <h4 className="demo-card-title">{item.title}</h4>

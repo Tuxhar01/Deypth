@@ -150,6 +150,14 @@ export const FrontendStatementFramingSchema = z.object({
 
 export type FrontendStatementFraming = z.infer<typeof FrontendStatementFramingSchema>;
 
+export const DemonstrationProvenanceTypeSchema = z.enum([
+  'MANUAL_OFFLINE_FIXTURE',
+  'DIAGNOSTIC_OFFLINE_FIXTURE',
+  'AUTHENTIC_LIVE_RUN',
+]);
+
+export type DemonstrationProvenanceType = z.infer<typeof DemonstrationProvenanceTypeSchema>;
+
 /**
  * Stable, versioned response contract for POST /api/investigations.
  */
@@ -157,6 +165,7 @@ export const InvestigationResponseSchema = z.object({
   schemaVersion: z.literal('2.0.0'),
   requestId: z.string(),
   investigationId: z.string().uuid(),
+  accessToken: z.string().optional(),
   status: z.enum(['COMPLETED', 'INSUFFICIENT_EVIDENCE', 'PARTIAL_FAILURE', 'FAILED']),
   submittedText: z.string(),
   generatedAt: z.string(),
@@ -173,7 +182,9 @@ export const InvestigationResponseSchema = z.object({
   persisted: z.boolean(),
   persistenceStatus: z.string(),
   isDemoExample: z.boolean().optional(),
+  demoProvenanceType: DemonstrationProvenanceTypeSchema.optional(),
   provenance: z.string().optional(),
+  demoDisclaimer: z.string().optional(),
 });
 
 export type InvestigationResponse = z.infer<typeof InvestigationResponseSchema>;

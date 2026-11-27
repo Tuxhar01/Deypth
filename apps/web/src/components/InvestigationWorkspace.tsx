@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { InvestigationErrorResponse, InvestigationResponse } from '../lib/api-types';
 import { InvestigationResponseSchema } from '../lib/api-types';
+import { getDemoInvestigationById } from '../lib/demo-gallery';
 import { ClaimInput } from './ClaimInput';
 import { DemoAccessModal } from './DemoAccessModal';
 import { DemoGallery } from './DemoGallery';
@@ -33,17 +34,37 @@ export function InvestigationWorkspace() {
   const [isDemoModalOpen, setIsDemoModalOpen] = useState<boolean>(false);
   const [isRequiredDemoNotice, setIsRequiredDemoNotice] = useState<boolean>(false);
 
-  // Initialize demo access key from local storage
+  // Initialize demo access key from session storage and handle direct demo link (?demo=ID)
   useEffect(() => {
     try {
       if (typeof window !== 'undefined') {
-        const stored = localStorage.getItem('deypth_demo_access_key');
+        // Migration/read: prefer sessionStorage, fall back to localStorage if migrating
+        let stored = sessionStorage.getItem('deypth_demo_access_key');
+        if (!stored) {
+          stored = localStorage.getItem('deypth_demo_access_key');
+          if (stored) {
+            sessionStorage.setItem('deypth_demo_access_key', stored);
+            localStorage.removeItem('deypth_demo_access_key');
+          }
+        }
         if (stored) {
           setDemoAccessKey(stored);
         }
+
+        // Check for direct demo report navigation (?demo=UUID)
+        const urlParams = new URLSearchParams(window.location.search);
+        const demoId = urlParams.get('demo');
+        if (demoId) {
+          const demoReport = getDemoInvestigationById(demoId);
+          if (demoReport) {
+            setSubmittedClaim(demoReport.submittedText);
+            setResponse(demoReport);
+            setStatus('success');
+          }
+        }
       }
     } catch {
-      // localStorage may be unavailable in private browsing
+      // Storage or URL searchParams may be unavailable in restricted environments
     }
   }, []);
 
@@ -52,9 +73,9 @@ export function InvestigationWorkspace() {
     try {
       if (typeof window !== 'undefined') {
         if (key.trim()) {
-          localStorage.setItem('deypth_demo_access_key', key.trim());
+          sessionStorage.setItem('deypth_demo_access_key', key.trim());
         } else {
-          localStorage.removeItem('deypth_demo_access_key');
+          sessionStorage.removeItem('deypth_demo_access_key');
         }
       }
     } catch {
@@ -178,6 +199,16 @@ export function InvestigationWorkspace() {
       if (parseResult.success) {
         setResponse(parseResult.data);
         setStatus('success');
+        if (parseResult.data.accessToken && typeof window !== 'undefined') {
+          try {
+            sessionStorage.setItem(
+              `report_token_${parseResult.data.investigationId}`,
+              parseResult.data.accessToken,
+            );
+          } catch {
+            // ignore session storage errors
+          }
+        }
       } else {
         // If response is mostly valid JSON but schema deviates slightly
         if (json && typeof json === 'object' && 'status' in json && 'claims' in json) {

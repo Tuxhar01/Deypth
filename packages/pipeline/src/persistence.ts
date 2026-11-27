@@ -28,6 +28,7 @@ export interface PersistencePayload {
   contextGaps: MissingContextGap[];
   pipelineRun: PipelineRun;
   statementFraming?: StatementFramingAssessment;
+  metadata?: Record<string, unknown>;
 }
 
 export interface PersistenceResult {
@@ -61,6 +62,7 @@ export async function persistInvestigation(
         metadata: {
           claimsCount: payload.claims.length,
           citationsCount: payload.citations.length,
+          ...(payload.metadata ?? {}),
         },
         statementFraming: payload.statementFraming,
       });

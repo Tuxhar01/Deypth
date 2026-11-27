@@ -49,22 +49,46 @@ async function main() {
     console.log(`✓ Server is ready at http://localhost:${PORT}`);
 
     // Capture 1: Desktop Landing Workspace
-    const desktopPath = path.join(SCREENSHOTS_DIR, '01-landing-workspace.png');
-    console.log(`Capturing desktop screenshot -> ${desktopPath}`);
+    const p1 = path.join(SCREENSHOTS_DIR, '01-landing-workspace.png');
+    console.log(`Capturing 1: Desktop Landing -> ${p1}`);
     execSync(
-      `"${EDGE_PATH}" --headless --disable-gpu --window-size=1280,900 --screenshot="${desktopPath}" "http://localhost:${PORT}/#workspace"`,
+      `"${EDGE_PATH}" --headless --disable-gpu --virtual-time-budget=2000 --window-size=1280,900 --screenshot="${p1}" "http://localhost:${PORT}/#workspace"`,
       { stdio: 'ignore' },
     );
 
     // Capture 2: Mobile Viewport
-    const mobilePath = path.join(SCREENSHOTS_DIR, '02-mobile-viewport.png');
-    console.log(`Capturing mobile screenshot -> ${mobilePath}`);
+    const p2 = path.join(SCREENSHOTS_DIR, '02-mobile-viewport.png');
+    console.log(`Capturing 2: Mobile Viewport -> ${p2}`);
     execSync(
-      `"${EDGE_PATH}" --headless --disable-gpu --window-size=390,844 --screenshot="${mobilePath}" "http://localhost:${PORT}/#workspace"`,
+      `"${EDGE_PATH}" --headless --disable-gpu --virtual-time-budget=2000 --window-size=390,844 --screenshot="${p2}" "http://localhost:${PORT}/#workspace"`,
       { stdio: 'ignore' },
     );
 
-    console.log('✓ Screenshots captured successfully:');
+    // Capture 3: Investigation Report (JWST Demo)
+    const p3 = path.join(SCREENSHOTS_DIR, '03-investigation-report.png');
+    console.log(`Capturing 3: Investigation Report -> ${p3}`);
+    execSync(
+      `"${EDGE_PATH}" --headless --disable-gpu --virtual-time-budget=3000 --window-size=1280,1200 --screenshot="${p3}" "http://localhost:${PORT}/?demo=d0000001-0000-4000-8000-000000000001#workspace"`,
+      { stdio: 'ignore' },
+    );
+
+    // Capture 4: Expanded Citation (Titanic Regulatory Omission)
+    const p4 = path.join(SCREENSHOTS_DIR, '04-expanded-citation.png');
+    console.log(`Capturing 4: Expanded Citation -> ${p4}`);
+    execSync(
+      `"${EDGE_PATH}" --headless --disable-gpu --virtual-time-budget=3000 --window-size=1280,1100 --screenshot="${p4}" "http://localhost:${PORT}/?demo=d0000002-0000-4000-8000-000000000002#workspace"`,
+      { stdio: 'ignore' },
+    );
+
+    // Capture 5: Demonstration Provenance Banner
+    const p5 = path.join(SCREENSHOTS_DIR, '05-demo-provenance-banner.png');
+    console.log(`Capturing 5: Demo Provenance Banner -> ${p5}`);
+    execSync(
+      `"${EDGE_PATH}" --headless --disable-gpu --virtual-time-budget=3000 --window-size=1280,800 --screenshot="${p5}" "http://localhost:${PORT}/?demo=d0000001-0000-4000-8000-000000000001#workspace"`,
+      { stdio: 'ignore' },
+    );
+
+    console.log('✓ All 5 screenshots captured successfully:');
     for (const file of fs.readdirSync(SCREENSHOTS_DIR)) {
       const stats = fs.statSync(path.join(SCREENSHOTS_DIR, file));
       console.log(`  - ${file} (${(stats.size / 1024).toFixed(1)} KB)`);

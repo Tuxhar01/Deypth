@@ -66,10 +66,19 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
     <section aria-labelledby="investigation-result-heading" className="investigation-results-wrap">
       {response.isDemoExample && (
         <div className="demo-provenance-banner" role="status">
-          <span className="demo-pill">DEMO ARCHIVE</span>
-          <span className="demo-provenance-text">
-            {response.provenance ?? 'Pre-computed authentic investigation for offline review.'}
+          <span className="demo-pill">
+            {response.demoProvenanceType === 'DIAGNOSTIC_OFFLINE_FIXTURE'
+              ? 'DIAGNOSTIC FIXTURE'
+              : 'OFFLINE FIXTURE'}
           </span>
+          <div className="demo-provenance-content">
+            <span className="demo-provenance-text">
+              {response.provenance ?? 'Pre-computed authentic investigation for offline review.'}
+            </span>
+            {response.demoDisclaimer && (
+              <p className="demo-provenance-disclaimer">{response.demoDisclaimer}</p>
+            )}
+          </div>
         </div>
       )}
 
@@ -205,9 +214,16 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
                   {response.statementFraming.isVerified && (
                     <span
                       className="badge-status badge-success"
-                      title="Quotation verified deterministically against captured source snapshot using SHA-256"
+                      title={
+                        response.isDemoExample
+                          ? 'Passage verified within deterministic offline fixture'
+                          : 'Quotation verified deterministically against captured source snapshot using SHA-256'
+                      }
                     >
-                      Quotation verified against captured source
+                      {response.isDemoExample &&
+                      response.demoProvenanceType !== 'AUTHENTIC_LIVE_RUN'
+                        ? 'Deterministic Offline Fixture'
+                        : 'Quotation verified against captured source'}
                     </span>
                   )}
                 </div>
@@ -297,7 +313,12 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
             {response.citations.length > 0 ? (
               <div className="citations-list">
                 {response.citations.map((citation, idx) => (
-                  <EvidenceCitationCard key={citation.id} citation={citation} index={idx} />
+                  <EvidenceCitationCard
+                    key={citation.id}
+                    citation={citation}
+                    index={idx}
+                    isDemoExample={response.isDemoExample}
+                  />
                 ))}
               </div>
             ) : (

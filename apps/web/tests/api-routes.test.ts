@@ -1,27 +1,32 @@
-import { describe, expect, it } from 'vitest';
+import crypto from 'node:crypto';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
+import type { IDatabaseClient } from '@ghostwriter/db';
+import { setDatabaseClientForTesting } from '../src/lib/db-client';
 import { GET as getHealth } from '../src/app/api/health/route';
 import { GET as getInvestigationById } from '../src/app/api/investigations/[id]/route';
 
 describe('API Route Handlers: Health & By-ID Retrieval', () => {
-  it('GET /api/health returns HTTP 200 with complete system telemetry', async () => {
+  afterEach(() => {
+    setDatabaseClientForTesting(null);
+  });
+
+  it('GET /api/health returns HTTP 200 with minimal public telemetry without leaking internal metrics', async () => {
     const res = await getHealth();
     expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe('no-store, no-cache, must-revalidate');
 
     const data = await res.json();
     expect(data.status).toBe('healthy');
-    expect(data.service).toBe('Deypth Epistemic Verification Engine');
+    expect(data.service).toBe('deypth-web');
     expect(data.version).toBe('0.1.0');
     expect(data.database).toMatch(/connected|transient/);
-    expect(data.concurrency).toHaveProperty('active');
-    expect(data.concurrency).toHaveProperty('max');
-    expect(data.processAllowance).toHaveProperty('used');
-    expect(data.deadlines).toEqual({
-      pipelineDeadlineMs: 110000,
-      serviceDeadlineMs: 115000,
-      routeMaxDurationSeconds: 120,
-      clientTimeoutMs: 125000,
-    });
+    expect(typeof data.uptimeSeconds).toBe('number');
+
+    // Ensure internal capacity, concurrency, and deadlines are NOT leaked
+    expect(data).not.toHaveProperty('concurrency');
+    expect(data).not.toHaveProperty('processAllowance');
+    expect(data).not.toHaveProperty('deadlines');
   });
 
   it('GET /api/investigations/[id] returns 400 for invalid UUID format', async () => {
@@ -35,7 +40,7 @@ describe('API Route Handlers: Health & By-ID Retrieval', () => {
     expect(data.error).toBe('INVALID_ID');
   });
 
-  it('GET /api/investigations/[id] returns 200 for demonstration gallery report', async () => {
+  it('GET /api/investigations/[id] returns 200 with public cache headers for public demonstration gallery report', async () => {
     const demoId = 'd0000001-0000-4000-8000-000000000001';
     const req = new NextRequest(`http://localhost:3000/api/investigations/${demoId}`);
     const res = await getInvestigationById(req, {
@@ -43,9 +48,13 @@ describe('API Route Handlers: Health & By-ID Retrieval', () => {
     });
 
     expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe(
+      'public, max-age=3600, stale-while-revalidate=86400',
+    );
     const data = await res.json();
     expect(data.investigationId).toBe(demoId);
     expect(data.isDemoExample).toBe(true);
+    expect(data.demoProvenanceType).toBe('MANUAL_OFFLINE_FIXTURE');
     expect(data.claims).toHaveLength(1);
     expect(data.citations).toHaveLength(1);
   });
@@ -60,5 +69,95 @@ describe('API Route Handlers: Health & By-ID Retrieval', () => {
     expect(res.status).toBe(404);
     const data = await res.json();
     expect(data.error).toBe('INVESTIGATION_NOT_FOUND');
+  });
+
+  it('GET /api/investigations/[id] enforces private report token authentication and cache directives', async () => {
+    const privateId = '88888888-8888-4888-8888-888888888888';
+    const secretToken = 'alpha-bravo-charlie-delta';
+    const secretHash = crypto.createHash('sha256').update(secretToken).digest('hex');
+
+    const mockClient = {
+      query: vi.fn(async (sql: string, params?: unknown[]) => {
+        if (sql.includes('FROM investigations WHERE id =')) {
+          if (params?.[0] === privateId) {
+            return {
+              rows: [
+                {
+                  id: privateId,
+                  targetClaimOrEvent: 'Internal Classified Audit',
+                  status: 'COMPLETED',
+                  metadata: { accessTokenHash: secretHash },
+                  statementFraming: null,
+                  createdAt: new Date('2026-11-27T10:00:00Z').toISOString(),
+                  updatedAt: new Date('2026-11-27T10:01:00Z').toISOString(),
+                },
+              ],
+              rowCount: 1,
+            };
+          }
+        }
+        return { rows: [], rowCount: 0 };
+      }),
+      transaction: vi.fn(),
+      isConnected: vi.fn().mockResolvedValue(true),
+      close: vi.fn(),
+    } as unknown as IDatabaseClient;
+
+    setDatabaseClientForTesting(mockClient);
+
+    // 1. Missing token -> 401 UNAUTHORIZED with no-store cache header
+    const reqUnauth = new NextRequest(`http://localhost:3000/api/investigations/${privateId}`);
+    const resUnauth = await getInvestigationById(reqUnauth, {
+      params: Promise.resolve({ id: privateId }),
+    });
+    expect(resUnauth.status).toBe(401);
+    expect(resUnauth.headers.get('Cache-Control')).toBe('no-store, no-cache, must-revalidate');
+    const dataUnauth = await resUnauth.json();
+    expect(dataUnauth.error).toBe('UNAUTHORIZED');
+
+    // 2. Incorrect token in x-report-access-token -> 403 FORBIDDEN
+    const reqForbidden = new NextRequest(`http://localhost:3000/api/investigations/${privateId}`, {
+      headers: { 'x-report-access-token': 'wrong-token' },
+    });
+    const resForbidden = await getInvestigationById(reqForbidden, {
+      params: Promise.resolve({ id: privateId }),
+    });
+    expect(resForbidden.status).toBe(403);
+    expect(resForbidden.headers.get('Cache-Control')).toBe('no-store, no-cache, must-revalidate');
+    const dataForbidden = await resForbidden.json();
+    expect(dataForbidden.error).toBe('FORBIDDEN');
+
+    // 3. Valid token in x-report-access-token -> 200 SUCCESS with private no-store cache header
+    const reqValidHeader = new NextRequest(
+      `http://localhost:3000/api/investigations/${privateId}`,
+      {
+        headers: { 'x-report-access-token': secretToken },
+      },
+    );
+    const resValidHeader = await getInvestigationById(reqValidHeader, {
+      params: Promise.resolve({ id: privateId }),
+    });
+    expect(resValidHeader.status).toBe(200);
+    expect(resValidHeader.headers.get('Cache-Control')).toBe(
+      'private, no-store, no-cache, must-revalidate',
+    );
+    const dataValidHeader = await resValidHeader.json();
+    expect(dataValidHeader.investigationId).toBe(privateId);
+    expect(dataValidHeader.submittedText).toBe('Internal Classified Audit');
+
+    // 4. Valid token in Authorization: Bearer -> 200 SUCCESS
+    const reqValidBearer = new NextRequest(
+      `http://localhost:3000/api/investigations/${privateId}`,
+      {
+        headers: { authorization: `Bearer ${secretToken}` },
+      },
+    );
+    const resValidBearer = await getInvestigationById(reqValidBearer, {
+      params: Promise.resolve({ id: privateId }),
+    });
+    expect(resValidBearer.status).toBe(200);
+    expect(resValidBearer.headers.get('Cache-Control')).toBe(
+      'private, no-store, no-cache, must-revalidate',
+    );
   });
 });

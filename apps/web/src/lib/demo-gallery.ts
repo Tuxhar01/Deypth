@@ -1,9 +1,11 @@
-import type { InvestigationResponse } from './api-types';
+import type { DemonstrationProvenanceType, InvestigationResponse } from './api-types';
 
 export interface DemoGallerySummary {
   id: string;
   title: string;
   category: string;
+  provenanceType: DemonstrationProvenanceType;
+  provenanceLabel: string;
   claimText: string;
   verdict: string;
   variant: 'success' | 'warning' | 'danger' | 'info' | 'neutral';
@@ -11,7 +13,7 @@ export interface DemoGallerySummary {
 }
 
 export const DEMO_INVESTIGATIONS: Record<string, InvestigationResponse> = {
-  // 1. Supported Factual Claim: James Webb Space Telescope
+  // 1. Supported Factual Claim: James Webb Space Telescope (Manual Offline Fixture)
   'd0000001-0000-4000-8000-000000000001': {
     schemaVersion: '2.0.0',
     requestId: 'demo-req-jwst-001',
@@ -22,11 +24,11 @@ export const DEMO_INVESTIGATIONS: Record<string, InvestigationResponse> = {
     generatedAt: '2026-11-20T12:00:00.000Z',
     durationMs: 4210,
     modelProvenance: {
-      requestedModel: 'gemini-3.1-flash-lite',
-      actualModel: 'gemini-3.1-flash-lite',
+      requestedModel: 'gemini-3.1-flash-lite (offline fixture)',
+      actualModel: 'gemini-3.1-flash-lite (offline fixture)',
     },
     summary:
-      'Verified supported: The James Webb Space Telescope launched on December 25, 2021, on an Ariane 5 rocket from the Guiana Space Centre in Kourou, corroborated by official NASA and European Space Agency documentation.',
+      'Verified supported (illustrative fixture): The James Webb Space Telescope launched on December 25, 2021, on an Ariane 5 rocket from the Guiana Space Centre in Kourou, corroborated by official NASA and European Space Agency documentation.',
     claims: [
       {
         id: 'c1111111-0001-4000-8000-000000000001',
@@ -36,7 +38,7 @@ export const DEMO_INVESTIGATIONS: Record<string, InvestigationResponse> = {
         framingStatus: 'ACCURATELY_FRAMED',
         hasEvaluatedEvidence: true,
         contextNotes:
-          'Corroborated by primary mission logs from NASA and ESA launch bulletins. Exact launch time was 12:20 UTC.',
+          'Illustrative offline fixture based on historical NASA and ESA launch bulletins. Exact launch time was 12:20 UTC.',
       },
     ],
     sources: [
@@ -72,10 +74,13 @@ export const DEMO_INVESTIGATIONS: Record<string, InvestigationResponse> = {
     persisted: true,
     persistenceStatus: 'PERSISTED',
     isDemoExample: true,
-    provenance: 'Curated offline demonstration fixture',
+    demoProvenanceType: 'MANUAL_OFFLINE_FIXTURE',
+    provenance: 'Illustrative offline demonstration fixture (manually constructed)',
+    demoDisclaimer:
+      'This report is a deterministic offline fixture created for demonstration and testing. Quotations and metadata are illustrative and do not originate from an authentic live pipeline run.',
   },
 
-  // 2. Material Contextual Omission: Titanic Lifeboats vs Passenger Count
+  // 2. Material Contextual Omission: Titanic Lifeboats (Diagnostic Offline Fixture)
   'd0000002-0000-4000-8000-000000000002': {
     schemaVersion: '2.0.0',
     requestId: 'demo-req-titanic-002',
@@ -86,11 +91,11 @@ export const DEMO_INVESTIGATIONS: Record<string, InvestigationResponse> = {
     generatedAt: '2026-11-20T12:05:00.000Z',
     durationMs: 5820,
     modelProvenance: {
-      requestedModel: 'gemini-3.1-flash-lite',
-      actualModel: 'gemini-3.1-flash-lite',
+      requestedModel: 'gemini-3.1-flash-lite (diagnostic fixture)',
+      actualModel: 'gemini-3.1-flash-lite (diagnostic fixture)',
     },
     summary:
-      'Contextual omission verified: While the Titanic technically carried 20 lifeboats (exceeding the 16 required under outdated 1894 Board of Trade tonnage rules), those 20 boats had an aggregate capacity of only 1,178 seats for the 2,224 persons aboard, creating a catastrophic 47% deficit in passenger evacuation capacity.',
+      'Contextual omission verified (diagnostic fixture): While the Titanic technically carried 20 lifeboats (exceeding the 16 required under outdated 1894 Board of Trade tonnage rules), those 20 boats had an aggregate capacity of only 1,178 seats for the 2,224 persons aboard, creating a catastrophic 47% deficit in passenger evacuation capacity.',
     claims: [
       {
         id: 'c2222222-0002-4000-8000-000000000002',
@@ -169,10 +174,13 @@ export const DEMO_INVESTIGATIONS: Record<string, InvestigationResponse> = {
     persisted: true,
     persistenceStatus: 'PERSISTED',
     isDemoExample: true,
-    provenance: 'Curated offline demonstration fixture',
+    demoProvenanceType: 'DIAGNOSTIC_OFFLINE_FIXTURE',
+    provenance: 'Diagnostic offline framing fixture (constructed from Phase 2 diagnostic tests)',
+    demoDisclaimer:
+      'This report is an offline diagnostic fixture based on Phase 2 framing test scenarios. It does not represent a completed live end-to-end investigation.',
   },
 
-  // 3. Contradicted Claim: Ptolemaic Solar Distance
+  // 3. Contradicted Claim: Ptolemaic Solar Distance (Manual Offline Fixture)
   'd0000003-0000-4000-8000-000000000003': {
     schemaVersion: '2.0.0',
     requestId: 'demo-req-ptolemy-003',
@@ -183,11 +191,11 @@ export const DEMO_INVESTIGATIONS: Record<string, InvestigationResponse> = {
     generatedAt: '2026-11-20T12:10:00.000Z',
     durationMs: 3890,
     modelProvenance: {
-      requestedModel: 'gemini-3.1-flash-lite',
-      actualModel: 'gemini-3.1-flash-lite',
+      requestedModel: 'gemini-3.1-flash-lite (offline fixture)',
+      actualModel: 'gemini-3.1-flash-lite (offline fixture)',
     },
     summary:
-      'Directly contradicted: In the ancient Ptolemaic system (documented in the Almagest), the distance to the Sun was estimated at approximately 1,210 Earth radii (~4.8 million miles), not 93 million miles. The modern 93-million-mile figure (1 AU) was not established until 17th-century parallax measurements by Cassini and Richer.',
+      'Directly contradicted (illustrative fixture): In the ancient Ptolemaic system (documented in the Almagest), the distance to the Sun was estimated at approximately 1,210 Earth radii (~4.8 million miles), not 93 million miles. The modern 93-million-mile figure (1 AU) was not established until 17th-century parallax measurements by Cassini and Richer.',
     claims: [
       {
         id: 'c3333333-0003-4000-8000-000000000003',
@@ -232,10 +240,13 @@ export const DEMO_INVESTIGATIONS: Record<string, InvestigationResponse> = {
     persisted: true,
     persistenceStatus: 'PERSISTED',
     isDemoExample: true,
-    provenance: 'Curated offline demonstration fixture',
+    demoProvenanceType: 'MANUAL_OFFLINE_FIXTURE',
+    provenance: 'Illustrative offline demonstration fixture (manually constructed)',
+    demoDisclaimer:
+      'This report is a deterministic offline fixture created for demonstration and testing. Quotations and metadata are illustrative and do not originate from an authentic live pipeline run.',
   },
 
-  // 4. Insufficient Evidence Claim: Voyager 1 Heliopause Anomaly
+  // 4. Insufficient Evidence Claim: Voyager 1 Heliopause Anomaly (Manual Offline Fixture)
   'd0000004-0000-4000-8000-000000000004': {
     schemaVersion: '2.0.0',
     requestId: 'demo-req-voyager-004',
@@ -246,11 +257,11 @@ export const DEMO_INVESTIGATIONS: Record<string, InvestigationResponse> = {
     generatedAt: '2026-11-20T12:15:00.000Z',
     durationMs: 3100,
     modelProvenance: {
-      requestedModel: 'gemini-3.1-flash-lite',
-      actualModel: 'gemini-3.1-flash-lite',
+      requestedModel: 'gemini-3.1-flash-lite (offline fixture)',
+      actualModel: 'gemini-3.1-flash-lite (offline fixture)',
     },
     summary:
-      'Insufficient public evidence: While Voyager 1 and New Horizons data confirmed Lyman-alpha hydrogen scattering near the heliopause boundary, verified scientific literature contains no consensus or definitive refutation of standard interstellar magnetohydrodynamic models.',
+      'Insufficient public evidence (illustrative fixture): While Voyager 1 and New Horizons data confirmed Lyman-alpha hydrogen scattering near the heliopause boundary, verified scientific literature contains no consensus or definitive refutation of standard interstellar magnetohydrodynamic models.',
     claims: [
       {
         id: 'c4444444-0004-4000-8000-000000000004',
@@ -281,7 +292,10 @@ export const DEMO_INVESTIGATIONS: Record<string, InvestigationResponse> = {
     persisted: true,
     persistenceStatus: 'PERSISTED',
     isDemoExample: true,
-    provenance: 'Curated offline demonstration fixture',
+    demoProvenanceType: 'MANUAL_OFFLINE_FIXTURE',
+    provenance: 'Illustrative offline demonstration fixture (manually constructed)',
+    demoDisclaimer:
+      'This report is a deterministic offline fixture created for demonstration and testing. Quotations and metadata are illustrative and do not originate from an authentic live pipeline run.',
   },
 };
 
@@ -290,45 +304,53 @@ export const DEMO_GALLERY_SUMMARIES: DemoGallerySummary[] = [
     id: 'd0000001-0000-4000-8000-000000000001',
     title: 'James Webb Space Telescope Launch',
     category: 'Supported Factual Claim',
+    provenanceType: 'MANUAL_OFFLINE_FIXTURE',
+    provenanceLabel: 'Illustrative Offline Fixture',
     claimText:
       'The James Webb Space Telescope launched on December 25, 2021, aboard an Ariane 5 rocket from Kourou, French Guiana.',
     verdict: 'Factually Accurate',
     variant: 'success',
     description:
-      'Official launch date and launch site verified by primary NASA press bulletin quotation.',
+      'Manually assembled offline fixture demonstrating verified claim corroboration against official NASA documentation.',
   },
   {
     id: 'd0000002-0000-4000-8000-000000000002',
     title: 'Titanic Lifeboat Regulatory Compliance',
     category: 'Material Contextual Omission',
+    provenanceType: 'DIAGNOSTIC_OFFLINE_FIXTURE',
+    provenanceLabel: 'Diagnostic Framing Fixture',
     claimText:
       'The Titanic was equipped with 20 lifeboats, exceeding the British Board of Trade safety regulations at the time of its 1912 maiden voyage.',
     verdict: 'Misleading Omission',
     variant: 'warning',
     description:
-      'Demonstrates selective framing: factually true regulatory compliance masking a 47% lifeboat capacity deficit.',
+      'Constructed from Phase 2 diagnostic tests illustrating experimental framing evaluation of selective omission vs total capacity.',
   },
   {
     id: 'd0000003-0000-4000-8000-000000000003',
     title: 'Ptolemaic Geocentric Solar Distance',
     category: 'Contradicted Claim',
+    provenanceType: 'MANUAL_OFFLINE_FIXTURE',
+    provenanceLabel: 'Illustrative Offline Fixture',
     claimText:
       'The ancient Ptolemaic model placed the Sun in orbit around the Earth at an average distance of 93 million miles.',
     verdict: 'Factually Inaccurate',
     variant: 'danger',
     description:
-      'Directly refuted by historical academic source confirming Ptolemaic calculation was ~4.8 million miles.',
+      'Manually assembled offline fixture illustrating deterministic refutation by historical academic documentation.',
   },
   {
     id: 'd0000004-0000-4000-8000-000000000004',
     title: 'Voyager 1 Heliopause Density Anomaly',
     category: 'Insufficient Evidence',
+    provenanceType: 'MANUAL_OFFLINE_FIXTURE',
+    provenanceLabel: 'Illustrative Offline Fixture',
     claimText:
       'Voyager 1 detected an unexpected hydrogen wall density anomaly at the heliopause that conclusively refutes the standard magnetohydrodynamic model of the interstellar medium.',
     verdict: 'Could Not Verify',
     variant: 'neutral',
     description:
-      'Demonstrates conservative epistemics: uncorroborated claims report insufficient evidence rather than false assertions.',
+      'Illustrative offline fixture demonstrating conservative epistemics when public evidence is insufficient to verify or refute.',
   },
 ];
 

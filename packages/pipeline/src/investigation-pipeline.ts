@@ -80,6 +80,7 @@ export interface InvestigationRunOptions {
   signal?: AbortSignal;
   deadlineMs?: number;
   budgetCoordinator?: ProviderBudgetCoordinator;
+  metadata?: Record<string, unknown>;
 }
 
 export class InvestigationPipeline {
@@ -592,6 +593,7 @@ export class InvestigationPipeline {
         contextGaps,
         pipelineRun,
         statementFraming,
+        metadata: runOptions.metadata,
       },
       this.dbClient,
     );
