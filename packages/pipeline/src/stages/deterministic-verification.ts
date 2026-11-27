@@ -3,6 +3,7 @@ import {
   type AtomicClaim,
   type CitationRecord,
   type ClaimSourceComparison,
+  type ClaimSourceComparisonMetrics,
   type DeterministicVerificationInput,
   type DeterministicVerificationOutput,
   type DeterministicVerificationRecord,
@@ -20,6 +21,7 @@ export interface ExtendedVerificationInput extends DeterministicVerificationInpu
   comparisons: ClaimSourceComparison[];
   claims: AtomicClaim[];
   sources: EvidenceSource[];
+  comparisonMetrics?: ClaimSourceComparisonMetrics;
 }
 
 export interface ExtendedVerificationOutput extends DeterministicVerificationOutput {
@@ -181,26 +183,44 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
       if (claimComparisons.length === 0) {
         claim.factualStatus = 'UNVERIFIABLE';
         claim.framingStatus = 'UNDETERMINED';
-        const hasTangential = allClaimComparisons.some(
-          (c) =>
-            c.semanticStance === 'INSUFFICIENT' ||
-            c.divergenceNotes.toLowerCase().includes('tangential') ||
-            c.divergenceNotes.toLowerCase().includes('irrelevant') ||
-            c.divergenceNotes.toLowerCase().includes('evaluation:'),
-        );
-        if (hasTangential) {
-          const irrelevantMsg =
-            'Retrieved quotations are tangential, irrelevant, or do not substantiate the claim.';
-          if (!claim.contextNotes || !claim.contextNotes.includes('tangential')) {
-            claim.contextNotes = claim.contextNotes
-              ? `${claim.contextNotes}; ${irrelevantMsg}`
-              : irrelevantMsg;
-          }
-          stageUncertaintyNotes.push(irrelevantMsg);
-        } else if (isAmbiguous) {
-          stageUncertaintyNotes.push(
-            `Claim "${claim.claimText.slice(0, 60)}" is ambiguous or subjective and cannot be evaluated factually.`,
+
+        const claimMetrics = input.comparisonMetrics?.perClaimMetrics?.[claim.id];
+        const isBudgetOmitted =
+          allClaimComparisons.length === 0 &&
+          ((claimMetrics &&
+            claimMetrics.completedComparisons === 0 &&
+            (claimMetrics.eligibleCandidates ?? 0) > 0) ||
+            claimMetrics?.hasEvaluatedEvidence === false);
+
+        if (isBudgetOmitted) {
+          const omittedMsg =
+            'Evaluation omitted: Candidate source comparisons were skipped due to provider request budget preservation before evidence could be evaluated.';
+          claim.contextNotes = claim.contextNotes
+            ? `${claim.contextNotes}; ${omittedMsg}`
+            : omittedMsg;
+          stageUncertaintyNotes.push(omittedMsg);
+        } else {
+          const hasTangential = allClaimComparisons.some(
+            (c) =>
+              c.semanticStance === 'INSUFFICIENT' ||
+              c.divergenceNotes.toLowerCase().includes('tangential') ||
+              c.divergenceNotes.toLowerCase().includes('irrelevant') ||
+              c.divergenceNotes.toLowerCase().includes('evaluation:'),
           );
+          if (hasTangential) {
+            const irrelevantMsg =
+              'Retrieved quotations are tangential, irrelevant, or do not substantiate the claim.';
+            if (!claim.contextNotes || !claim.contextNotes.includes('tangential')) {
+              claim.contextNotes = claim.contextNotes
+                ? `${claim.contextNotes}; ${irrelevantMsg}`
+                : irrelevantMsg;
+            }
+            stageUncertaintyNotes.push(irrelevantMsg);
+          } else if (isAmbiguous) {
+            stageUncertaintyNotes.push(
+              `Claim "${claim.claimText.slice(0, 60)}" is ambiguous or subjective and cannot be evaluated factually.`,
+            );
+          }
         }
         continue;
       }
@@ -397,10 +417,15 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
         // Invariant: An inaccurate claim is NOT a misleading omission.
         claim.framingStatus = 'UNDETERMINED';
       }
-      // 4g. Fallback for insufficient evidence
+      // 4g. Fallback for insufficient evidence or unevaluated claims
       else {
         claim.factualStatus = 'UNVERIFIABLE';
         claim.framingStatus = 'UNDETERMINED';
+        const claimComparisons = input.comparisons.filter((c) => c.claimId === claim.id);
+        if (claimComparisons.length === 0 && !claim.contextNotes) {
+          claim.contextNotes =
+            'Evaluation omitted: Candidate source comparisons were skipped due to provider request budget preservation before evidence could be evaluated.';
+        }
       }
     }
 

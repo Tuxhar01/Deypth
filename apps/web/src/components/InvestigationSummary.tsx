@@ -6,6 +6,7 @@ import {
   INVESTIGATION_STATUS_META,
   FACTUAL_STATUS_META,
   FRAMING_STATUS_META,
+  STATEMENT_FRAMING_OUTCOME_META,
 } from '../lib/status-labels';
 import { ClaimAssessmentCard } from './ClaimAssessmentCard';
 import { EvidenceCitationCard } from './EvidenceCitationCard';
@@ -158,7 +159,19 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
           {response.statementFraming && (
             <div className="statement-framing-card" data-testid="statement-framing-section">
               <div className="card-header-clean">
-                <span className="eyebrow-mini">DOCUMENT-LEVEL FRAMING SYNTHESIS</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <span className="eyebrow-mini">DOCUMENT-LEVEL FRAMING SYNTHESIS</span>
+                  <span
+                    className="badge-status badge-neutral"
+                    style={{
+                      fontSize: '0.68rem',
+                      padding: '0.1rem 0.45rem',
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    Experimental / Beta
+                  </span>
+                </div>
                 <h3 className="section-title">Overall Statement Framing</h3>
               </div>
 
@@ -170,8 +183,15 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
                   >
                     {response.statementFraming.framingClassification.replace(/_/g, ' ')}
                   </span>
-                  <span className="badge-status badge-info">
-                    {response.statementFraming.evidenceOutcome.replace(/_/g, ' ')}
+                  <span
+                    className="badge-status badge-info"
+                    title={
+                      STATEMENT_FRAMING_OUTCOME_META[response.statementFraming.evidenceOutcome]
+                        ?.description ?? response.statementFraming.evidenceOutcome
+                    }
+                  >
+                    {STATEMENT_FRAMING_OUTCOME_META[response.statementFraming.evidenceOutcome]
+                      ?.label ?? response.statementFraming.evidenceOutcome.replace(/_/g, ' ')}
                   </span>
                   {response.statementFraming.isVerified && (
                     <span className="badge-status badge-success">Cryptographically Verified</span>

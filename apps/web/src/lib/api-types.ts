@@ -5,6 +5,8 @@ import {
   SourceTrustTierSchema,
   VerificationStatusSchema,
   StatementFramingEvidenceOutcomeSchema,
+  PerClaimComparisonMetricsSchema,
+  type PerClaimComparisonMetrics,
 } from '@ghostwriter/core';
 
 export const MAX_INPUT_TEXT_LENGTH = 5000;
@@ -91,6 +93,7 @@ export const FrontendClaimResultSchema = z.object({
   factualStatus: FactualStatusSchema,
   framingStatus: FramingStatusSchema,
   contextNotes: z.string().optional(),
+  hasEvaluatedEvidence: z.boolean().optional(),
 });
 
 export type FrontendClaimResult = z.infer<typeof FrontendClaimResultSchema>;
@@ -110,9 +113,11 @@ export const EvidenceCoverageSchema = z.object({
   evaluatedSources: z.number().int().nonnegative(),
   skippedComparisons: z.number().int().nonnegative(),
   isBudgetExhausted: z.boolean(),
+  perClaimMetrics: z.record(z.string().uuid(), PerClaimComparisonMetricsSchema).optional(),
 });
 
 export type EvidenceCoverage = z.infer<typeof EvidenceCoverageSchema>;
+export type { PerClaimComparisonMetrics };
 
 export const FrontendStatementFramingSchema = z.object({
   id: z.string().uuid(),

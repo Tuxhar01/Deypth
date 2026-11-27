@@ -13,10 +13,13 @@ import {
 
 export const PerClaimComparisonMetricsSchema = z.object({
   claimId: z.string().uuid(),
+  eligibleCandidates: z.number().int().nonnegative().optional(),
   scheduledComparisons: z.number().int().nonnegative(),
   completedComparisons: z.number().int().nonnegative(),
   failedComparisons: z.number().int().nonnegative(),
   skippedComparisons: z.number().int().nonnegative(),
+  budgetExcludedComparisons: z.number().int().nonnegative().optional(),
+  hasEvaluatedEvidence: z.boolean().optional(),
   earlyStoppingCount: z.number().int().nonnegative().optional(),
   budgetReservedCount: z.number().int().nonnegative().optional(),
 });

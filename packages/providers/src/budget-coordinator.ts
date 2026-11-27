@@ -20,6 +20,137 @@ export const DEFAULT_PRODUCTION_BUDGET_CONFIG = {
   investigationTimeoutMs: 120000,
 } as const;
 
+export interface SharedProviderLimiterOptions {
+  /** Maximum physical requests allowed within the rolling window. Optional. */
+  maxRequestsPerWindow?: number;
+  /** Duration of the rolling window in ms. Default: 60,000ms */
+  rollingWindowMs?: number;
+  /** Minimum delay in ms between consecutive physical request dispatches (pacing interval). Default: 250ms */
+  minIntervalMs?: number;
+}
+
+/**
+ * Process-wide shared rate limiter for LLM provider dispatches.
+ * Intended for single-instance Node.js deployments.
+ * Maintains rolling-window physical dispatch timestamps, inter-request pacing,
+ * and global provider cooldown across sequential investigations.
+ * Does NOT hold investigation-local budget, cancellation, or telemetry state.
+ */
+export class SharedProviderLimiter {
+  private dispatchTimestamps: number[] = [];
+  private lastDispatchTime = 0;
+  private cooldownUntil = 0;
+  readonly maxRequestsPerWindow?: number;
+  readonly rollingWindowMs: number;
+  readonly minIntervalMs: number;
+
+  constructor(options: SharedProviderLimiterOptions = {}) {
+    this.maxRequestsPerWindow = options.maxRequestsPerWindow;
+    this.rollingWindowMs = Math.max(1000, options.rollingWindowMs ?? 60000);
+    this.minIntervalMs = Math.max(0, options.minIntervalMs ?? 250);
+  }
+
+  getTimestamps(): number[] {
+    const now = Date.now();
+    const windowStart = now - this.rollingWindowMs;
+    this.dispatchTimestamps = this.dispatchTimestamps.filter((t) => t > windowStart);
+    return [...this.dispatchTimestamps];
+  }
+
+  getCooldownUntil(): number {
+    return this.cooldownUntil;
+  }
+
+  setCooldown(untilMs: number): void {
+    if (untilMs > this.cooldownUntil) {
+      this.cooldownUntil = untilMs;
+    }
+  }
+
+  recordPhysicalDispatch(timestamp: number = Date.now()): void {
+    this.lastDispatchTime = timestamp;
+    this.dispatchTimestamps.push(timestamp);
+  }
+
+  async acquireDispatchPermission(params: {
+    deadlineMs?: number;
+    signal?: AbortSignal;
+    sleepFn: (ms: number) => Promise<void>;
+  }): Promise<{ rateLimitWaitMs: number; pacedWaitMs: number }> {
+    const { deadlineMs, signal, sleepFn } = params;
+    let rateLimitWaitMs = 0;
+    let pacedWaitMs = 0;
+
+    while (true) {
+      if (signal?.aborted) {
+        const err = new Error('Investigation cancelled while waiting for provider rate limiter');
+        err.name = 'AbortError';
+        throw err;
+      }
+
+      const now = Date.now();
+
+      // 1. Check provider-wide cooldown (e.g. from 429 Retry-After)
+      if (this.cooldownUntil > now) {
+        const cooldownWait = this.cooldownUntil - now;
+        if (deadlineMs !== undefined && now + cooldownWait >= deadlineMs) {
+          throw new InvestigationTimeoutError(
+            `Investigation deadline would be exceeded waiting ${cooldownWait}ms for provider cooldown.`,
+          );
+        }
+        rateLimitWaitMs += cooldownWait;
+        await sleepFn(cooldownWait);
+        continue;
+      }
+
+      // 2. Enforce rolling-window limit if configured
+      if (this.maxRequestsPerWindow && this.maxRequestsPerWindow > 0) {
+        const windowStart = now - this.rollingWindowMs;
+        this.dispatchTimestamps = this.dispatchTimestamps.filter((t) => t > windowStart);
+
+        if (this.dispatchTimestamps.length >= this.maxRequestsPerWindow) {
+          const oldest = this.dispatchTimestamps[0]!;
+          const waitMs = oldest + this.rollingWindowMs - now + 5;
+          if (waitMs > 0) {
+            if (deadlineMs !== undefined && now + waitMs >= deadlineMs) {
+              throw new InvestigationTimeoutError(
+                `Investigation deadline would be exceeded waiting ${waitMs}ms for rolling rate-limit window.`,
+              );
+            }
+            rateLimitWaitMs += waitMs;
+            await sleepFn(waitMs);
+            continue;
+          }
+        }
+      }
+
+      // 3. Enforce minInterval pacing between consecutive physical dispatches
+      if (this.minIntervalMs > 0 && this.lastDispatchTime > 0) {
+        const elapsed = now - this.lastDispatchTime;
+        if (elapsed < this.minIntervalMs) {
+          const paceDelay = this.minIntervalMs - elapsed;
+          if (deadlineMs !== undefined && now + paceDelay >= deadlineMs) {
+            throw new InvestigationTimeoutError(
+              `Investigation deadline would be exceeded waiting ${paceDelay}ms for request pacing.`,
+            );
+          }
+          pacedWaitMs += paceDelay;
+          await sleepFn(paceDelay);
+        }
+      }
+
+      // Both cooldown, rolling-window, and pacing satisfied
+      return { rateLimitWaitMs, pacedWaitMs };
+    }
+  }
+
+  resetForTesting(): void {
+    this.dispatchTimestamps = [];
+    this.lastDispatchTime = 0;
+    this.cooldownUntil = 0;
+  }
+}
+
 export interface ProviderBudgetCoordinatorOptions {
   /** Maximum number of concurrent requests executing simultaneously across the pipeline. Default: 2 */
   maxConcurrency?: number;
@@ -41,6 +172,8 @@ export interface ProviderBudgetCoordinatorOptions {
   maxRequestsPerWindow?: number;
   /** Duration of the rolling window in ms. Default: 60,000ms */
   rollingWindowMs?: number;
+  /** Shared process-wide provider rate limiter. Optional. If omitted, coordinator uses private pacing and rolling-window tracking. */
+  sharedLimiter?: SharedProviderLimiter;
   /** Sleep function for testability with simulated time. */
   sleepFn?: (ms: number) => Promise<void>;
 }
@@ -90,6 +223,7 @@ export class ProviderBudgetCoordinator {
   readonly reservedForFraming: number;
   readonly maxRequestsPerWindow?: number;
   readonly rollingWindowMs: number;
+  readonly sharedLimiter?: SharedProviderLimiter;
   readonly sleepFn: (ms: number) => Promise<void>;
   private isCustomSleep: boolean;
 
@@ -131,6 +265,7 @@ export class ProviderBudgetCoordinator {
     this.reservedForFraming = Math.max(0, options.reservedForFraming ?? 2);
     this.maxRequestsPerWindow = options.maxRequestsPerWindow;
     this.rollingWindowMs = Math.max(1000, options.rollingWindowMs ?? 60000);
+    this.sharedLimiter = options.sharedLimiter;
     this.isCustomSleep = Boolean(options.sleepFn);
     this.sleepFn = options.sleepFn ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   }
@@ -379,26 +514,46 @@ export class ProviderBudgetCoordinator {
           );
         }
 
-        // Rolling-window rate limit enforcement
-        if (this.maxRequestsPerWindow !== undefined && this.maxRequestsPerWindow > 0) {
-          await this.enforceRollingWindow(options?.signal);
-        }
+        // Rate limit and pacing enforcement (delegated to sharedLimiter if configured)
+        if (this.sharedLimiter) {
+          const waitResult = await this.sharedLimiter.acquireDispatchPermission({
+            deadlineMs: this.deadlineMs,
+            signal: options?.signal,
+            sleepFn: (ms) => this.sleepWithAbort(ms, options?.signal),
+          });
+          if (waitResult.rateLimitWaitMs > 0) {
+            this.telemetry.rateLimitWaitMs += waitResult.rateLimitWaitMs;
+            this.telemetry.totalWaitTimeMs += waitResult.rateLimitWaitMs;
+          }
+          if (waitResult.pacedWaitMs > 0) {
+            this.telemetry.rateLimitWaitMs += waitResult.pacedWaitMs;
+            this.telemetry.totalWaitTimeMs += waitResult.pacedWaitMs;
+          }
+        } else {
+          // Rolling-window rate limit enforcement
+          if (this.maxRequestsPerWindow !== undefined && this.maxRequestsPerWindow > 0) {
+            await this.enforceRollingWindow(options?.signal);
+          }
 
-        // Inter-request pacing interval
-        if (this.minIntervalMs > 0 && this.lastDispatchTime > 0) {
-          const now = Date.now();
-          const elapsed = now - this.lastDispatchTime;
-          if (elapsed < this.minIntervalMs) {
-            const pacingWait = this.minIntervalMs - elapsed;
-            this.telemetry.rateLimitWaitMs += pacingWait;
-            this.telemetry.totalWaitTimeMs += pacingWait;
-            await this.sleepWithAbort(pacingWait, options?.signal);
+          // Inter-request pacing interval
+          if (this.minIntervalMs > 0 && this.lastDispatchTime > 0) {
+            const now = Date.now();
+            const elapsed = now - this.lastDispatchTime;
+            if (elapsed < this.minIntervalMs) {
+              const pacingWait = this.minIntervalMs - elapsed;
+              this.telemetry.rateLimitWaitMs += pacingWait;
+              this.telemetry.totalWaitTimeMs += pacingWait;
+              await this.sleepWithAbort(pacingWait, options?.signal);
+            }
           }
         }
 
         const dispatchNow = Date.now();
         this.lastDispatchTime = dispatchNow;
         this.dispatchTimestamps.push(dispatchNow);
+        if (this.sharedLimiter) {
+          this.sharedLimiter.recordPhysicalDispatch(dispatchNow);
+        }
         this.telemetry.physicalAttempts++;
         this.telemetry.attemptedRequests = this.telemetry.physicalAttempts;
 
@@ -434,6 +589,9 @@ export class ProviderBudgetCoordinator {
 
           if (isRateLimit) {
             this.telemetry.rateLimitHits++;
+            if (this.sharedLimiter && err instanceof GeminiRateLimitError && err.retryDelayMs) {
+              this.sharedLimiter.setCooldown(Date.now() + err.retryDelayMs);
+            }
           }
 
           // If not retryable or retries exhausted, rethrow

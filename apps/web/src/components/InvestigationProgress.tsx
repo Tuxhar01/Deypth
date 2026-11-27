@@ -22,7 +22,7 @@ export function InvestigationProgress({ startedAt, onAbort }: InvestigationProgr
     return () => clearInterval(interval);
   }, [startedAt]);
 
-  const isNearingDeadline = elapsedSeconds >= 38;
+  const isNearingDeadline = elapsedSeconds >= 95;
 
   return (
     <section
@@ -74,12 +74,12 @@ export function InvestigationProgress({ startedAt, onAbort }: InvestigationProgr
         <p className="notice-text">
           <strong>Typical Latency:</strong> Real multi-source verification typically requires 20–45
           seconds due to external network lookups and upstream model comparison. Progress stages
-          above represent actual pipeline architecture, not synthetic timers.
+          above represent actual architectural pipeline phases, not a live polling timer.
         </p>
 
         {isNearingDeadline && (
           <p className="deadline-warning" role="alert">
-            Investigation has taken over 38 seconds. The server-side execution deadline is 50
+            Investigation has taken over 95 seconds. The server-side execution deadline is 115
             seconds. If upstream providers experience latency spikes, the request may time out with
             an explicit notice.
           </p>

@@ -19,7 +19,7 @@ export interface ActiveErrorInfo {
   isAborted?: boolean;
 }
 
-const CLIENT_TIMEOUT_MS = 55000; // 55-second client waiting budget (5s grace period over 50s server deadline)
+const CLIENT_TIMEOUT_MS = 125000; // 125-second client waiting budget (10s grace period over 115s server deadline, 120s route maxDuration)
 
 export function InvestigationWorkspace() {
   const [status, setStatus] = useState<WorkspaceStatus>('idle');
@@ -168,7 +168,7 @@ export function InvestigationWorkspace() {
         setErrorInfo({
           error: 'DEADLINE_EXCEEDED',
           message:
-            'Investigation waiting timed out in your browser after 55 seconds without a server response. The server-side execution deadline may have stalled or expired.',
+            'Investigation waiting timed out in your browser after 125 seconds without a server response. The server-side execution deadline may have stalled or expired.',
           isAborted: false,
           isNetworkError: true,
         });

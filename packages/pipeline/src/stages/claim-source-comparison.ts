@@ -740,6 +740,10 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
     }
 
     const scheduledTasks: ScheduledTask[] = [];
+    const claimSelections: Array<{
+      claim: AtomicClaim;
+      selectedSources: EvidenceSource[];
+    }> = [];
 
     for (const claim of input.claims) {
       const claimKeywords = extractClaimKeywords(claim.claimText);
@@ -885,10 +889,14 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
       if (this.metrics.perClaimMetrics) {
         this.metrics.perClaimMetrics[claim.id] = {
           claimId: claim.id,
+          eligibleCandidates: scoredSources.length,
           scheduledComparisons: selected.length,
           completedComparisons: 0,
           failedComparisons: 0,
           skippedComparisons: skipped.length,
+          budgetExcludedComparisons: skipped.length,
+          hasEvaluatedEvidence: false,
+          budgetReservedCount: 0,
         };
       }
 
@@ -913,12 +921,30 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
         }
       }
 
-      for (const selSource of selected) {
-        scheduledTasks.push({
-          claim,
-          source: selSource,
-          snapshotText: this.snapshotsBySourceId.get(selSource.id)!,
-        });
+      claimSelections.push({
+        claim,
+        selectedSources: selected,
+      });
+    }
+
+    // Round-robin scheduling across eligible claims:
+    // Interleave tasks so each eligible claim receives an initial comparison opportunity
+    // before allocating additional comparisons to previously scheduled claims.
+    const maxSourcesInAnyClaim = Math.max(
+      ...claimSelections.map((cs) => cs.selectedSources.length),
+      0,
+    );
+
+    for (let round = 0; round < maxSourcesInAnyClaim; round++) {
+      for (const cs of claimSelections) {
+        if (round < cs.selectedSources.length) {
+          const selSource = cs.selectedSources[round]!;
+          scheduledTasks.push({
+            claim: cs.claim,
+            source: selSource,
+            snapshotText: this.snapshotsBySourceId.get(selSource.id)!,
+          });
+        }
       }
     }
 
@@ -942,6 +968,10 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
           this.metrics.isBudgetExhausted = true;
           if (this.metrics.perClaimMetrics?.[claim.id]) {
             this.metrics.perClaimMetrics[claim.id]!.skippedComparisons++;
+            this.metrics.perClaimMetrics[claim.id]!.budgetExcludedComparisons =
+              (this.metrics.perClaimMetrics[claim.id]!.budgetExcludedComparisons ?? 0) + 1;
+            this.metrics.perClaimMetrics[claim.id]!.budgetReservedCount =
+              (this.metrics.perClaimMetrics[claim.id]!.budgetReservedCount ?? 0) + 1;
           }
           this.diagnostics.push({
             claimId: claim.id,
@@ -1070,6 +1100,7 @@ Instructions:
           this.metrics.successfulComparisons++;
           if (this.metrics.perClaimMetrics?.[claim.id]) {
             this.metrics.perClaimMetrics[claim.id]!.completedComparisons++;
+            this.metrics.perClaimMetrics[claim.id]!.hasEvaluatedEvidence = true;
           }
         } catch (err: unknown) {
           if (err instanceof GeminiAuthError) {
@@ -1081,6 +1112,10 @@ Instructions:
             this.metrics.isBudgetExhausted = true;
             if (this.metrics.perClaimMetrics?.[claim.id]) {
               this.metrics.perClaimMetrics[claim.id]!.skippedComparisons++;
+              this.metrics.perClaimMetrics[claim.id]!.budgetExcludedComparisons =
+                (this.metrics.perClaimMetrics[claim.id]!.budgetExcludedComparisons ?? 0) + 1;
+              this.metrics.perClaimMetrics[claim.id]!.budgetReservedCount =
+                (this.metrics.perClaimMetrics[claim.id]!.budgetReservedCount ?? 0) + 1;
             }
             this.diagnostics.push({
               claimId: claim.id,

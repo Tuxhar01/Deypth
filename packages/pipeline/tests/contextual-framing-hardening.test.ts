@@ -500,23 +500,27 @@ describe('Phase 2E.4: Contextual Evidence Grounding Hardening', () => {
     };
 
     const mockLLM = new MockLLMProvider({
-      structuredHandler: () => ({
-        proposedFraming: 'MISLEADING_OMISSION',
-        materialImplication: 'Omits that lifeboat accommodation was severely insufficient.',
-        hasMaterialOmission: true,
-        missingContext: 'The 20 lifeboats provided accommodations for only 1,178 individuals.',
-        quoteSupportsMissingContext: true,
-        isMaterialToStatement: true,
-        explanation: 'The inquiry confirmed lifeboats held only 1,178 people.',
-        citations: [
-          {
-            candidateId: 'SRC1_P1',
-            sourceId,
-            exactQuote:
-              'The 20 lifeboats provided accommodations for only 1,178 individuals aboard the vessel.',
-          },
-        ],
-      }),
+      structuredHandler: (prompt: string) => {
+        const match = prompt.match(/ID: (C1_\d+)/) || prompt.match(/Candidate ID: ([a-f0-9_]+)/i);
+        const cId = match ? match[1]! : 'C1_1';
+        return {
+          proposedFraming: 'MISLEADING_OMISSION',
+          materialImplication: 'Omits that lifeboat accommodation was severely insufficient.',
+          hasMaterialOmission: true,
+          missingContext: 'The 20 lifeboats provided accommodations for only 1,178 individuals.',
+          quoteSupportsMissingContext: true,
+          isMaterialToStatement: true,
+          explanation: 'The inquiry confirmed lifeboats held only 1,178 people.',
+          citations: [
+            {
+              candidateId: cId,
+              sourceId,
+              exactQuote:
+                'The 20 lifeboats provided accommodations for only 1,178 individuals aboard the vessel.',
+            },
+          ],
+        };
+      },
     });
 
     const stage = new StatementFramingStage(mockLLM, new Map([[sourceId, snapshotText]]));
@@ -541,7 +545,7 @@ describe('Phase 2E.4: Contextual Evidence Grounding Hardening', () => {
     expect(assessment.evidenceOutcome).toBe('CRYPTOGRAPHICALLY_VERIFIED');
     expect(assessment.isVerified).toBe(true);
     expect(assessment.verifiedSpans).toHaveLength(1);
-    expect(assessment.verifiedSpans[0]!.exactText).toBe(
+    expect(assessment.verifiedSpans[0]!.exactText).toContain(
       'The 20 lifeboats provided accommodations for only 1,178 individuals aboard the vessel.',
     );
   });

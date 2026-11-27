@@ -17,6 +17,7 @@ import {
   type ISearchProvider,
   SafeContentFetchProvider,
   ProviderBudgetCoordinator,
+  type SharedProviderLimiter,
   CoordinatedLLMProvider,
   type ProviderBudgetTelemetry,
   GeminiRateLimitError,
@@ -52,6 +53,7 @@ export interface InvestigationPipelineOptions {
   comparisonConcurrency?: number;
   maxComparisonsPerClaim?: number;
   budgetCoordinator?: ProviderBudgetCoordinator;
+  sharedLimiter?: SharedProviderLimiter;
   investigationTimeoutMs?: number;
   requestPacingMs?: number;
   maxRetries?: number;
@@ -134,6 +136,7 @@ export class InvestigationPipeline {
               : DEFAULT_PRODUCTION_BUDGET_CONFIG.maxRequestsPerWindow,
         rollingWindowMs:
           options.rollingWindowMs ?? DEFAULT_PRODUCTION_BUDGET_CONFIG.rollingWindowMs,
+        sharedLimiter: options.sharedLimiter,
       });
       this.llmProvider = this.budgetCoordinator.wrapProvider(rawLlm);
     }

@@ -22,8 +22,8 @@ import { findAllExactOccurrences } from '@ghostwriter/verification';
 
 interface FramingLLMCitation {
   sourceId: string;
-  candidateId?: string | null;
-  exactQuote: string;
+  candidateId: string;
+  exactQuote?: string | null;
   surroundingContext?: string | null;
 }
 
@@ -48,6 +48,7 @@ export function computeSha256(content: string): string {
 export interface ContextualExcerptCandidate {
   candidateId: string;
   sourceId: string;
+  snapshotHashSha256?: string;
   startOffset: number;
   endOffset: number;
   exactText: string;
@@ -72,6 +73,7 @@ export function extractContextualExcerptsWithCandidates(
   candidatePrefix: string = 'C',
   maxBudget = 20000,
 ): ContextualExcerptResult {
+  const snapshotHashSha256 = computeSha256(snapshotText);
   const paraRegex = /[^\r\n]+(?:\r?\n(?![ \t]*\r?\n)[^\r\n]+)*/g;
 
   if (snapshotText.length <= maxBudget) {
@@ -318,6 +320,7 @@ export function extractContextualExcerptsWithCandidates(
       candidates.push({
         candidateId: `${candidatePrefix}${cIdx++}`,
         sourceId,
+        snapshotHashSha256,
         startOffset: trimmedStart,
         endOffset: trimmedStart + trimmedBlock.length,
         exactText: trimmedBlock,
@@ -332,6 +335,7 @@ export function extractContextualExcerptsWithCandidates(
           candidates.push({
             candidateId: `${candidatePrefix}${cIdx++}`,
             sourceId,
+            snapshotHashSha256,
             startOffset: sStart,
             endOffset: sStart + sTrimmed.length,
             exactText: sTrimmed,
@@ -615,9 +619,9 @@ INSTRUCTIONS:
 2. Note on Ordinary Brevity: Statements are necessarily concise. Do NOT classify ordinary brevity or omission of non-material trivia as MISLEADING_OMISSION. An omission is material ONLY if knowing the omitted context would lead a reasonable reader to draw a substantially different conclusion about the subject.
 3. If there is a material omission or distortion:
    - Grounded Passage Citation:
-     * In "citations", cite the specific evidence from the provided sources that substantiates the missing context (e.g. the total denominator, the actual capacity, or the omitted qualifiers).
-     * You can select one of the candidate passages provided in the source excerpt by specifying its "candidateId" (e.g. "C1_1") and copying its text into "exactQuote".
-     * Any quote you provide in "exactQuote" MUST match the source text character-for-character (verbatim). Do NOT paraphrase, rephrase, or invent words. Non-verbatim quotations will be cryptographically rejected.
+     * In "citations", cite the specific evidence passage from the CANDIDATE EVIDENCE PASSAGES section for that source that substantiates the missing context (e.g. the total denominator, the actual capacity, or the omitted qualifiers).
+     * "candidateId" is REQUIRED and MUST match the ID of one of the candidate passages listed under that source (e.g. "C1_1").
+     * Do NOT attempt to generate or type free-form quotations. The application code will deterministically reconstruct the exact quotation from the candidate passage.
    - You MUST assess whether the cited quote actually substantiates the alleged missing context (quoteSupportsMissingContext).
    - You MUST assess whether the omitted context is truly material to the statement (isMaterialToStatement).
    - You MUST provide semantic reasoning explaining why.
@@ -642,9 +646,7 @@ INSTRUCTIONS:
   "citations": [
     {
       "sourceId": "string (UUID matching one of the provided Source IDs)",
-      "candidateId": "string or null (optional ID matching one of the candidate passages)",
-      "exactQuote": "string (verbatim quote from that source's content)",
-      "surroundingContext": "string or null (optional 50-100 characters around the quote for disambiguation)"
+      "candidateId": "string (REQUIRED: candidate passage ID e.g. 'C1_1' from CANDIDATE EVIDENCE PASSAGES)"
     }
   ],
   "uncertaintyNotes": "string or null (any residual limitations or conflicting evidence)"
@@ -953,54 +955,91 @@ INSTRUCTIONS:
         return exposedRanges.some((r) => start >= r.startOffset && end <= r.endOffset);
       };
 
-      // 1. If candidateId is provided, attempt candidate matching
-      if (cit.candidateId) {
-        const cand = allCandidates.find(
-          (c) => c.candidateId === cit.candidateId && c.sourceId === source.id,
-        );
-        if (cand) {
-          if (cit.exactQuote && cit.exactQuote.trim().length > 0) {
-            const tQuote = cit.exactQuote.trim();
-            if (cand.exactText.includes(tQuote)) {
-              const subIdx = cand.exactText.indexOf(tQuote);
-              matchedStart = cand.startOffset + subIdx;
-              matchedEnd = matchedStart + tQuote.length;
-              matchedText = tQuote;
-            } else {
-              // Quote does not match candidate text; check if it exists elsewhere in snapshot
-              const matches = findAllExactOccurrences(snapshotText, tQuote);
-              if (matches.length > 0) {
-                const best = selectBestOccurrence(snapshotText, matches, cit.surroundingContext);
-                if (!isOffsetInExposedRanges(best.startOffset, best.endOffset)) {
-                  return {
-                    assessment: buildUndetermined(
-                      'QUOTE_NOT_IN_EXCERPT',
-                      `Cited quote was present in source snapshot but outside the selected excerpt.`,
-                    ),
-                  };
-                }
-                matchedStart = best.startOffset;
-                matchedEnd = best.endOffset;
-                matchedText = best.extractedSlice;
-              } else {
-                return {
-                  assessment: buildUndetermined(
-                    'QUOTE_NOT_IN_SNAPSHOT',
-                    `Cited quote "${tQuote.slice(0, 60)}..." not found verbatim in source snapshot.`,
-                  ),
-                };
-              }
-            }
-          } else {
-            matchedStart = cand.startOffset;
-            matchedEnd = cand.endOffset;
-            matchedText = cand.exactText;
-          }
-        }
-      }
+      // Candidate-ID-First Passage Resolution:
+      // Model selects candidate passage by ID; application code reconstructs exact quotations.
+      if (
+        cit.candidateId &&
+        typeof cit.candidateId === 'string' &&
+        cit.candidateId.trim().length > 0
+      ) {
+        const cId = cit.candidateId.trim();
+        const candAnywhere = allCandidates.filter((c) => c.candidateId === cId);
 
-      // 2. If not matched via candidateId, match via exactQuote
-      if (matchedStart === -1 && cit.exactQuote && cit.exactQuote.trim().length > 0) {
+        if (candAnywhere.length === 0) {
+          return {
+            assessment: buildUndetermined(
+              'QUOTE_NOT_IN_SNAPSHOT',
+              `Unknown or fabricated candidate ID: "${cId}".`,
+            ),
+          };
+        }
+
+        if (candAnywhere.length > 1) {
+          return {
+            assessment: buildUndetermined(
+              'QUOTE_NOT_IN_SNAPSHOT',
+              `Ambiguous candidate ID "${cId}" matches multiple candidates in the investigation candidate set.`,
+            ),
+          };
+        }
+
+        const cand = candAnywhere[0]!;
+        if (cand.sourceId !== source.id) {
+          return {
+            assessment: buildUndetermined(
+              'QUOTE_NOT_IN_SNAPSHOT',
+              `Candidate ID "${cId}" belongs to source ${cand.sourceId}, but citation specified source ${source.id}.`,
+            ),
+          };
+        }
+
+        // Revalidate snapshot hash binding
+        if (
+          cand.snapshotHashSha256 &&
+          cand.snapshotHashSha256.toLowerCase() !== actualHash.toLowerCase()
+        ) {
+          return {
+            assessment: buildUndetermined(
+              'SPAN_HASH_MISMATCH',
+              `Snapshot hash mismatch for candidate ID "${cId}". Expected ${cand.snapshotHashSha256}, got ${actualHash}.`,
+            ),
+          };
+        }
+
+        // Revalidate offset boundaries
+        if (
+          cand.startOffset < 0 ||
+          cand.endOffset > snapshotText.length ||
+          cand.startOffset >= cand.endOffset
+        ) {
+          return {
+            assessment: buildUndetermined(
+              'OFFSET_MISMATCH',
+              `Candidate ID "${cId}" has invalid offset bounds [${cand.startOffset}, ${cand.endOffset}].`,
+            ),
+          };
+        }
+
+        // Revalidate exact substring integrity
+        const slice = snapshotText.slice(cand.startOffset, cand.endOffset);
+        if (slice !== cand.exactText) {
+          return {
+            assessment: buildUndetermined(
+              'OFFSET_MISMATCH',
+              `Candidate passage text for "${cId}" does not match snapshot text at [${cand.startOffset}, ${cand.endOffset}].`,
+            ),
+          };
+        }
+
+        matchedStart = cand.startOffset;
+        matchedEnd = cand.endOffset;
+        matchedText = cand.exactText;
+      } else if (
+        cit.exactQuote &&
+        typeof cit.exactQuote === 'string' &&
+        cit.exactQuote.trim().length > 0
+      ) {
+        // Historical report backward-compatibility fallback when candidateId is omitted
         const tQuote = cit.exactQuote.trim();
         const matches = findAllExactOccurrences(snapshotText, tQuote);
         if (matches.length === 0) {
@@ -1023,13 +1062,11 @@ INSTRUCTIONS:
         matchedStart = best.startOffset;
         matchedEnd = best.endOffset;
         matchedText = best.extractedSlice;
-      }
-
-      if (matchedStart === -1) {
+      } else {
         return {
           assessment: buildUndetermined(
             'QUOTE_NOT_IN_SNAPSHOT',
-            'Framing citation did not contain a valid matching passage or quote.',
+            `Framing citation for source ${cit.sourceId} did not provide a candidateId or quote.`,
           ),
         };
       }

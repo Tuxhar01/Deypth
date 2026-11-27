@@ -27,18 +27,29 @@ export function ClaimAssessmentCard({ claim, index }: ClaimAssessmentCardProps) 
       <div className="claim-card-header">
         <span className="claim-index-badge">{`Claim #${index + 1}`}</span>
         <div className="claim-status-badges">
-          <span
-            className={`badge-status badge-${factualMeta.variant}`}
-            title={factualMeta.description}
-          >
-            {factualMeta.label}
-          </span>
-          <span
-            className={`badge-status badge-${framingMeta.variant}`}
-            title={framingMeta.description}
-          >
-            {framingMeta.label}
-          </span>
+          {claim.hasEvaluatedEvidence === false ? (
+            <span
+              className="badge-status badge-neutral"
+              title="Candidate comparisons were skipped due to budget preservation before evidence could be evaluated."
+            >
+              Unevaluated / Budget Limit
+            </span>
+          ) : (
+            <>
+              <span
+                className={`badge-status badge-${factualMeta.variant}`}
+                title={factualMeta.description}
+              >
+                {factualMeta.label}
+              </span>
+              <span
+                className={`badge-status badge-${framingMeta.variant}`}
+                title={framingMeta.description}
+              >
+                {framingMeta.label}
+              </span>
+            </>
+          )}
         </div>
       </div>
 
@@ -51,12 +62,20 @@ export function ClaimAssessmentCard({ claim, index }: ClaimAssessmentCardProps) 
       <div className="assessment-details-grid">
         <div className="assessment-column">
           <h4 className="assessment-label">Factual Evaluation</h4>
-          <p className="assessment-explanation">{factualMeta.description}</p>
+          <p className="assessment-explanation">
+            {claim.hasEvaluatedEvidence === false
+              ? 'Candidate comparisons were skipped due to budget preservation before evidence could be evaluated.'
+              : factualMeta.description}
+          </p>
         </div>
 
         <div className="assessment-column">
           <h4 className="assessment-label">Framing &amp; Context Evaluation</h4>
-          <p className="assessment-explanation">{framingMeta.description}</p>
+          <p className="assessment-explanation">
+            {claim.hasEvaluatedEvidence === false
+              ? 'Framing evaluation was not performed because evidence comparison was omitted for this claim under the budget limit.'
+              : framingMeta.description}
+          </p>
         </div>
       </div>
 

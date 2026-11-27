@@ -216,8 +216,20 @@ export const ERROR_CODE_META: Record<
   DEADLINE_EXCEEDED: {
     title: 'Investigation Deadline Exceeded',
     explanation:
-      'The investigation took longer than the 50-second server execution threshold while searching and analyzing sources. You can retry the request.',
+      'The investigation took longer than the server execution threshold (115 seconds) while retrieving and analyzing multi-source evidence. You can retry the request.',
     retryable: true,
+  },
+  CLIENT_THROTTLED: {
+    title: 'Too Many Requests',
+    explanation:
+      'You have submitted multiple investigations recently. Please wait a short moment before submitting another statement.',
+    retryable: true,
+  },
+  DEMO_ACCESS_REQUIRED: {
+    title: 'Demo Access Key Required',
+    explanation:
+      'This preview deployment requires an authorized demo access key to execute live investigations.',
+    retryable: false,
   },
   PROVIDER_RATE_LIMIT: {
     title: 'Upstream Rate Limit Reached',
@@ -257,5 +269,64 @@ export const ERROR_CODE_META: Record<
     title: 'Internal Server Error',
     explanation: 'An unexpected internal error occurred during the investigation pipeline.',
     retryable: true,
+  },
+};
+
+/**
+ * Human-readable mapping for statement framing evidence outcomes.
+ */
+export const STATEMENT_FRAMING_OUTCOME_META: Record<
+  string,
+  { label: string; description: string }
+> = {
+  QUOTE_NOT_IN_SNAPSHOT: {
+    label: 'Quote Verification Rejected',
+    description:
+      'Proposed evidence quotation was not found verbatim in source snapshot. Evaluated closed as Undetermined to prevent citation hallucination.',
+  },
+  QUOTE_NOT_IN_EXCERPT: {
+    label: 'Outside Selected Excerpt',
+    description: 'Evidence quotation was located in snapshot but outside candidate window.',
+  },
+  SPAN_HASH_MISMATCH: {
+    label: 'Hash Mismatch',
+    description: 'Snapshot cryptographic hash did not match verification record.',
+  },
+  OFFSET_MISMATCH: {
+    label: 'Offset Mismatch',
+    description: 'Passage boundaries did not align with source text.',
+  },
+  NO_OMISSION_OBSERVED: {
+    label: 'No Omission Observed',
+    description:
+      'Available contextual evidence confirms statement framing is balanced without material omissions.',
+  },
+  SOURCE_UNREACHABLE: {
+    label: 'Source Unreachable',
+    description: 'Snapshot text was missing or unreachable during verification.',
+  },
+  CONTRADICTORY_CONTEXTUAL_EVIDENCE: {
+    label: 'Contradictory Evidence',
+    description: 'Contextual sources disagree on baselines or denominators.',
+  },
+  PREMISE_DISPUTED: {
+    label: 'Premise Disputed',
+    description: 'Underlying factual premises remain unverifiable or disputed.',
+  },
+  INSUFFICIENT_EVIDENCE: {
+    label: 'Insufficient Evidence',
+    description: 'Public evidence is insufficient to verify narrative framing.',
+  },
+  PROVIDER_QUOTA_EXCEEDED: {
+    label: 'Quota Limit Exceeded',
+    description: 'Provider request allowance reached before framing synthesis completed.',
+  },
+  INVESTIGATION_TIMEOUT: {
+    label: 'Execution Timeout',
+    description: 'Investigation deadline reached before framing synthesis completed.',
+  },
+  UNVERIFIED: {
+    label: 'Unverified',
+    description: 'Framing assessment could not be deterministically verified.',
   },
 };

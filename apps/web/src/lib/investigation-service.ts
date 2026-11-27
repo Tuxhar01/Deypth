@@ -8,6 +8,7 @@ import {
   GeminiRateLimitError,
   SafeContentFetchProvider,
   SearchAuthError,
+  SharedProviderLimiter,
 } from '@ghostwriter/providers';
 import {
   InvestigationRequestSchema,
@@ -32,7 +33,7 @@ export interface ConcurrencyState {
 
 // In-process concurrency guard for local server instance
 let activeInvestigations = 0;
-const DEFAULT_MAX_CONCURRENT = 2;
+const DEFAULT_MAX_CONCURRENT = 1;
 
 export function getConcurrencyState(): ConcurrencyState {
   const max = Number(process.env['MAX_CONCURRENT_INVESTIGATIONS']) || DEFAULT_MAX_CONCURRENT;
@@ -56,6 +57,103 @@ export function resetConcurrencyForTesting(): void {
   activeInvestigations = 0;
 }
 
+export const DEFAULT_SERVICE_DEADLINE_MS = 115000;
+export const DEFAULT_PIPELINE_DEADLINE_MS = 110000;
+
+// Shared provider limiter singleton across requests in this Node.js instance
+let sharedProviderLimiterInstance: SharedProviderLimiter | null = null;
+
+export function getSharedProviderLimiter(): SharedProviderLimiter {
+  if (!sharedProviderLimiterInstance) {
+    sharedProviderLimiterInstance = new SharedProviderLimiter({
+      maxRequestsPerWindow:
+        Number(process.env['MAX_RPM']) || DEFAULT_PRODUCTION_BUDGET_CONFIG.maxRequestsPerWindow,
+      rollingWindowMs: DEFAULT_PRODUCTION_BUDGET_CONFIG.rollingWindowMs,
+      minIntervalMs: DEFAULT_PRODUCTION_BUDGET_CONFIG.minIntervalMs,
+    });
+  }
+  return sharedProviderLimiterInstance;
+}
+
+export function resetSharedProviderLimiterForTesting(): void {
+  sharedProviderLimiterInstance = null;
+}
+
+// In-memory sliding-window IP throttler (bounded to 1,000 IPs with automatic TTL pruning)
+interface ThrottleEntry {
+  timestamps: number[];
+  lastSeen: number;
+}
+
+const clientIpThrottleMap = new Map<string, ThrottleEntry>();
+const MAX_THROTTLE_IPS = 1000;
+const THROTTLE_WINDOW_MS = 300000; // 5 minutes
+const THROTTLE_MAX_REQUESTS = 10;
+
+export function resetClientThrottleForTesting(): void {
+  clientIpThrottleMap.clear();
+}
+
+export function pruneClientThrottle(): void {
+  const now = Date.now();
+  const windowStart = now - THROTTLE_WINDOW_MS;
+  for (const [ip, entry] of clientIpThrottleMap.entries()) {
+    entry.timestamps = entry.timestamps.filter((t) => t > windowStart);
+    if (entry.timestamps.length === 0 && now - entry.lastSeen > THROTTLE_WINDOW_MS) {
+      clientIpThrottleMap.delete(ip);
+    }
+  }
+}
+
+export function checkClientThrottle(ip: string): { allowed: boolean; retryAfterSeconds?: number } {
+  pruneClientThrottle();
+  if (!ip) {
+    return { allowed: true };
+  }
+  const now = Date.now();
+  const windowStart = now - THROTTLE_WINDOW_MS;
+  let entry = clientIpThrottleMap.get(ip);
+  if (!entry) {
+    if (clientIpThrottleMap.size >= MAX_THROTTLE_IPS) {
+      let oldestIp: string | null = null;
+      let oldestTime = Infinity;
+      for (const [k, v] of clientIpThrottleMap.entries()) {
+        if (v.lastSeen < oldestTime) {
+          oldestTime = v.lastSeen;
+          oldestIp = k;
+        }
+      }
+      if (oldestIp) clientIpThrottleMap.delete(oldestIp);
+    }
+    entry = { timestamps: [], lastSeen: now };
+    clientIpThrottleMap.set(ip, entry);
+  }
+
+  entry.lastSeen = now;
+  entry.timestamps = entry.timestamps.filter((t) => t > windowStart);
+
+  if (entry.timestamps.length >= THROTTLE_MAX_REQUESTS) {
+    const oldestTimestamp = entry.timestamps[0] ?? now;
+    const retryAfterMs = Math.max(1000, oldestTimestamp + THROTTLE_WINDOW_MS - now);
+    const retryAfterSeconds = Math.ceil(retryAfterMs / 1000);
+    return { allowed: false, retryAfterSeconds };
+  }
+
+  entry.timestamps.push(now);
+  return { allowed: true };
+}
+
+export function validateDemoAccess(demoKey?: string): boolean {
+  const configuredKey = process.env['DEMO_ACCESS_KEY'];
+  if (!configuredKey || configuredKey.trim() === '') {
+    return true; // No key configured in environment, open access
+  }
+  if (!demoKey) {
+    return false;
+  }
+  return demoKey === configuredKey;
+}
+
 export class InvestigationDeadlineExceededError extends Error {
   constructor(message: string) {
     super(message);
@@ -68,6 +166,8 @@ export interface InvestigationExecutionOptions {
   geminiModel?: string;
   signal?: AbortSignal;
   deadlineMs?: number;
+  clientIp?: string;
+  demoAccessKey?: string;
 }
 
 /**
@@ -103,13 +203,19 @@ export function formatFrontendResponse(params: {
   const { report, pipelineRun } = result;
 
   // Format frontend-safe claims
-  const claims: FrontendClaimResult[] = report.claims.map((c) => ({
-    id: c.id,
-    claimText: c.claimText,
-    factualStatus: c.factualStatus ?? 'UNVERIFIABLE',
-    framingStatus: c.framingStatus ?? 'UNDETERMINED',
-    contextNotes: c.contextNotes,
-  }));
+  const claims: FrontendClaimResult[] = report.claims.map((c) => {
+    const claimMetric = report.evidenceCoverage?.perClaimMetrics?.[c.id];
+    return {
+      id: c.id,
+      claimText: c.claimText,
+      factualStatus: c.factualStatus ?? 'UNVERIFIABLE',
+      framingStatus: c.framingStatus ?? 'UNDETERMINED',
+      contextNotes: c.contextNotes,
+      hasEvaluatedEvidence:
+        claimMetric?.hasEvaluatedEvidence ??
+        (claimMetric ? claimMetric.completedComparisons > 0 : undefined),
+    };
+  });
 
   // Determine per-claim and aggregate source evaluation status from diagnostics
   const sourceClaimOutcomes = new Map<
@@ -263,6 +369,7 @@ export function formatFrontendResponse(params: {
           evaluatedSources: report.evidenceCoverage.evaluatedSources,
           skippedComparisons: report.evidenceCoverage.skippedComparisons,
           isBudgetExhausted: report.evidenceCoverage.isBudgetExhausted,
+          perClaimMetrics: report.evidenceCoverage.perClaimMetrics,
         }
       : undefined,
     statementFraming:
@@ -356,6 +463,8 @@ export function createProductionPipeline(options: InvestigationExecutionOptions 
     comparisonConcurrency:
       Number(process.env['COMPARISON_CONCURRENCY']) ||
       DEFAULT_PRODUCTION_BUDGET_CONFIG.maxConcurrency,
+    investigationTimeoutMs: DEFAULT_PIPELINE_DEADLINE_MS,
+    sharedLimiter: getSharedProviderLimiter(),
   });
 
   return { pipeline, modelProvenance };
@@ -431,6 +540,37 @@ export async function executeInvestigationRequest(
 
   const { text } = validation.data;
 
+  // 4a. Demo Access Key verification (if DEMO_ACCESS_KEY is configured)
+  if (!validateDemoAccess(options.demoAccessKey)) {
+    return {
+      status: 401,
+      body: {
+        error: 'DEMO_ACCESS_REQUIRED',
+        message: 'A valid demo access key is required to use this service.',
+        requestId,
+      },
+    };
+  }
+
+  // 4b. Client IP sliding-window throttling
+  if (options.clientIp) {
+    const throttleCheck = checkClientThrottle(options.clientIp);
+    if (!throttleCheck.allowed) {
+      return {
+        status: 429,
+        body: {
+          error: 'CLIENT_THROTTLED',
+          message:
+            'Too many investigation requests from this client. Please wait before submitting again.',
+          requestId,
+        },
+        headers: {
+          'Retry-After': String(throttleCheck.retryAfterSeconds ?? 60),
+        },
+      };
+    }
+  }
+
   // 5. Check server configuration (credentials must be present)
   if (!options.pipeline) {
     const configCheck = checkServerConfiguration();
@@ -478,7 +618,8 @@ export async function executeInvestigationRequest(
   try {
     const { pipeline, modelProvenance } = createProductionPipeline(options);
     const deadlineMs =
-      options.deadlineMs ?? (Number(process.env['INVESTIGATION_DEADLINE_MS']) || 50000);
+      options.deadlineMs ??
+      (Number(process.env['INVESTIGATION_DEADLINE_MS']) || DEFAULT_SERVICE_DEADLINE_MS);
     const abortController = new AbortController();
 
     if (options.signal) {

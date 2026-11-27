@@ -202,7 +202,7 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
 
   // 4. Loading state with elapsed time and honest stage disclosure
   it('4. Loading state: displays elapsed time, honest pipeline phases, and cancel option without fake ticks', () => {
-    const startedAt = Date.now() - 40000; // 40 seconds ago (nearing deadline)
+    const startedAt = Date.now() - 100000; // 100 seconds ago (nearing deadline at >=95s)
     const html = renderToString(
       React.createElement(InvestigationProgress, {
         startedAt,
@@ -341,7 +341,7 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
     );
 
     expect(html).toContain('Investigation Deadline Exceeded');
-    expect(html).toContain('50-second server execution threshold');
+    expect(html).toContain('server execution threshold (115 seconds)');
     expect(html).toContain('Retry Investigation');
   });
 
