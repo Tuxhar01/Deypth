@@ -12,16 +12,19 @@
   },
   "dependencies": {
     "@ghostwriter/core": "workspace:*",
+    "@ghostwriter/db": "workspace:*",
     "@ghostwriter/pipeline": "workspace:*",
     "@ghostwriter/providers": "workspace:*",
     "@ghostwriter/verification": "workspace:*",
     "next": "^15.2.0",
+    "pg": "^8.23.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "zod": "^3.24.2"
   },
   "devDependencies": {
     "@types/node": "^22.13.5",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
     "typescript": "^5.7.3",

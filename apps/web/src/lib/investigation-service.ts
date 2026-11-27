@@ -1,3 +1,4 @@
+import type { IDatabaseClient } from '@ghostwriter/db';
 import { InvestigationPipeline, type InvestigationExecutionResult } from '@ghostwriter/pipeline';
 import {
   createSearchProvider,
@@ -10,6 +11,7 @@ import {
   SearchAuthError,
   SharedProviderLimiter,
 } from '@ghostwriter/providers';
+import { getDatabaseClient } from './db-client';
 import {
   InvestigationRequestSchema,
   MAX_RAW_BODY_BYTES,
@@ -55,6 +57,37 @@ export function releaseConcurrencySlot(): void {
 
 export function resetConcurrencyForTesting(): void {
   activeInvestigations = 0;
+}
+
+// Process-wide global investigation allowance to safeguard upstream provider quotas
+export interface ProcessAllowanceState {
+  current: number;
+  max: number;
+  exhausted: boolean;
+}
+
+let processInvestigationsCount = 0;
+export const DEFAULT_MAX_PROCESS_INVESTIGATIONS = 100;
+
+export function getProcessAllowanceState(): ProcessAllowanceState {
+  const envVal = process.env['MAX_PROCESS_INVESTIGATIONS'];
+  const max =
+    envVal !== undefined && envVal.trim() !== '' && !isNaN(Number(envVal))
+      ? Number(envVal)
+      : DEFAULT_MAX_PROCESS_INVESTIGATIONS;
+  return {
+    current: processInvestigationsCount,
+    max,
+    exhausted: processInvestigationsCount >= max,
+  };
+}
+
+export function incrementProcessAllowance(): void {
+  processInvestigationsCount++;
+}
+
+export function resetProcessAllowanceForTesting(): void {
+  processInvestigationsCount = 0;
 }
 
 export const DEFAULT_SERVICE_DEADLINE_MS = 115000;
@@ -168,6 +201,7 @@ export interface InvestigationExecutionOptions {
   deadlineMs?: number;
   clientIp?: string;
   demoAccessKey?: string;
+  dbClient?: IDatabaseClient;
 }
 
 /**
@@ -465,6 +499,7 @@ export function createProductionPipeline(options: InvestigationExecutionOptions 
       DEFAULT_PRODUCTION_BUDGET_CONFIG.maxConcurrency,
     investigationTimeoutMs: DEFAULT_PIPELINE_DEADLINE_MS,
     sharedLimiter: getSharedProviderLimiter(),
+    dbClient: options.dbClient ?? getDatabaseClient() ?? undefined,
   });
 
   return { pipeline, modelProvenance };
@@ -571,6 +606,23 @@ export async function executeInvestigationRequest(
     }
   }
 
+  // 4c. Process-wide global investigation allowance
+  const allowance = getProcessAllowanceState();
+  if (allowance.exhausted) {
+    return {
+      status: 429,
+      body: {
+        error: 'GLOBAL_ALLOWANCE_EXHAUSTED',
+        message:
+          'The server demonstration quota has been reached for this session (maximum investigations exceeded). Please contact the administrator.',
+        requestId,
+      },
+      headers: {
+        'Retry-After': '3600',
+      },
+    };
+  }
+
   // 5. Check server configuration (credentials must be present)
   if (!options.pipeline) {
     const configCheck = checkServerConfiguration();
@@ -603,6 +655,7 @@ export async function executeInvestigationRequest(
       },
     };
   }
+  incrementProcessAllowance();
 
   const startTime = Date.now();
   console.log(

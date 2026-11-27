@@ -848,7 +848,7 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
     expect(html).toContain('badge-framing-misleading_omission');
     expect(html).toContain('MISLEADING OMISSION');
     expect(html).toContain('CRYPTOGRAPHICALLY VERIFIED');
-    expect(html).toContain('Cryptographically Verified');
+    expect(html).toContain('Quotation verified against captured source');
     expect(html).toContain(
       'Implies lifeboats were sufficient for all passengers and crew on board.',
     );

@@ -173,8 +173,8 @@ export function ScrollStorytelling() {
         </h2>
         <p className="storytelling-description">
           Step inside Deypth&apos;s 5-stage pipeline. Every assertion is deconstructed,
-          cross-referenced against discovered web authorities, and cryptographically verified before
-          reaching an evidence-grounded conclusion.
+          cross-referenced against discovered web authorities, and verified against captured source
+          records before reaching an evidence-grounded conclusion.
         </p>
       </div>
 

@@ -4,6 +4,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { InvestigationErrorResponse, InvestigationResponse } from '../lib/api-types';
 import { InvestigationResponseSchema } from '../lib/api-types';
 import { ClaimInput } from './ClaimInput';
+import { DemoAccessModal } from './DemoAccessModal';
+import { DemoGallery } from './DemoGallery';
 import { InvestigationError } from './InvestigationError';
 import { InvestigationProgress } from './InvestigationProgress';
 import { InvestigationSummary } from './InvestigationSummary';
@@ -27,6 +29,38 @@ export function InvestigationWorkspace() {
   const [startedAt, setStartedAt] = useState<number>(0);
   const [response, setResponse] = useState<InvestigationResponse | null>(null);
   const [errorInfo, setErrorInfo] = useState<ActiveErrorInfo | null>(null);
+  const [demoAccessKey, setDemoAccessKey] = useState<string>('');
+  const [isDemoModalOpen, setIsDemoModalOpen] = useState<boolean>(false);
+  const [isRequiredDemoNotice, setIsRequiredDemoNotice] = useState<boolean>(false);
+
+  // Initialize demo access key from local storage
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        const stored = localStorage.getItem('deypth_demo_access_key');
+        if (stored) {
+          setDemoAccessKey(stored);
+        }
+      }
+    } catch {
+      // localStorage may be unavailable in private browsing
+    }
+  }, []);
+
+  const handleSaveDemoKey = (key: string) => {
+    setDemoAccessKey(key);
+    try {
+      if (typeof window !== 'undefined') {
+        if (key.trim()) {
+          localStorage.setItem('deypth_demo_access_key', key.trim());
+        } else {
+          localStorage.removeItem('deypth_demo_access_key');
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   // Maintain active abort controller and request generation counter to prevent race conditions
   const activeAbortControllerRef = useRef<AbortController | null>(null);
@@ -95,11 +129,16 @@ export function InvestigationWorkspace() {
         }
       }, CLIENT_TIMEOUT_MS);
 
+      const requestHeaders: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (demoAccessKey && demoAccessKey.trim()) {
+        requestHeaders['x-demo-access-key'] = demoAccessKey.trim();
+      }
+
       const res = await fetch('/api/investigations', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: requestHeaders,
         body: JSON.stringify({ text: claimText }),
         signal: abortController.signal,
       });
@@ -118,6 +157,10 @@ export function InvestigationWorkspace() {
 
       if (!res.ok) {
         const errorData = (json as Partial<InvestigationErrorResponse>) || {};
+        if (res.status === 401 && errorData.error === 'DEMO_ACCESS_REQUIRED') {
+          setIsRequiredDemoNotice(true);
+          setIsDemoModalOpen(true);
+        }
         setErrorInfo({
           error: errorData.error || (res.status === 504 ? 'DEADLINE_EXCEEDED' : 'INTERNAL_ERROR'),
           message: errorData.message || `Server returned HTTP status ${res.status}`,
@@ -230,10 +273,58 @@ export function InvestigationWorkspace() {
     }
   };
 
+  const handleSelectDemoReport = (report: InvestigationResponse) => {
+    if (activeAbortControllerRef.current) {
+      activeAbortControllerRef.current.abort();
+      activeAbortControllerRef.current = null;
+    }
+    setSubmittedClaim(report.submittedText);
+    setResponse(report);
+    setStatus('success');
+    setErrorInfo(null);
+  };
+
   return (
     <div className="investigation-workspace">
+      <div className="workspace-top-bar">
+        <button
+          type="button"
+          onClick={() => {
+            setIsRequiredDemoNotice(false);
+            setIsDemoModalOpen(true);
+          }}
+          className={`demo-key-toggle-btn ${demoAccessKey ? 'has-key' : ''}`}
+          title="Configure Demonstration Access Key"
+        >
+          <span className="key-icon" aria-hidden="true">
+            🔑
+          </span>
+          <span className="key-label">
+            {demoAccessKey ? 'Demo Key Configured' : 'Set Demo Key'}
+          </span>
+        </button>
+      </div>
+
+      <DemoAccessModal
+        isOpen={isDemoModalOpen}
+        currentKey={demoAccessKey}
+        onSave={handleSaveDemoKey}
+        onClose={() => {
+          setIsDemoModalOpen(false);
+          setIsRequiredDemoNotice(false);
+        }}
+        isRequiredNotice={isRequiredDemoNotice}
+      />
+
       {status === 'idle' && (
-        <ClaimInput initialValue={submittedClaim} isLoading={false} onSubmit={startInvestigation} />
+        <>
+          <ClaimInput
+            initialValue={submittedClaim}
+            isLoading={false}
+            onSubmit={startInvestigation}
+          />
+          <DemoGallery onSelectReport={handleSelectDemoReport} isLoading={false} />
+        </>
       )}
 
       {status === 'loading' && (

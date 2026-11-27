@@ -172,6 +172,8 @@ export const InvestigationResponseSchema = z.object({
   hasSufficientEvidence: z.boolean(),
   persisted: z.boolean(),
   persistenceStatus: z.string(),
+  isDemoExample: z.boolean().optional(),
+  provenance: z.string().optional(),
 });
 
 export type InvestigationResponse = z.infer<typeof InvestigationResponseSchema>;

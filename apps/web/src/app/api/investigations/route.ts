@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { MAX_RAW_BODY_BYTES } from '../../../lib/api-types';
 import { executeInvestigationRequest } from '../../../lib/investigation-service';
+import { extractClientIp } from '../../../lib/proxy-utils';
 
 export const runtime = 'nodejs';
 export const maxDuration = 120;
@@ -39,10 +40,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const forwardedFor = req.headers.get('x-forwarded-for');
-  const clientIp = forwardedFor
-    ? forwardedFor.split(',')[0]!.trim()
-    : (req.headers.get('x-real-ip') ?? '127.0.0.1');
+  const clientIp = extractClientIp(req.headers);
   const demoAccessKey = req.headers.get('x-demo-access-key') ?? undefined;
 
   const result = await executeInvestigationRequest(rawBody, contentType, requestId, {

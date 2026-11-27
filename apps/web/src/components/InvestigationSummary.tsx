@@ -64,6 +64,15 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
 
   return (
     <section aria-labelledby="investigation-result-heading" className="investigation-results-wrap">
+      {response.isDemoExample && (
+        <div className="demo-provenance-banner" role="status">
+          <span className="demo-pill">DEMO ARCHIVE</span>
+          <span className="demo-provenance-text">
+            {response.provenance ?? 'Pre-computed authentic investigation for offline review.'}
+          </span>
+        </div>
+      )}
+
       {/* Top Banner / Status Overview */}
       <div className={`status-banner banner-${statusMeta.variant}`}>
         <div className="banner-header">
@@ -194,7 +203,12 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
                       ?.label ?? response.statementFraming.evidenceOutcome.replace(/_/g, ' ')}
                   </span>
                   {response.statementFraming.isVerified && (
-                    <span className="badge-status badge-success">Cryptographically Verified</span>
+                    <span
+                      className="badge-status badge-success"
+                      title="Quotation verified deterministically against captured source snapshot using SHA-256"
+                    >
+                      Quotation verified against captured source
+                    </span>
                   )}
                 </div>
 

@@ -233,6 +233,9 @@ importers:
       '@ghostwriter/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@ghostwriter/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       '@ghostwriter/pipeline':
         specifier: workspace:*
         version: link:../../packages/pipeline
@@ -245,6 +248,9 @@ importers:
       next:
         specifier: ^15.2.0
         version: 15.5.29(@types/node@22.20.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
       react:
         specifier: ^19.0.0
         version: 19.3.1
@@ -258,6 +264,9 @@ importers:
       '@types/node':
         specifier: ^22.13.5
         version: 22.20.5
+      '@types/pg':
+        specifier: ^8.23.1
+        version: 8.23.1
       '@types/react':
         specifier: ^19.0.10
         version: 19.3.0

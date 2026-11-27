@@ -13,6 +13,7 @@
     "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,json,md}\"",
     "test": "vitest run",
     "test:postgres": "pnpm --filter @ghostwriter/db test",
+    "migrate": "tsx scripts/migrate.ts",
     "investigate": "tsx scripts/investigate.ts",
     "smoke:live": "tsx scripts/smoke-live.ts"
   },
