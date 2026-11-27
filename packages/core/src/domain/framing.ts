@@ -203,6 +203,9 @@ export const StatementFramingEvidenceOutcomeSchema = z.enum([
   'SOURCE_UNREACHABLE',
   'INSUFFICIENT_EVIDENCE',
   'UNVERIFIED',
+  'SYNTHESIS_DEFERRED',
+  'PREMISE_INACCURATE',
+  'PREMISE_DISPUTED',
 ]);
 
 export type StatementFramingEvidenceOutcome = z.infer<typeof StatementFramingEvidenceOutcomeSchema>;

@@ -8,6 +8,7 @@ import {
   SearchAuthError,
 } from '@ghostwriter/providers';
 import {
+  FrontendStatementFramingSchema,
   InvestigationResponseSchema,
   MAX_INPUT_TEXT_LENGTH,
   MAX_RAW_BODY_BYTES,
@@ -543,5 +544,77 @@ describe('POST /api/investigations Endpoint Suite', () => {
     expect(parsed.statementFraming?.statement).toContain('James Webb Space Telescope');
     expect(parsed.statementFraming?.framingClassification).toBeDefined();
     expect(parsed.statementFraming?.evidenceOutcome).toBeDefined();
+  });
+
+  it('14. Frontend InvestigationResponseSchema accepts and validates new deferral outcomes', () => {
+    const validFraming = {
+      id: crypto.randomUUID(),
+      statement: 'The Titanic was equipped with 20 lifeboats.',
+      proposedFraming: 'UNDETERMINED',
+      materialImplication: 'Disputed claim premise',
+      missingContext: 'Capacity was 1,178',
+      evidenceOutcome: 'PREMISE_DISPUTED' as const,
+      supportingSourceIds: [crypto.randomUUID()],
+      contextualSourceIds: [],
+      verifiedSpans: [],
+      framingClassification: 'UNDETERMINED',
+      explanation: 'Analysis deferred due to disputed premise.',
+      uncertaintyNotes: 'Dispute recorded.',
+      isVerified: false,
+      semanticSupportVerified: false,
+      contextualCoverageStatus: 'NONE',
+      contextualConflictDetected: false,
+    };
+
+    expect(FrontendStatementFramingSchema.safeParse(validFraming).success).toBe(true);
+
+    const baseResponse: InvestigationResponse = {
+      schemaVersion: '2.0.0',
+      requestId: 'req-outcome-test',
+      investigationId: crypto.randomUUID(),
+      status: 'COMPLETED',
+      submittedText: 'The Titanic was equipped with 20 lifeboats.',
+      generatedAt: new Date().toISOString(),
+      durationMs: 150,
+      modelProvenance: { requestedModel: 'gemini-1.5-pro', actualModel: 'gemini-1.5-pro' },
+      summary: 'Summary text',
+      claims: [],
+      sources: [],
+      citations: [],
+      hasSufficientEvidence: true,
+      persisted: false,
+      persistenceStatus: 'TRANSIENT',
+      statementFraming: validFraming,
+    };
+
+    const parsedDisputed = InvestigationResponseSchema.safeParse(baseResponse);
+    expect(parsedDisputed.success).toBe(true);
+    if (parsedDisputed.success) {
+      expect(parsedDisputed.data.statementFraming?.evidenceOutcome).toBe('PREMISE_DISPUTED');
+    }
+
+    const parsedInaccurate = InvestigationResponseSchema.safeParse({
+      ...baseResponse,
+      statementFraming: {
+        ...validFraming,
+        evidenceOutcome: 'PREMISE_INACCURATE',
+      },
+    });
+    expect(parsedInaccurate.success).toBe(true);
+    if (parsedInaccurate.success) {
+      expect(parsedInaccurate.data.statementFraming?.evidenceOutcome).toBe('PREMISE_INACCURATE');
+    }
+
+    const parsedDeferred = InvestigationResponseSchema.safeParse({
+      ...baseResponse,
+      statementFraming: {
+        ...validFraming,
+        evidenceOutcome: 'SYNTHESIS_DEFERRED',
+      },
+    });
+    expect(parsedDeferred.success).toBe(true);
+    if (parsedDeferred.success) {
+      expect(parsedDeferred.data.statementFraming?.evidenceOutcome).toBe('SYNTHESIS_DEFERRED');
+    }
   });
 });

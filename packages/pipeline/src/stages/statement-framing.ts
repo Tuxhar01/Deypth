@@ -352,26 +352,26 @@ export class StatementFramingStage {
       return { assessment };
     }
 
-    // 3. Check if any atomic claim is directly contradicted / refuted
-    // If an atomic claim is false, factual inaccuracy takes precedence
-    const hasContradictedClaim = input.comparisons.some(
-      (c) => c.semanticStance === 'CONTRADICTS' || c.comparisonStatus === 'REJECTED',
+    // 3. Check if any atomic claim is confirmed factually inaccurate
+    // If an atomic claim is false, factual inaccuracy takes precedence over framing analysis
+    const factuallyInaccurateClaims = input.claims.filter(
+      (c) => c.factualStatus === 'FACTUALLY_INACCURATE',
     );
 
-    if (hasContradictedClaim) {
+    if (factuallyInaccurateClaims.length > 0) {
+      const inaccurateTexts = factuallyInaccurateClaims.map((c) => `"${c.claimText}"`).join(', ');
       const assessment: StatementFramingAssessment = {
         id: assessmentId,
         statement: input.statement,
         documentId: input.documentId,
         proposedFraming: 'UNDETERMINED',
-        materialImplication: 'One or more atomic subclaims were refuted by evidence.',
-        evidenceOutcome: 'CRYPTOGRAPHICALLY_VERIFIED',
+        materialImplication: `Atomic subclaim(s) were refuted by evidence (${inaccurateTexts}).`,
+        evidenceOutcome: 'PREMISE_INACCURATE',
         supportingSourceIds,
         contextualSourceIds: [],
         verifiedSpans: [],
         framingClassification: 'UNDETERMINED',
-        explanation:
-          'Statement framing analysis deferred because one or more atomic factual claims are refuted by evidence; factual inaccuracy takes precedence.',
+        explanation: `Statement framing analysis deferred because one or more atomic factual claims are refuted by evidence (${inaccurateTexts}); factual inaccuracy takes precedence.`,
         isVerified: false,
         semanticSupportVerified: false,
         contextualCoverageStatus: 'NONE',
@@ -385,8 +385,11 @@ export class StatementFramingStage {
     const claimsSummary = input.claims
       .map((c, i) => {
         const comps = input.comparisons.filter((comp) => comp.claimId === c.id);
-        const stances = comps.map((comp) => comp.semanticStance).join(', ');
-        return `[Claim ${i + 1}] (ID: ${c.id}): "${c.claimText}" (Stance: ${stances || 'UNVERIFIED'})`;
+        const verifiedStances = comps
+          .filter((comp) => comp.comparisonStatus === 'VERIFIED')
+          .map((comp) => comp.semanticStance)
+          .join(', ');
+        return `[Claim ${i + 1}] (ID: ${c.id}): "${c.claimText}" [Factual Status: ${c.factualStatus ?? 'UNVERIFIABLE'}; Verified Stance: ${verifiedStances || 'NONE'}]`;
       })
       .join('\n');
 
@@ -425,7 +428,11 @@ INSTRUCTIONS:
    - You MUST provide semantic reasoning explaining why.
 4. If available contextual sources contradict each other on key figures or facts, report contextualConflictDetected as true.
 5. If the statement is accurately framed without material omissions, set proposedFraming to "ACCURATELY_FRAMED" and hasMaterialOmission to false.
-6. If the evidence is contradictory or insufficient to draw a firm conclusion, set proposedFraming to "UNDETERMINED".`;
+6. Handling Disputed or Unverifiable Premises:
+   - If an atomic claim has Factual Status "UNVERIFIABLE":
+     * If your proposed framing conclusion essentially requires assuming that disputed claim is true or false, and that claim cannot be verified, set proposedFraming to "UNDETERMINED" and explain that the framing conclusion relies on an unverified/disputed premise.
+     * However, if the framing analysis rests on independently verified premises (for example, a verified claim of regulatory compliance omitting total passenger capacity or life safety shortfall), you may proceed to evaluate the framing based on those verified facts and contextual evidence.
+7. If the evidence is contradictory or insufficient to draw a firm conclusion, set proposedFraming to "UNDETERMINED".`;
 
     const schemaDescription = `{
   "proposedFraming": "ACCURATELY_FRAMED | MISLEADING_OMISSION | DECONTEXTUALIZED | EXAGGERATED_MAGNITUDE | DISTORTED_DENOMINATOR | UNDETERMINED",
@@ -523,6 +530,43 @@ INSTRUCTIONS:
         semanticSupportVerified: false,
         contextualCoverageStatus: 'ADEQUATE',
         contextualConflictDetected: true,
+      };
+      return { assessment };
+    }
+
+    // Check if proposed framing is UNDETERMINED (e.g. insufficient contextual evidence or essential premise is disputed)
+    if (targetClassification === 'UNDETERMINED' || llmRes.proposedFraming === 'UNDETERMINED') {
+      const isDisputed =
+        llmRes.explanation?.toLowerCase().includes('disputed') ||
+        llmRes.explanation?.toLowerCase().includes('unverifiable') ||
+        llmRes.uncertaintyNotes?.toLowerCase().includes('disputed') ||
+        input.claims.some((c) => c.factualStatus === 'UNVERIFIABLE');
+
+      const assessment: StatementFramingAssessment = {
+        id: assessmentId,
+        statement: input.statement,
+        documentId: input.documentId,
+        proposedFraming: 'UNDETERMINED',
+        materialImplication:
+          llmRes.materialImplication || 'Statement framing could not be definitively determined.',
+        missingContext: llmRes.missingContext ?? undefined,
+        evidenceOutcome: isDisputed ? 'PREMISE_DISPUTED' : 'INSUFFICIENT_EVIDENCE',
+        supportingSourceIds,
+        contextualSourceIds: [],
+        verifiedSpans: [],
+        framingClassification: 'UNDETERMINED',
+        explanation:
+          llmRes.explanation ||
+          'Available evidence is insufficient or underlying premises are disputed; framing remains undetermined.',
+        uncertaintyNotes:
+          llmRes.uncertaintyNotes ||
+          (isDisputed
+            ? 'Framing analysis relies on an unverified or disputed atomic premise.'
+            : undefined),
+        isVerified: false,
+        semanticSupportVerified: false,
+        contextualCoverageStatus: contextualSources.length > 0 ? 'ADEQUATE' : 'NONE',
+        contextualConflictDetected: false,
       };
       return { assessment };
     }

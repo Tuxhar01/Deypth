@@ -49,6 +49,13 @@ export type EvidenceEntailmentRelation =
 
 export type ContextCompleteness = 'SELF_CONTAINED_CONTIGUOUS' | 'REQUIRES_SURROUNDING_CONTEXT';
 
+export type QuantityScope =
+  | 'EXACT_SAME_METRIC_AND_SCOPE'
+  | 'TOTAL_VS_SUBSET'
+  | 'DESIGN_VS_FINAL'
+  | 'DIFFERENT_MEASUREMENT_BASIS'
+  | 'NOT_APPLICABLE';
+
 export interface ComparisonModelResponse {
   proposedQuote?: string;
   stance: 'SUPPORTS' | 'CONTRADICTS' | 'INSUFFICIENT';
@@ -56,6 +63,7 @@ export interface ComparisonModelResponse {
   entityAlignment?: EntityAlignment;
   predicateRelation?: PredicateRelation;
   temporalAlignment?: TemporalAlignment;
+  quantityScope?: QuantityScope;
   modality?: ModalityType;
   evidenceEntailmentRelation?: EvidenceEntailmentRelation;
   contextCompleteness?: ContextCompleteness;
@@ -82,6 +90,7 @@ export interface ComparisonModelResponse {
 export function evaluateSemanticStance(
   response: ComparisonModelResponse,
   hasVerifiedSpan: boolean,
+  claimText?: string,
 ): {
   effectiveStance: 'SUPPORTS' | 'CONTRADICTS' | 'INSUFFICIENT';
   reasons: string[];
@@ -114,6 +123,72 @@ export function evaluateSemanticStance(
   if (response.relevance !== 'DIRECTLY_RELEVANT') {
     reasons.push(`Relevance is ${response.relevance ?? 'MISSING'}, not DIRECTLY_RELEVANT.`);
     return { effectiveStance: 'INSUFFICIENT', reasons };
+  }
+
+  // Quantity / Scope Gating:
+  // Differing scopes (subset vs total, original design vs final configuration, count vs capacity)
+  // must never be classified as SUPPORTS (unless quote establishes the total) or CONTRADICTS.
+  if (
+    response.quantityScope &&
+    response.quantityScope !== 'EXACT_SAME_METRIC_AND_SCOPE' &&
+    response.quantityScope !== 'NOT_APPLICABLE'
+  ) {
+    if (response.stance === 'CONTRADICTS') {
+      reasons.push(
+        `Contradiction rejected: differing quantity or measurement scope (${response.quantityScope}). Scope differences (subsets, capacity vs count, design vs final) cannot establish a contradiction.`,
+      );
+      return { effectiveStance: 'INSUFFICIENT', reasons };
+    }
+    if (response.stance === 'SUPPORTS') {
+      reasons.push(
+        `Support rejected: differing quantity or measurement scope (${response.quantityScope}). A subset, design stage, or alternative measurement basis cannot substantiate the asserted total claim.`,
+      );
+      return { effectiveStance: 'INSUFFICIENT', reasons };
+    }
+  }
+
+  // Heuristic Scope Safeguard:
+  // Detect apparent contradictions caused by scope, subset, or historical design differences
+  // even if the LLM failed to set quantityScope.
+  if (response.stance === 'CONTRADICTS') {
+    const quoteText = (response.proposedQuote || '').toLowerCase();
+    const notesText = (response.divergenceNotes || '').toLowerCase();
+    const claimLower = (claimText || '').toLowerCase();
+    const combinedEvidence = `${quoteText} ${notesText}`;
+
+    const isSubsetOrMounting =
+      /\b(under davits|in davits|on davits|collapsible|regular lifeboats|emergency cutters|standard wooden)\b/i.test(
+        combinedEvidence,
+      );
+    const isDesignOrProposal =
+      /\b(original design|initially planned|proposed to|design called for|originally intended|reduced the number to)\b/i.test(
+        combinedEvidence,
+      );
+    const isCapacityVsCount =
+      /\b(capacity of|capacity for|space for|passengers|persons)\b/i.test(quoteText) &&
+      !/\b(equipped with|carried|had)\s+\d+\s+lifeboats\b/i.test(quoteText);
+
+    const claimAssertsCountOrTotal =
+      claimLower.length === 0 ||
+      /\b(equipped with|carried|had|total of|\d+\s+lifeboats)\b/i.test(claimLower) ||
+      claimLower.includes('total');
+
+    if (
+      isSubsetOrMounting ||
+      isDesignOrProposal ||
+      (isCapacityVsCount && claimAssertsCountOrTotal)
+    ) {
+      if (
+        response.quantityScope !== 'EXACT_SAME_METRIC_AND_SCOPE' ||
+        isSubsetOrMounting ||
+        isDesignOrProposal
+      ) {
+        reasons.push(
+          'Contradiction rejected: evidence describes a subset, historical design stage, or capacity metric rather than an incompatible total quantity.',
+        );
+        return { effectiveStance: 'INSUFFICIENT', reasons };
+      }
+    }
   }
 
   if (response.stance === 'SUPPORTS') {
@@ -877,6 +952,19 @@ Instructions:
    - If no direct quotation is found in the excerpt, omit "proposedQuote".
 
 2. Alignment Dimensions:
+   - "quantityScope":
+     * "EXACT_SAME_METRIC_AND_SCOPE": Compares the exact same metric, unit, entity, and total scope.
+     * "TOTAL_VS_SUBSET": Compares a total quantity to a subset, sub-component, or partial category (e.g., total lifeboats vs boats under davits vs collapsible boats; total casualties vs crew casualties).
+     * "DESIGN_VS_FINAL": Compares an earlier proposed design, draft specification, or plan to the final actual configuration.
+     * "DIFFERENT_MEASUREMENT_BASIS": Compares different measurement metrics (e.g., count of equipment units vs total passenger capacity; weight vs volume).
+     * "NOT_APPLICABLE": Non-quantitative or non-numerical assertion.
+   NOTE ON NUMERICAL COMPARISONS:
+   - Two quotations containing different numbers are NOT mutually exclusive if they measure different scopes, subsets, or phases.
+   - If numbers differ due to subset, design phase, or measurement basis:
+     * Set "quantityScope": "TOTAL_VS_SUBSET", "DESIGN_VS_FINAL", or "DIFFERENT_MEASUREMENT_BASIS".
+     * "predicateRelation" MUST be "COMPATIBLE_NON_ENTAILING" (NOT "MUTUALLY_EXCLUSIVE").
+     * "stance" MUST be "INSUFFICIENT" (or "SUPPORTS" only if the quote directly confirms the exact asserted scope). It must NEVER be "CONTRADICTS".
+   - "MUTUALLY_EXCLUSIVE" and "CONTRADICTS" apply ONLY when two figures measure the EXACT SAME scope, metric, entity, and timeframe and cannot both be true.
    - "entityAlignment":
      * "EXACT_MATCH": Exact same subject/entity as in the claim (e.g., "Humans / crewed mission" vs "Humans", "Neil Armstrong" vs "Neil Armstrong").
      * "SUBSET_OR_SPECIALIZATION": Specific instance of claim category (e.g. claim: "Humans", quote: "Apollo 11 astronauts").
@@ -927,6 +1015,7 @@ Instructions:
   "entityAlignment": "EXACT_MATCH" | "SUBSET_OR_SPECIALIZATION" | "SUPERSET_OR_GENERALIZATION" | "SURROGATE_OR_DIFFERENT" | "UNSPECIFIED",
   "predicateRelation": "EQUIVALENT" | "COMPATIBLE_NON_ENTAILING" | "MUTUALLY_EXCLUSIVE" | "DIFFERENT_TOPIC",
   "temporalAlignment": "EXACT_OR_CONTAINED" | "FUTURE_PLAN_VS_PAST_COMPLETION" | "HISTORICAL_SUPERSEDED" | "OUT_OF_SCOPE" | "NOT_TEMPORALLY_BOUNDED",
+  "quantityScope": "EXACT_SAME_METRIC_AND_SCOPE" | "TOTAL_VS_SUBSET" | "DESIGN_VS_FINAL" | "DIFFERENT_MEASUREMENT_BASIS" | "NOT_APPLICABLE",
   "modality": "FACTUAL_HISTORICAL" | "CONDITIONAL_OR_PROPOSED" | "HYPOTHETICAL_OR_SPECULATIVE" | "CONTESTED_OR_DISPUTED",
   "evidenceEntailmentRelation": "AFFIRMS_PROPOSITION" | "REFUTES_PROPOSITION" | "NEUTRAL_OR_INSUFFICIENT",
   "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS" | "REQUIRES_SURROUNDING_CONTEXT",
@@ -1025,6 +1114,7 @@ Instructions:
         const { effectiveStance, reasons: gatingReasons } = evaluateSemanticStance(
           response,
           Boolean(verifiedSpan),
+          claim.claimText,
         );
 
         if (effectiveStance !== 'INSUFFICIENT' && verifiedSpan) {

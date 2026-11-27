@@ -4,6 +4,7 @@ import {
   FramingStatusSchema,
   SourceTrustTierSchema,
   VerificationStatusSchema,
+  StatementFramingEvidenceOutcomeSchema,
 } from '@ghostwriter/core';
 
 export const MAX_INPUT_TEXT_LENGTH = 5000;
@@ -119,7 +120,7 @@ export const FrontendStatementFramingSchema = z.object({
   proposedFraming: z.string(),
   materialImplication: z.string(),
   missingContext: z.string().optional(),
-  evidenceOutcome: z.string(),
+  evidenceOutcome: StatementFramingEvidenceOutcomeSchema,
   supportingSourceIds: z.array(z.string().uuid()),
   contextualSourceIds: z.array(z.string().uuid()),
   verifiedSpans: z.array(
