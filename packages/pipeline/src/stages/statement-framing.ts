@@ -4,6 +4,7 @@ import type {
   StatementContextualSpanRef,
   StatementFramingAssessment,
   StatementFramingClassification,
+  StatementFramingEvidenceOutcome,
   StatementFramingInput,
   StatementFramingOutput,
 } from '@ghostwriter/core';
@@ -16,6 +17,7 @@ import { findAllExactOccurrences } from '@ghostwriter/verification';
 
 interface FramingLLMCitation {
   sourceId: string;
+  candidateId?: string | null;
   exactQuote: string;
   surroundingContext?: string | null;
 }
@@ -38,19 +40,83 @@ export function computeSha256(content: string): string {
   return createHash('sha256').update(content, 'utf8').digest('hex');
 }
 
+export interface ContextualExcerptCandidate {
+  candidateId: string;
+  sourceId: string;
+  startOffset: number;
+  endOffset: number;
+  exactText: string;
+}
+
+export interface ContextualExcerptResult {
+  formattedText: string;
+  candidates: ContextualExcerptCandidate[];
+  exposedRanges: Array<{ startOffset: number; endOffset: number }>;
+}
+
 /**
- * Deterministically extracts relevance-scored excerpt windows from a snapshot text
- * up to a bounded total character budget (default: 20,000 characters).
- * Preserves the opening lead paragraph and extracts keyword/quantity-dense segments.
+ * Deterministically extracts relevance-scored excerpt windows and verbatim candidate passages
+ * from a snapshot text up to a bounded character budget (default: 20,000 characters).
+ * Preserves the opening lead paragraph and extracts keyword/quantity-dense segments with zero offset drift.
  */
-export function extractContextualExcerpts(
+export function extractContextualExcerptsWithCandidates(
   snapshotText: string,
   statement: string,
   claimTexts: string[] = [],
+  sourceId: string = '',
+  candidatePrefix: string = 'C',
   maxBudget = 20000,
-): string {
+): ContextualExcerptResult {
+  const paraRegex = /[^\r\n]+(?:\r?\n(?![ \t]*\r?\n)[^\r\n]+)*/g;
+
   if (snapshotText.length <= maxBudget) {
-    return snapshotText;
+    const candidates: ContextualExcerptCandidate[] = [];
+    const exposedRanges = [{ startOffset: 0, endOffset: snapshotText.length }];
+
+    let pMatch;
+    let cIdx = 1;
+    while ((pMatch = paraRegex.exec(snapshotText)) !== null) {
+      const pStart = pMatch.index;
+      const pText = pMatch[0].trim();
+      if (pText.length >= 25 && pText.length <= 450) {
+        const trimmedStart = pStart + pMatch[0].indexOf(pText);
+        candidates.push({
+          candidateId: `${candidatePrefix}${cIdx++}`,
+          sourceId,
+          startOffset: trimmedStart,
+          endOffset: trimmedStart + pText.length,
+          exactText: pText,
+        });
+      } else if (pText.length > 450) {
+        const sRegex = /[^.!?]+[.!?]+(?:\s+|$)/g;
+        let sMatch;
+        while ((sMatch = sRegex.exec(pMatch[0])) !== null) {
+          const sTrimmed = sMatch[0].trim();
+          if (sTrimmed.length >= 25 && sTrimmed.length <= 400) {
+            const sStart = pStart + sMatch.index;
+            candidates.push({
+              candidateId: `${candidatePrefix}${cIdx++}`,
+              sourceId,
+              startOffset: sStart,
+              endOffset: sStart + sTrimmed.length,
+              exactText: sTrimmed,
+            });
+          }
+        }
+      }
+    }
+
+    const candidateLines = candidates.map((c) => `  [Passage ${c.candidateId}]: "${c.exactText}"`);
+    const candidateSection =
+      candidateLines.length > 0
+        ? `CANDIDATE EVIDENCE PASSAGES:\n${candidateLines.join('\n')}\n\n`
+        : '';
+
+    return {
+      formattedText: `${candidateSection}SOURCE CONTENT:\n${snapshotText}`,
+      candidates,
+      exposedRanges,
+    };
   }
 
   // 1. Extract query keywords and numbers
@@ -90,15 +156,11 @@ export function extractContextualExcerpts(
   ]);
 
   for (const w of words) {
-    if (w.length >= 3 && !stopWords.has(w)) {
-      tokenSet.add(w);
-    }
-    if (/\d/.test(w)) {
-      tokenSet.add(w);
-    }
+    if (w.length >= 3 && !stopWords.has(w)) tokenSet.add(w);
+    if (/\d/.test(w)) tokenSet.add(w);
   }
 
-  // Framing-relevant contextual terms
+  // Framing-relevant contextual terms (denominators, baselines, standards)
   const framingKeywords = [
     'total',
     'capacity',
@@ -125,6 +187,12 @@ export function extractContextualExcerpts(
     'shortage',
     'deficit',
     'omitted',
+    'required',
+    'requirement',
+    'seats',
+    'seating',
+    'board',
+    'headcount',
   ];
   for (const kw of framingKeywords) {
     tokenSet.add(kw);
@@ -132,70 +200,173 @@ export function extractContextualExcerpts(
 
   const tokens = Array.from(tokenSet);
 
-  // 2. Reserve opening lead chunk (first 2,000 characters)
-  const leadLength = Math.min(2000, snapshotText.length);
-  const leadChunk = snapshotText.slice(0, leadLength);
-
-  // 3. Split the remainder into paragraph blocks
-  const remainingText = snapshotText.slice(leadLength);
-  const paragraphs = remainingText.split(/\n\s*\n|\n/);
-
-  interface ScoredChunk {
+  // 2. Extract paragraph blocks, chunking excessively long paragraphs (>1500 chars) to prevent budget exhaustion
+  interface ScoredBlock {
     startOffset: number;
     endOffset: number;
     text: string;
     score: number;
+    isLead: boolean;
   }
 
-  const scoredChunks: ScoredChunk[] = [];
-  let currentOffset = leadLength;
+  const rawBlocks: Array<{ startOffset: number; endOffset: number; text: string }> = [];
+  paraRegex.lastIndex = 0;
+  let pMatch;
+  while ((pMatch = paraRegex.exec(snapshotText)) !== null) {
+    const pStart = pMatch.index;
+    const pText = pMatch[0];
+    if (pText.trim().length <= 15) continue;
 
-  for (const para of paragraphs) {
-    const trimmed = para.trim();
-    const paraLen = para.length;
-    if (trimmed.length > 20) {
-      let score = 0;
-      const lower = trimmed.toLowerCase();
-      for (const tok of tokens) {
-        if (lower.includes(tok)) {
-          score += /\d/.test(tok) ? 3 : 1;
+    if (pText.length > 1500) {
+      const sentenceRegex = /[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g;
+      let sMatch;
+      let currentChunkText = '';
+      let currentChunkStart = pStart;
+
+      while ((sMatch = sentenceRegex.exec(pText)) !== null) {
+        const sentence = sMatch[0];
+        if (currentChunkText.length + sentence.length > 1200 && currentChunkText.length > 0) {
+          rawBlocks.push({
+            startOffset: currentChunkStart,
+            endOffset: currentChunkStart + currentChunkText.length,
+            text: currentChunkText,
+          });
+          currentChunkStart = currentChunkStart + currentChunkText.length;
+          currentChunkText = '';
         }
+        currentChunkText += sentence;
       }
-      scoredChunks.push({
-        startOffset: currentOffset,
-        endOffset: currentOffset + paraLen,
-        text: para,
-        score,
+      if (currentChunkText.trim().length > 15) {
+        rawBlocks.push({
+          startOffset: currentChunkStart,
+          endOffset: currentChunkStart + currentChunkText.length,
+          text: currentChunkText,
+        });
+      }
+    } else {
+      rawBlocks.push({
+        startOffset: pStart,
+        endOffset: pStart + pText.length,
+        text: pText,
       });
     }
-    currentOffset += paraLen + 1;
   }
 
-  scoredChunks.sort((a, b) => b.score - a.score);
+  const allBlocks: ScoredBlock[] = [];
+  for (const rb of rawBlocks) {
+    const trimmed = rb.text.trim();
+    let score = 0;
+    const lower = trimmed.toLowerCase();
+    for (const tok of tokens) {
+      if (lower.includes(tok)) {
+        if (/\d/.test(tok)) score += 5;
+        else if (framingKeywords.includes(tok)) score += 3;
+        else score += 1;
+      }
+    }
+    allBlocks.push({
+      startOffset: rb.startOffset,
+      endOffset: rb.endOffset,
+      text: rb.text,
+      score,
+      isLead: rb.startOffset < 2000,
+    });
+  }
 
-  const selectedChunks: ScoredChunk[] = [];
-  let usedChars = leadLength;
-  const remainingBudget = maxBudget - leadLength - 500;
+  // Lead blocks (first ~2,000 characters)
+  const leadBlocks = allBlocks.filter((b) => b.isLead);
+  const leadChars = leadBlocks.reduce((acc, b) => acc + b.text.length, 0);
 
-  for (const chunk of scoredChunks) {
-    if (chunk.score <= 0) break;
-    if (usedChars + chunk.text.length > remainingBudget) continue;
-    selectedChunks.push(chunk);
-    usedChars += chunk.text.length;
-    if (usedChars >= remainingBudget) break;
+  // Non-lead blocks scored by relevance
+  const nonLeadBlocks = allBlocks.filter((b) => !b.isLead);
+  nonLeadBlocks.sort((a, b) => b.score - a.score);
+
+  const selectedBlocks: ScoredBlock[] = [...leadBlocks];
+  let usedChars = leadChars;
+  const maxAllowedChars = maxBudget - 500;
+
+  for (const block of nonLeadBlocks) {
+    if (block.score <= 0) break;
+    if (usedChars + block.text.length > maxAllowedChars) continue;
+    selectedBlocks.push(block);
+    usedChars += block.text.length;
+    if (usedChars >= maxAllowedChars) break;
   }
 
   // Restore chronological document order
-  selectedChunks.sort((a, b) => a.startOffset - b.startOffset);
+  selectedBlocks.sort((a, b) => a.startOffset - b.startOffset);
 
-  const excerpts: string[] = [leadChunk];
-  for (const chunk of selectedChunks) {
-    excerpts.push(
-      `\n[... Excerpt from offset ${chunk.startOffset} to ${chunk.endOffset} ...]\n${chunk.text}`,
+  const exposedRanges = selectedBlocks.map((b) => ({
+    startOffset: b.startOffset,
+    endOffset: b.endOffset,
+  }));
+
+  // Build candidate passages and excerpt sections
+  const candidates: ContextualExcerptCandidate[] = [];
+  let cIdx = 1;
+  const excerptSections: string[] = [];
+
+  for (const block of selectedBlocks) {
+    const trimmedBlock = block.text.trim();
+    if (trimmedBlock.length >= 25 && trimmedBlock.length <= 450) {
+      const trimmedStart = block.startOffset + block.text.indexOf(trimmedBlock);
+      candidates.push({
+        candidateId: `${candidatePrefix}${cIdx++}`,
+        sourceId,
+        startOffset: trimmedStart,
+        endOffset: trimmedStart + trimmedBlock.length,
+        exactText: trimmedBlock,
+      });
+    } else if (trimmedBlock.length > 450) {
+      const sRegex = /[^.!?]+[.!?]+(?:\s+|$)/g;
+      let sMatch;
+      while ((sMatch = sRegex.exec(block.text)) !== null) {
+        const sTrimmed = sMatch[0].trim();
+        if (sTrimmed.length >= 25 && sTrimmed.length <= 400) {
+          const sStart = block.startOffset + sMatch.index;
+          candidates.push({
+            candidateId: `${candidatePrefix}${cIdx++}`,
+            sourceId,
+            startOffset: sStart,
+            endOffset: sStart + sTrimmed.length,
+            exactText: sTrimmed,
+          });
+        }
+      }
+    }
+
+    excerptSections.push(
+      `\n[... Excerpt from offset ${block.startOffset} to ${block.endOffset} ...]\n${block.text}`,
     );
   }
 
-  return excerpts.join('\n');
+  const candidateLines = candidates.map((c) => `  [Passage ${c.candidateId}]: "${c.exactText}"`);
+  const candidateSection =
+    candidateLines.length > 0
+      ? `CANDIDATE EVIDENCE PASSAGES:\n${candidateLines.join('\n')}\n\n`
+      : '';
+
+  return {
+    formattedText: `${candidateSection}EXCERPTS:\n${excerptSections.join('\n')}`,
+    candidates,
+    exposedRanges,
+  };
+}
+
+export function extractContextualExcerpts(
+  snapshotText: string,
+  statement: string,
+  claimTexts: string[] = [],
+  maxBudget = 20000,
+): string {
+  return extractContextualExcerptsWithCandidates(
+    snapshotText,
+    statement,
+    claimTexts,
+    '',
+    'C',
+    maxBudget,
+  ).formattedText;
 }
 
 /**
@@ -393,11 +564,27 @@ export class StatementFramingStage {
       })
       .join('\n');
 
+    const allCandidates: ContextualExcerptCandidate[] = [];
+    const exposedRangesBySourceId = new Map<
+      string,
+      Array<{ startOffset: number; endOffset: number }>
+    >();
+
     const sourcesSummary = input.sources
       .map((s, i) => {
         const text = this.snapshotsBySourceId.get(s.id) ?? '';
-        const excerpt = extractContextualExcerpts(text, input.statement, claimTexts, 20000);
-        return `[Source ${i + 1}] ID: ${s.id}\nURL: ${s.url}\nTitle: ${s.title}\nTrust Tier: ${s.trustTier ?? 'UNKNOWN_UNVERIFIED'}\nContextual: ${s.isContextual ? 'YES' : 'NO'}\nContent:\n${excerpt}`;
+        const excerptRes = extractContextualExcerptsWithCandidates(
+          text,
+          input.statement,
+          claimTexts,
+          s.id,
+          `C${i + 1}_`,
+          20000,
+        );
+        allCandidates.push(...excerptRes.candidates);
+        exposedRangesBySourceId.set(s.id, excerptRes.exposedRanges);
+
+        return `[Source ${i + 1}] ID: ${s.id}\nURL: ${s.url}\nTitle: ${s.title}\nTrust Tier: ${s.trustTier ?? 'UNKNOWN_UNVERIFIED'}\nContextual: ${s.isContextual ? 'YES' : 'NO'}\nContent:\n${excerptRes.formattedText}`;
       })
       .join('\n\n---\n\n');
 
@@ -422,7 +609,10 @@ INSTRUCTIONS:
    - ACCURATELY_FRAMED: complete, balanced, and fair framing.
 2. Note on Ordinary Brevity: Statements are necessarily concise. Do NOT classify ordinary brevity or omission of non-material trivia as MISLEADING_OMISSION. An omission is material ONLY if knowing the omitted context would lead a reasonable reader to draw a substantially different conclusion about the subject.
 3. If there is a material omission or distortion:
-   - You MUST provide exact verbatim quotes from the available sources that substantiate the missing context (e.g. the total denominator, the actual capacity, or the omitted qualifiers).
+   - Grounded Passage Citation:
+     * In "citations", cite the specific evidence from the provided sources that substantiates the missing context (e.g. the total denominator, the actual capacity, or the omitted qualifiers).
+     * You can select one of the candidate passages provided in the source excerpt by specifying its "candidateId" (e.g. "C1_1") and copying its text into "exactQuote".
+     * Any quote you provide in "exactQuote" MUST match the source text character-for-character (verbatim). Do NOT paraphrase, rephrase, or invent words. Non-verbatim quotations will be cryptographically rejected.
    - You MUST assess whether the cited quote actually substantiates the alleged missing context (quoteSupportsMissingContext).
    - You MUST assess whether the omitted context is truly material to the statement (isMaterialToStatement).
    - You MUST provide semantic reasoning explaining why.
@@ -447,6 +637,7 @@ INSTRUCTIONS:
   "citations": [
     {
       "sourceId": "string (UUID matching one of the provided Source IDs)",
+      "candidateId": "string or null (optional ID matching one of the candidate passages)",
       "exactQuote": "string (verbatim quote from that source's content)",
       "surroundingContext": "string or null (optional 50-100 characters around the quote for disambiguation)"
     }
@@ -652,140 +843,176 @@ INSTRUCTIONS:
       return { assessment };
     }
 
+    // Helper to build undetermined assessment
+    const buildUndetermined = (
+      outcome: StatementFramingEvidenceOutcome,
+      explanationText: string,
+      uncertaintyText?: string,
+    ): StatementFramingAssessment => ({
+      id: assessmentId,
+      statement: input.statement,
+      documentId: input.documentId,
+      proposedFraming: parsedProposedCategory,
+      materialImplication: llmRes.materialImplication,
+      missingContext: llmRes.missingContext ?? undefined,
+      evidenceOutcome: outcome,
+      supportingSourceIds,
+      contextualSourceIds: [],
+      verifiedSpans: [],
+      framingClassification: 'UNDETERMINED',
+      explanation: explanationText,
+      uncertaintyNotes: uncertaintyText ?? llmRes.uncertaintyNotes ?? undefined,
+      isVerified: false,
+      semanticSupportVerified: false,
+      contextualCoverageStatus: contextualSources.length > 0 ? 'ADEQUATE' : 'NONE',
+      contextualConflictDetected: false,
+    });
+
     const verifiedSpans: StatementContextualSpanRef[] = [];
 
     // Rigorously verify each citation against immutable source snapshot
     for (const cit of citations) {
       const source = input.sources.find((s) => s.id === cit.sourceId);
       if (!source) {
-        const assessment: StatementFramingAssessment = {
-          id: assessmentId,
-          statement: input.statement,
-          documentId: input.documentId,
-          proposedFraming: parsedProposedCategory,
-          materialImplication: llmRes.materialImplication,
-          missingContext: llmRes.missingContext ?? undefined,
-          evidenceOutcome: 'QUOTE_NOT_IN_SNAPSHOT',
-          supportingSourceIds,
-          contextualSourceIds: [],
-          verifiedSpans: [],
-          framingClassification: 'UNDETERMINED',
-          explanation: `Framing citation referenced non-existent source ID: ${cit.sourceId}.`,
-          isVerified: false,
-          semanticSupportVerified: false,
-          contextualCoverageStatus: contextualSources.length > 0 ? 'ADEQUATE' : 'NONE',
-          contextualConflictDetected: false,
+        return {
+          assessment: buildUndetermined(
+            'QUOTE_NOT_IN_SNAPSHOT',
+            `Framing citation referenced non-existent source ID: ${cit.sourceId}.`,
+          ),
         };
-        return { assessment };
       }
 
       const snapshotText = this.snapshotsBySourceId.get(source.id);
       if (!snapshotText) {
-        const assessment: StatementFramingAssessment = {
-          id: assessmentId,
-          statement: input.statement,
-          documentId: input.documentId,
-          proposedFraming: parsedProposedCategory,
-          materialImplication: llmRes.materialImplication,
-          missingContext: llmRes.missingContext ?? undefined,
-          evidenceOutcome: 'SOURCE_UNREACHABLE',
-          supportingSourceIds,
-          contextualSourceIds: [],
-          verifiedSpans: [],
-          framingClassification: 'UNDETERMINED',
-          explanation: `Snapshot text missing or unreachable for source ID: ${source.id}.`,
-          isVerified: false,
-          semanticSupportVerified: false,
-          contextualCoverageStatus: contextualSources.length > 0 ? 'ADEQUATE' : 'NONE',
-          contextualConflictDetected: false,
+        return {
+          assessment: buildUndetermined(
+            'SOURCE_UNREACHABLE',
+            `Snapshot text missing or unreachable for source ID: ${source.id}.`,
+          ),
         };
-        return { assessment };
       }
 
       // Check cryptographic hash of snapshot
       const actualHash = computeSha256(snapshotText);
       if (actualHash.toLowerCase() !== source.snapshotHashSha256.toLowerCase()) {
-        const assessment: StatementFramingAssessment = {
-          id: assessmentId,
-          statement: input.statement,
-          documentId: input.documentId,
-          proposedFraming: parsedProposedCategory,
-          materialImplication: llmRes.materialImplication,
-          missingContext: llmRes.missingContext ?? undefined,
-          evidenceOutcome: 'SPAN_HASH_MISMATCH',
-          supportingSourceIds,
-          contextualSourceIds: [],
-          verifiedSpans: [],
-          framingClassification: 'UNDETERMINED',
-          explanation: `Snapshot hash mismatch for source ID: ${source.id}. Expected ${source.snapshotHashSha256}, got ${actualHash}.`,
-          isVerified: false,
-          semanticSupportVerified: false,
-          contextualCoverageStatus: contextualSources.length > 0 ? 'ADEQUATE' : 'NONE',
-          contextualConflictDetected: false,
+        return {
+          assessment: buildUndetermined(
+            'SPAN_HASH_MISMATCH',
+            `Snapshot hash mismatch for source ID: ${source.id}. Expected ${source.snapshotHashSha256}, got ${actualHash}.`,
+          ),
         };
-        return { assessment };
       }
 
-      // Check exact verbatim quote presence in snapshot
-      const trimmedQuote = cit.exactQuote.trim();
-      const matches = findAllExactOccurrences(snapshotText, trimmedQuote);
-      if (matches.length === 0) {
-        const assessment: StatementFramingAssessment = {
-          id: assessmentId,
-          statement: input.statement,
-          documentId: input.documentId,
-          proposedFraming: parsedProposedCategory,
-          materialImplication: llmRes.materialImplication,
-          missingContext: llmRes.missingContext ?? undefined,
-          evidenceOutcome: 'QUOTE_NOT_IN_SNAPSHOT',
-          supportingSourceIds,
-          contextualSourceIds: [],
-          verifiedSpans: [],
-          framingClassification: 'UNDETERMINED',
-          explanation: `Cited quote "${trimmedQuote.slice(0, 60)}..." not found verbatim in source snapshot.`,
-          isVerified: false,
-          semanticSupportVerified: false,
-          contextualCoverageStatus: contextualSources.length > 0 ? 'ADEQUATE' : 'NONE',
-          contextualConflictDetected: false,
-        };
-        return { assessment };
+      let matchedStart = -1;
+      let matchedEnd = -1;
+      let matchedText = '';
+
+      const exposedRanges = exposedRangesBySourceId.get(source.id) ?? [];
+      const isOffsetInExposedRanges = (start: number, end: number): boolean => {
+        if (exposedRanges.length === 0) return true;
+        return exposedRanges.some((r) => start >= r.startOffset && end <= r.endOffset);
+      };
+
+      // 1. If candidateId is provided, attempt candidate matching
+      if (cit.candidateId) {
+        const cand = allCandidates.find(
+          (c) => c.candidateId === cit.candidateId && c.sourceId === source.id,
+        );
+        if (cand) {
+          if (cit.exactQuote && cit.exactQuote.trim().length > 0) {
+            const tQuote = cit.exactQuote.trim();
+            if (cand.exactText.includes(tQuote)) {
+              const subIdx = cand.exactText.indexOf(tQuote);
+              matchedStart = cand.startOffset + subIdx;
+              matchedEnd = matchedStart + tQuote.length;
+              matchedText = tQuote;
+            } else {
+              // Quote does not match candidate text; check if it exists elsewhere in snapshot
+              const matches = findAllExactOccurrences(snapshotText, tQuote);
+              if (matches.length > 0) {
+                const best = selectBestOccurrence(snapshotText, matches, cit.surroundingContext);
+                if (!isOffsetInExposedRanges(best.startOffset, best.endOffset)) {
+                  return {
+                    assessment: buildUndetermined(
+                      'QUOTE_NOT_IN_EXCERPT',
+                      `Cited quote was present in source snapshot but outside the selected excerpt.`,
+                    ),
+                  };
+                }
+                matchedStart = best.startOffset;
+                matchedEnd = best.endOffset;
+                matchedText = best.extractedSlice;
+              } else {
+                return {
+                  assessment: buildUndetermined(
+                    'QUOTE_NOT_IN_SNAPSHOT',
+                    `Cited quote "${tQuote.slice(0, 60)}..." not found verbatim in source snapshot.`,
+                  ),
+                };
+              }
+            }
+          } else {
+            matchedStart = cand.startOffset;
+            matchedEnd = cand.endOffset;
+            matchedText = cand.exactText;
+          }
+        }
       }
 
-      // Disambiguate multiple matches using surrounding context
-      const match = selectBestOccurrence(snapshotText, matches, cit.surroundingContext);
+      // 2. If not matched via candidateId, match via exactQuote
+      if (matchedStart === -1 && cit.exactQuote && cit.exactQuote.trim().length > 0) {
+        const tQuote = cit.exactQuote.trim();
+        const matches = findAllExactOccurrences(snapshotText, tQuote);
+        if (matches.length === 0) {
+          return {
+            assessment: buildUndetermined(
+              'QUOTE_NOT_IN_SNAPSHOT',
+              `Cited quote "${tQuote.slice(0, 60)}..." not found verbatim in source snapshot.`,
+            ),
+          };
+        }
+        const best = selectBestOccurrence(snapshotText, matches, cit.surroundingContext);
+        if (!isOffsetInExposedRanges(best.startOffset, best.endOffset)) {
+          return {
+            assessment: buildUndetermined(
+              'QUOTE_NOT_IN_EXCERPT',
+              `Cited quote was present in source snapshot but outside the selected excerpt.`,
+            ),
+          };
+        }
+        matchedStart = best.startOffset;
+        matchedEnd = best.endOffset;
+        matchedText = best.extractedSlice;
+      }
 
-      // Verify offset integrity
-      if (snapshotText.slice(match.startOffset, match.endOffset) !== match.extractedSlice) {
-        const assessment: StatementFramingAssessment = {
-          id: assessmentId,
-          statement: input.statement,
-          documentId: input.documentId,
-          proposedFraming: parsedProposedCategory,
-          materialImplication: llmRes.materialImplication,
-          missingContext: llmRes.missingContext ?? undefined,
-          evidenceOutcome: 'OFFSET_MISMATCH',
-          supportingSourceIds,
-          contextualSourceIds: [],
-          verifiedSpans: [],
-          framingClassification: 'UNDETERMINED',
-          explanation: `Computed offset bounds [${match.startOffset}, ${match.endOffset}] do not match exact quote.`,
-          isVerified: false,
-          semanticSupportVerified: false,
-          contextualCoverageStatus: contextualSources.length > 0 ? 'ADEQUATE' : 'NONE',
-          contextualConflictDetected: false,
+      if (matchedStart === -1) {
+        return {
+          assessment: buildUndetermined(
+            'QUOTE_NOT_IN_SNAPSHOT',
+            'Framing citation did not contain a valid matching passage or quote.',
+          ),
         };
-        return { assessment };
+      }
+
+      // Invariant check: snapshotText.slice(matchedStart, matchedEnd) === matchedText
+      if (snapshotText.slice(matchedStart, matchedEnd) !== matchedText) {
+        return {
+          assessment: buildUndetermined(
+            'OFFSET_MISMATCH',
+            `Computed offset bounds [${matchedStart}, ${matchedEnd}] do not match exact quote.`,
+          ),
+        };
       }
 
       verifiedSpans.push({
         sourceId: source.id,
         sourceUrl: source.url,
         spanId: crypto.randomUUID(),
-        exactText: match.extractedSlice,
-        startOffset: match.startOffset,
-        endOffset: match.endOffset,
+        exactText: matchedText,
+        startOffset: matchedStart,
+        endOffset: matchedEnd,
         isVerified: true,
-        verificationAuditLog: `Cryptographically verified against snapshot SHA-256 ${actualHash.slice(0, 16)}... at offsets [${match.startOffset}, ${match.endOffset}].`,
+        verificationAuditLog: `Cryptographically verified against snapshot SHA-256 ${actualHash.slice(0, 16)}... at offsets [${matchedStart}, ${matchedEnd}].`,
       });
     }
 
@@ -800,26 +1027,13 @@ INSTRUCTIONS:
       const source = input.sources.find((s) => s.id === cit.sourceId)!;
       const trustTier = source.trustTier ?? 'UNKNOWN_UNVERIFIED';
       if (!ELIGIBLE_FRAMING_TIERS.has(trustTier)) {
-        const assessment: StatementFramingAssessment = {
-          id: assessmentId,
-          statement: input.statement,
-          documentId: input.documentId,
-          proposedFraming: parsedProposedCategory,
-          materialImplication: llmRes.materialImplication,
-          missingContext: llmRes.missingContext ?? undefined,
-          evidenceOutcome: 'LOW_CREDIBILITY_SOURCE',
-          supportingSourceIds,
-          contextualSourceIds: [],
-          verifiedSpans: [],
-          framingClassification: 'UNDETERMINED',
-          explanation: `Source "${source.title}" (${trustTier}) does not meet institutional editorial credibility standards required to substantiate a material framing omission.`,
-          uncertaintyNotes: `Source trust tier "${trustTier}" is ineligible to overturn framing.`,
-          isVerified: false,
-          semanticSupportVerified: false,
-          contextualCoverageStatus: contextualSources.length > 0 ? 'ADEQUATE' : 'NONE',
-          contextualConflictDetected: false,
+        return {
+          assessment: buildUndetermined(
+            'LOW_CREDIBILITY_SOURCE',
+            `Source "${source.title}" (${trustTier}) does not meet institutional editorial credibility standards required to substantiate a material framing omission.`,
+            `Source trust tier "${trustTier}" is ineligible to overturn framing.`,
+          ),
         };
-        return { assessment };
       }
     }
 
@@ -828,30 +1042,16 @@ INSTRUCTIONS:
       llmRes.quoteSupportsMissingContext === true && llmRes.isMaterialToStatement === true;
 
     if (!semanticSupportVerified) {
-      const assessment: StatementFramingAssessment = {
-        id: assessmentId,
-        statement: input.statement,
-        documentId: input.documentId,
-        proposedFraming: parsedProposedCategory,
-        materialImplication: llmRes.materialImplication,
-        missingContext: llmRes.missingContext ?? undefined,
-        evidenceOutcome: 'SEMANTIC_SUPPORT_UNVERIFIED',
-        supportingSourceIds,
-        contextualSourceIds: [],
-        verifiedSpans: [],
-        framingClassification: 'UNDETERMINED',
-        explanation:
-          llmRes.explanation ||
-          'Semantic verification failed: cited quotation does not substantiate a material omission altering the core interpretation of the statement.',
-        uncertaintyNotes:
+      return {
+        assessment: buildUndetermined(
+          'SEMANTIC_SUPPORT_UNVERIFIED',
+          llmRes.quoteSupportsMissingContext === false
+            ? 'Cited evidence does not substantiate the alleged missing context.'
+            : 'Alleged missing context constitutes ordinary brevity rather than a material omission.',
           llmRes.semanticReasoning ||
-          'Unverified semantic support or non-material omission (e.g. ordinary brevity).',
-        isVerified: false,
-        semanticSupportVerified: false,
-        contextualCoverageStatus: contextualSources.length > 0 ? 'ADEQUATE' : 'NONE',
-        contextualConflictDetected: false,
+            'Unverified semantic support or non-material omission (e.g. ordinary brevity).',
+        ),
       };
-      return { assessment };
     }
 
     // All citations cryptographically verified!

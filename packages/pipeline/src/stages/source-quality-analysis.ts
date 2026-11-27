@@ -58,6 +58,15 @@ export const INSTITUTIONAL_AUTHORITY_REGISTRY: Record<string, InstitutionalAutho
     domainVerification: 'OFFICIAL_DOMAIN',
     description: 'US National museum and research complex established by Act of Congress in 1846.',
   },
+  'irishstatutebook.ie': {
+    hostname: 'irishstatutebook.ie',
+    name: 'Irish Statute Book (Office of the Attorney General of Ireland)',
+    jurisdiction: 'IE',
+    trustTier: 'PRIMARY_OFFICIAL',
+    domainVerification: 'OFFICIAL_DOMAIN',
+    description:
+      'Official statutory repository of legislation published by the Office of the Attorney General of Ireland.',
+  },
 };
 
 export class SourceQualityAnalysisStage implements ISourceQualityAnalyzer {
@@ -91,6 +100,7 @@ export class SourceQualityAnalysisStage implements ISourceQualityAnalyzer {
           host === 'int' ||
           host.endsWith('.int') ||
           matchesDomain(host, 'gov.uk') ||
+          matchesDomain(host, 'gov.ie') ||
           matchesDomain(host, 'nhs.uk') ||
           matchesDomain(host, 'un.org')
         ) {

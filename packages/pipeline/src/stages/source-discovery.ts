@@ -91,12 +91,17 @@ Generate 1 to 2 targeted, neutral web search queries to find official records, p
 
     // Contextual query generation for document/statement framing (missing denominators, qualifiers, baselines)
     if (input.statement && input.statement.trim().length > 0) {
-      const maxContextual = input.maxContextualQueries ?? 2;
+      const maxContextual = input.maxContextualQueries ?? 3;
       const contextPrompt = `You are an investigative search strategist evaluating the completeness and framing of a statement.
 Given the overall statement being investigated:
 "${input.statement}"
 
-Generate 1 to 2 targeted, neutral web search queries to find essential contextual baselines, denominators, total capacities, or qualifying conditions that may be omitted from the statement.`;
+Identify vital missing contextual dimensions needed to assess if the statement conveys a materially misleading impression:
+1. Denominators & Totals: If the statement cites a specific count, rate, percentage, or capacity (e.g. equipment, casualties, budget, votes), search for the total population, total capacity, or base denominator.
+2. Regulatory & Standard Baselines: If the statement asserts compliance, excess, or comparison against a rule, search for the underlying regulation, rule definitions, or established standard.
+3. Practical & Operational Demand: Search for the real-world scale, operational requirement, total people affected, or practical evacuation/service capacity.
+
+Generate up to ${maxContextual} targeted, neutral web search queries specifically seeking these missing baselines, comparative quantities, and qualifiers.`;
 
       const schemaDescription = `{
   "queries": ["string (concise search query)"]
