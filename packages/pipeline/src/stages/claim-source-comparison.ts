@@ -923,40 +923,6 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
     }
 
     // 3. Process scheduled comparisons with bounded concurrency
-    const CONTRADICTION_KEYWORDS = [
-      'dispute',
-      'disputed',
-      'contradict',
-      'contradicts',
-      'contradiction',
-      'contrary',
-      'false',
-      'untrue',
-      'inaccurate',
-      'mistaken',
-      'refute',
-      'refutes',
-      'denied',
-      'myth',
-      'debunk',
-      'actually',
-      'instead',
-    ];
-
-    interface ClaimEvaluationState {
-      supportingDomains: Set<string>;
-      hasContradiction: boolean;
-      hasMaterialOmission: boolean;
-    }
-    const claimStates = new Map<string, ClaimEvaluationState>();
-    for (const c of input.claims) {
-      claimStates.set(c.id, {
-        supportingDomains: new Set<string>(),
-        hasContradiction: false,
-        hasMaterialOmission: false,
-      });
-    }
-
     const comparisonResults = await mapConcurrent(
       scheduledTasks,
       this.maxConcurrency,
@@ -989,40 +955,6 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
               'Comparison skipped to preserve provider budget for statement framing.',
           });
           return null;
-        }
-
-        // 3b. Smart early stopping check:
-        // If claim already verified by >= 2 independent authoritative sources with 0 contradictions
-        // and remaining candidate contains NO contradiction keywords, skip comparison.
-        const claimState = claimStates.get(claim.id);
-        if (
-          claimState &&
-          claimState.supportingDomains.size >= 2 &&
-          !claimState.hasContradiction &&
-          !claimState.hasMaterialOmission
-        ) {
-          const hasContradictionKeyword = CONTRADICTION_KEYWORDS.some((kw) =>
-            lowerSnapshot.includes(kw),
-          );
-          if (!hasContradictionKeyword) {
-            this.metrics.skippedComparisons++;
-            this.metrics.earlyStoppingCount = (this.metrics.earlyStoppingCount ?? 0) + 1;
-            if (this.metrics.perClaimMetrics?.[claim.id]) {
-              this.metrics.perClaimMetrics[claim.id]!.skippedComparisons++;
-            }
-            this.diagnostics.push({
-              claimId: claim.id,
-              sourceId: source.id,
-              sourceUrl: source.url,
-              snapshotLength: snapshotText.length,
-              hasRelevantKeywords,
-              llmCandidateQuotationCount: 0,
-              matchResult: 'SATISFIED_EARLY_STOP',
-              divergenceNotesSnippet:
-                'Claim satisfied by >= 2 independent authoritative sources without contradiction.',
-            });
-            return null;
-          }
         }
 
         this.metrics.attemptedComparisons++;
@@ -1284,25 +1216,6 @@ Instructions:
           verificationOutcome: framingOutcome,
           isVerified: isFramingVerified,
         };
-
-        // Update claim evaluation state for intelligent early stopping
-        if (claimState) {
-          if (effectiveStance === 'CONTRADICTS') {
-            claimState.hasContradiction = true;
-          }
-          if (hasOmission) {
-            claimState.hasMaterialOmission = true;
-          }
-          if (effectiveStance === 'SUPPORTS' && verifiedSpan) {
-            const isAuthoritative =
-              source.trustTier === 'PRIMARY_OFFICIAL' ||
-              source.trustTier === 'PEER_REVIEWED_ACADEMIC' ||
-              source.trustTier === 'REPUTABLE_NEWS_AGENCY';
-            if (isAuthoritative) {
-              claimState.supportingDomains.add(getRegisteredDomain(source.url));
-            }
-          }
-        }
 
         // 4. Construct human-readable explanatory divergence notes
         const baseNotes = response.divergenceNotes || 'Comparison generated from source text.';

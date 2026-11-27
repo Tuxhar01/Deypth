@@ -21,7 +21,9 @@ import {
   type ProviderBudgetTelemetry,
   GeminiRateLimitError,
   BudgetReservedError,
+  BudgetExhaustedError,
   InvestigationTimeoutError,
+  DEFAULT_PRODUCTION_BUDGET_CONFIG,
 } from '@ghostwriter/providers';
 import { ClaimExtractionStage } from './stages/claim-extraction';
 import { ClaimRelationshipAnalysisStage } from './stages/claim-relationship-analysis';
@@ -55,6 +57,8 @@ export interface InvestigationPipelineOptions {
   maxRetries?: number;
   maxTotalBudget?: number;
   reservedForFraming?: number;
+  maxRequestsPerWindow?: number;
+  rollingWindowMs?: number;
 }
 
 export interface InvestigationExecutionResult {
@@ -98,16 +102,38 @@ export class InvestigationPipeline {
     } else {
       const isMock = rawLlm.name === 'mock-llm';
       this.budgetCoordinator = new ProviderBudgetCoordinator({
-        maxConcurrency: options.comparisonConcurrency ?? 2,
-        minIntervalMs: isMock ? 0 : (options.requestPacingMs ?? 250),
-        maxRetries: isMock ? (options.maxRetries ?? 0) : (options.maxRetries ?? 3),
-        baseDelayMs: isMock ? 0 : 1000,
+        maxConcurrency:
+          options.comparisonConcurrency ?? DEFAULT_PRODUCTION_BUDGET_CONFIG.maxConcurrency,
+        minIntervalMs: isMock
+          ? 0
+          : (options.requestPacingMs ?? DEFAULT_PRODUCTION_BUDGET_CONFIG.minIntervalMs),
+        maxRetries: isMock
+          ? (options.maxRetries ?? 0)
+          : (options.maxRetries ?? DEFAULT_PRODUCTION_BUDGET_CONFIG.maxRetries),
+        baseDelayMs: isMock ? 0 : DEFAULT_PRODUCTION_BUDGET_CONFIG.baseDelayMs,
+        maxDelayMs: DEFAULT_PRODUCTION_BUDGET_CONFIG.maxDelayMs,
         sleepFn: isMock ? () => Promise.resolve() : undefined,
         deadlineMs: options.investigationTimeoutMs
           ? Date.now() + options.investigationTimeoutMs
-          : undefined,
-        maxTotalBudget: options.maxTotalBudget,
-        reservedForFraming: options.reservedForFraming ?? 2,
+          : isMock
+            ? undefined
+            : Date.now() + DEFAULT_PRODUCTION_BUDGET_CONFIG.investigationTimeoutMs,
+        maxTotalBudget:
+          options.maxTotalBudget !== undefined
+            ? options.maxTotalBudget
+            : isMock
+              ? undefined
+              : DEFAULT_PRODUCTION_BUDGET_CONFIG.maxTotalBudget,
+        reservedForFraming:
+          options.reservedForFraming ?? DEFAULT_PRODUCTION_BUDGET_CONFIG.reservedForFraming,
+        maxRequestsPerWindow:
+          options.maxRequestsPerWindow !== undefined
+            ? options.maxRequestsPerWindow
+            : isMock
+              ? undefined
+              : DEFAULT_PRODUCTION_BUDGET_CONFIG.maxRequestsPerWindow,
+        rollingWindowMs:
+          options.rollingWindowMs ?? DEFAULT_PRODUCTION_BUDGET_CONFIG.rollingWindowMs,
       });
       this.llmProvider = this.budgetCoordinator.wrapProvider(rawLlm);
     }
@@ -125,6 +151,9 @@ export class InvestigationPipeline {
     inputOrStatement: string | InvestigationInput,
     runOptions: InvestigationRunOptions = {},
   ): Promise<InvestigationExecutionResult> {
+    if (this.llmProvider instanceof CoordinatedLLMProvider) {
+      this.llmProvider.setSignal(runOptions.signal);
+    }
     const investigationId = crypto.randomUUID();
     const runId = crypto.randomUUID();
     const startEpoch = Date.now();
@@ -443,9 +472,11 @@ export class InvestigationPipeline {
       const isQuotaExceeded =
         stageErr instanceof GeminiRateLimitError ||
         stageErr instanceof BudgetReservedError ||
+        stageErr instanceof BudgetExhaustedError ||
         errMsg.includes('429') ||
         errMsg.toLowerCase().includes('rate limit') ||
         errMsg.toLowerCase().includes('quota') ||
+        errMsg.toLowerCase().includes('budget') ||
         errMsg.includes('RESOURCE_EXHAUSTED');
       const isTimeout =
         stageErr instanceof InvestigationTimeoutError ||

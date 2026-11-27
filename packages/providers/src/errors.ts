@@ -46,6 +46,13 @@ export class BudgetReservedError extends ProviderError {
   }
 }
 
+export class BudgetExhaustedError extends ProviderError {
+  constructor(message: string = 'Total investigation provider request budget exhausted') {
+    super(message, false);
+    this.name = 'BudgetExhaustedError';
+  }
+}
+
 export class GeminiAuthError extends GeminiProviderError {
   constructor(message: string = 'Gemini API authentication failed. Check GEMINI_API_KEY.') {
     super(message, 401, false);

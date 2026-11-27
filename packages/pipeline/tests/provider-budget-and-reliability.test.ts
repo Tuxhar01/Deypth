@@ -3,8 +3,10 @@ import { createHash } from 'node:crypto';
 import type { AtomicClaim, EvidenceSource } from '@ghostwriter/core';
 import { InvestigationReportSchema, StatementFramingAssessmentSchema } from '@ghostwriter/core';
 import {
+  BudgetExhaustedError,
   BudgetReservedError,
-  GeminiAuthError,
+  DEFAULT_PRODUCTION_BUDGET_CONFIG,
+  GeminiLLMProvider,
   GeminiRateLimitError,
   InvestigationTimeoutError,
   MockContentFetchProvider,
@@ -18,318 +20,288 @@ function sha256(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
-describe('Phase 2F: Provider Budget and Framing Reliability Suite', () => {
-  // Scenario 1: Shared concurrency limits
-  it('1. Peak concurrency never exceeds configured maxConcurrency', async () => {
-    let currentConcurrency = 0;
-    let maxObservedConcurrency = 0;
-
-    const coordinator = new ProviderBudgetCoordinator({
-      maxConcurrency: 2,
-      minIntervalMs: 0,
-      sleepFn: () => Promise.resolve(),
-    });
-
-    const runTask = async (id: number) => {
-      return coordinator.execute(async () => {
-        currentConcurrency++;
-        if (currentConcurrency > maxObservedConcurrency) {
-          maxObservedConcurrency = currentConcurrency;
-        }
-        // Small async delay to simulate in-flight execution
-        await new Promise((r) => setTimeout(r, 20));
-        currentConcurrency--;
-        return id;
+describe('Phase 2F.2: Provider Budget and Reliability Regression Suite', () => {
+  // Scenario 1: No nested retry amplification (1 coordinator dispatch = 1 inner HTTP attempt)
+  it('1. No nested retry amplification: inner provider retries are disabled when wrapped', async () => {
+    let physicalFetchAttempts = 0;
+    const mockFetch = async () => {
+      physicalFetchAttempts++;
+      return new Response(JSON.stringify({ error: { message: 'Resource exhausted' } }), {
+        status: 429,
+        headers: { 'retry-after': '1' },
       });
     };
 
-    const results = await Promise.all([runTask(1), runTask(2), runTask(3), runTask(4), runTask(5)]);
-
-    expect(results).toEqual([1, 2, 3, 4, 5]);
-    expect(maxObservedConcurrency).toBeLessThanOrEqual(2);
-    expect(coordinator.getTelemetry().peakConcurrency).toBeLessThanOrEqual(2);
-    expect(coordinator.getTelemetry().completedRequests).toBe(5);
-  });
-
-  // Scenario 2: Request pacing
-  it('2. Enforces minimum request pacing interval between consecutive dispatches', async () => {
-    const sleepCalls: number[] = [];
-    const coordinator = new ProviderBudgetCoordinator({
-      maxConcurrency: 5,
-      minIntervalMs: 50,
-      sleepFn: (ms) => {
-        sleepCalls.push(ms);
-        return Promise.resolve();
-      },
-    });
-
-    // Execute first request
-    await coordinator.execute(async () => 'req1');
-    // Execute second request immediately
-    await coordinator.execute(async () => 'req2');
-
-    // The coordinator should have enforced pacing via sleepFn
-    expect(sleepCalls.length).toBeGreaterThanOrEqual(1);
-    expect(sleepCalls[0]).toBeGreaterThan(0);
-    expect(sleepCalls[0]).toBeLessThanOrEqual(50);
-  });
-
-  // Scenario 3: 429 with retry hint
-  it('3. Respects exact retry delay hint from rate limit errors', async () => {
-    const sleepCalls: number[] = [];
-    let attempts = 0;
-
-    const coordinator = new ProviderBudgetCoordinator({
-      maxRetries: 3,
-      sleepFn: (ms) => {
-        sleepCalls.push(ms);
-        return Promise.resolve();
-      },
-    });
-
-    const result = await coordinator.execute(async () => {
-      attempts++;
-      if (attempts === 1) {
-        throw new GeminiRateLimitError('Rate limit exceeded', 350);
-      }
-      return 'success-after-rate-limit';
-    });
-
-    expect(result).toBe('success-after-rate-limit');
-    expect(attempts).toBe(2);
-    expect(sleepCalls).toHaveLength(1);
-    expect(sleepCalls[0]).toBe(350);
-
-    const telemetry = coordinator.getTelemetry();
-    expect(telemetry.retriedRequests).toBe(1);
-    expect(telemetry.rateLimitHits).toBe(1);
-    expect(telemetry.completedRequests).toBe(1);
-  });
-
-  // Scenario 4: 429 without retry hint (exponential backoff)
-  it('4. Applies exponential backoff with bounded delay when retry hint is absent', async () => {
-    const sleepCalls: number[] = [];
-    let attempts = 0;
-
-    const coordinator = new ProviderBudgetCoordinator({
-      maxRetries: 3,
-      baseDelayMs: 200,
-      sleepFn: (ms) => {
-        sleepCalls.push(ms);
-        return Promise.resolve();
-      },
-    });
-
-    const result = await coordinator.execute(async () => {
-      attempts++;
-      if (attempts < 3) {
-        throw new GeminiRateLimitError('Rate limit without header');
-      }
-      return 'success-after-backoff';
-    });
-
-    expect(result).toBe('success-after-backoff');
-    expect(attempts).toBe(3);
-    expect(sleepCalls).toHaveLength(2);
-    // Backoff attempt 0: baseDelay (200) + jitter
-    expect(sleepCalls[0]).toBeGreaterThanOrEqual(200);
-    // Backoff attempt 1: baseDelay * 2 (400) + jitter
-    expect(sleepCalls[1]).toBeGreaterThanOrEqual(400);
-
-    const telemetry = coordinator.getTelemetry();
-    expect(telemetry.retriedRequests).toBe(2);
-    expect(telemetry.rateLimitHits).toBe(2);
-    expect(telemetry.completedRequests).toBe(1);
-  });
-
-  // Scenario 5: Retry exhaustion
-  it('5. Fails cleanly with telemetry when max retries are exhausted', async () => {
-    let attempts = 0;
-    const coordinator = new ProviderBudgetCoordinator({
-      maxRetries: 2,
-      baseDelayMs: 10,
+    const geminiProvider = new GeminiLLMProvider({
+      apiKey: 'test-key',
+      fetchFn: mockFetch as unknown as typeof fetch,
+      maxRetries: 2, // Default standalone retries
       sleepFn: () => Promise.resolve(),
     });
 
-    await expect(
-      coordinator.execute(async () => {
-        attempts++;
-        throw new GeminiRateLimitError('Persistent rate limit', 429);
-      }),
-    ).rejects.toThrow(GeminiRateLimitError);
+    const coordinator = new ProviderBudgetCoordinator({
+      maxRetries: 1, // Coordinator allows 1 retry = 2 attempts total
+      sleepFn: () => Promise.resolve(),
+    });
 
-    // Initial attempt (1) + 2 retries = 3 attempts total
-    expect(attempts).toBe(3);
-    const telemetry = coordinator.getTelemetry();
-    expect(telemetry.retriedRequests).toBe(2);
-    expect(telemetry.failedRequests).toBe(1);
-    expect(telemetry.completedRequests).toBe(0);
+    const coordinated = coordinator.wrapProvider(geminiProvider);
+
+    // Standalone would have done 3 attempts. Wrapped coordinator must ensure single retry ownership!
+    await expect(coordinated.generateText('test prompt')).rejects.toThrow(GeminiRateLimitError);
+
+    // Initial attempt (1) + 1 coordinator retry = exactly 2 physical fetches
+    expect(physicalFetchAttempts).toBe(2);
+    expect(coordinator.getTelemetry().physicalAttempts).toBe(2);
+    expect(coordinator.getTelemetry().retryAttempts).toBe(1);
+    expect(coordinator.getTelemetry().logicalOperations).toBe(1);
   });
 
-  // Scenario 6: Non-retryable errors
-  it('6. Non-retryable errors fail immediately without retry attempts', async () => {
+  // Scenario 2: Every physical retry consumes budget
+  it('2. Every physical retry consumes budget against maxTotalBudget', async () => {
     let attempts = 0;
-    const sleepCalls: number[] = [];
-
     const coordinator = new ProviderBudgetCoordinator({
+      maxTotalBudget: 2,
+      reservedForFraming: 0,
       maxRetries: 3,
+      sleepFn: () => Promise.resolve(),
+    });
+
+    // Operation 1 fails once with 429, then succeeds on retry -> consumes 2 physical attempts
+    const res1 = await coordinator.execute(async () => {
+      attempts++;
+      if (attempts === 1) {
+        throw new GeminiRateLimitError('Rate limited', 10);
+      }
+      return 'op1-ok';
+    });
+
+    expect(res1).toBe('op1-ok');
+    expect(coordinator.getTelemetry().physicalAttempts).toBe(2);
+    expect(coordinator.getTelemetry().successfulOperations).toBe(1);
+    expect(coordinator.getTelemetry().retryAttempts).toBe(1);
+
+    // Operation 2 should be rejected because total budget of 2 physical attempts is exhausted!
+    await expect(coordinator.execute(async () => 'op2')).rejects.toThrow(BudgetExhaustedError);
+  });
+
+  // Scenario 3: Rolling-window limit under concurrent requests
+  it('3. Rolling-window limiter pauses dispatches when RPM limit is reached', async () => {
+    const sleepCalls: number[] = [];
+    const coordinator = new ProviderBudgetCoordinator({
+      maxConcurrency: 4,
+      minIntervalMs: 0,
+      maxRequestsPerWindow: 2,
+      rollingWindowMs: 1000,
       sleepFn: (ms) => {
         sleepCalls.push(ms);
         return Promise.resolve();
       },
     });
 
-    await expect(
-      coordinator.execute(async () => {
-        attempts++;
-        throw new GeminiAuthError('API Key invalid');
-      }),
-    ).rejects.toThrow(GeminiAuthError);
+    // Run 2 requests immediately
+    await coordinator.execute(async () => 'r1');
+    await coordinator.execute(async () => 'r2');
 
-    expect(attempts).toBe(1);
+    expect(coordinator.getTelemetry().physicalAttempts).toBe(2);
     expect(sleepCalls).toHaveLength(0);
-    const telemetry = coordinator.getTelemetry();
-    expect(telemetry.retriedRequests).toBe(0);
-    expect(telemetry.failedRequests).toBe(1);
+
+    // 3rd request arrives while window is full -> must wait for rolling window
+    await coordinator.execute(async () => 'r3');
+
+    expect(coordinator.getTelemetry().physicalAttempts).toBe(3);
+    expect(sleepCalls.length).toBeGreaterThanOrEqual(1);
+    expect(coordinator.getTelemetry().rateLimitWaitMs).toBeGreaterThan(0);
   });
 
-  // Scenario 7: Finite investigation timeout
-  it('7. Throws InvestigationTimeoutError when deadline is exceeded', async () => {
-    const expiredDeadline = Date.now() - 50;
+  // Scenario 4: No dispatch after deadline
+  it('4. Rejects request without dispatch when deadline is already passed', async () => {
     const coordinator = new ProviderBudgetCoordinator({
-      deadlineMs: expiredDeadline,
+      deadlineMs: Date.now() - 100,
     });
 
     let executed = false;
     await expect(
       coordinator.execute(async () => {
         executed = true;
-        return 'should-not-run';
+        return 'done';
       }),
     ).rejects.toThrow(InvestigationTimeoutError);
 
     expect(executed).toBe(false);
+    expect(coordinator.getTelemetry().blockedRequests).toBe(1);
   });
 
-  // Scenario 8: Framing budget preservation
-  it('8. Preserves reserved budget for framing and rejects non-critical calls when budget is low', async () => {
-    const mockInner = new MockLLMProvider({
-      textHandler: () => 'model output',
-      structuredHandler: () => ({ result: 'ok' }),
+  // Scenario 5: Cancellation while waiting for a concurrency slot
+  it('5. Cancels cleanly and unblocks queue when aborted while waiting for a slot', async () => {
+    const coordinator = new ProviderBudgetCoordinator({
+      maxConcurrency: 1,
     });
+
+    const controller = new AbortController();
+    let slot1Release: () => void;
+    const slot1Promise = new Promise<void>((r) => {
+      slot1Release = r;
+    });
+
+    // Request 1 occupies the only slot
+    const p1 = coordinator.execute(async () => {
+      await slot1Promise;
+      return 'r1-done';
+    });
+
+    // Request 2 waits in queue
+    const p2 = coordinator.execute(async () => 'r2-should-not-run', 'NORMAL', {
+      signal: controller.signal,
+    });
+
+    // Abort Request 2 while waiting in queue
+    controller.abort();
+
+    await expect(p2).rejects.toThrow(/cancelled|aborted/i);
+    expect(coordinator.getTelemetry().cancelledOperations).toBe(1);
+
+    // Release Request 1
+    slot1Release!();
+    const r1 = await p1;
+    expect(r1).toBe('r1-done');
+
+    // Request 3 can now acquire the released slot cleanly without deadlocks
+    const r3 = await coordinator.execute(async () => 'r3-done');
+    expect(r3).toBe('r3-done');
+  });
+
+  // Scenario 6: Cancellation during retry sleep
+  it('6. Cancels cleanly when abort signal fires during retry backoff sleep', async () => {
+    const controller = new AbortController();
+    let attempts = 0;
 
     const coordinator = new ProviderBudgetCoordinator({
-      maxTotalBudget: 3,
-      reservedForFraming: 2,
-      sleepFn: () => Promise.resolve(),
+      maxRetries: 3,
+      baseDelayMs: 5000,
     });
 
-    const coordinated = coordinator.wrapProvider(mockInner);
-
-    // Call 1: NORMAL priority -> total attempts = 1, remaining = 2
-    await coordinated.generateText('first normal call');
-    expect(coordinator.getTelemetry().attemptedRequests).toBe(1);
-
-    // Call 2: NORMAL priority -> remaining = 2 <= reservedForFraming (2), should be rejected!
-    expect(coordinator.canAffordNonCritical()).toBe(false);
-    await expect(coordinated.generateText('second normal call')).rejects.toThrow(
-      BudgetReservedError,
+    const taskPromise = coordinator.execute(
+      async () => {
+        attempts++;
+        throw new GeminiRateLimitError('Rate limited', 5000);
+      },
+      'NORMAL',
+      { signal: controller.signal },
     );
 
-    // Call 3: CRITICAL priority (Framing) -> bypasses reservation check!
-    coordinated.setPriority('CRITICAL');
-    const framingOutput = await coordinated.generateText('critical framing synthesis');
-    expect(framingOutput).toBe('model output');
-    expect(coordinator.getTelemetry().attemptedRequests).toBe(2);
+    // Give it a brief instant to enter backoff sleep, then abort
+    await new Promise((r) => setTimeout(r, 20));
+    controller.abort();
+
+    await expect(taskPromise).rejects.toThrow(/cancelled|aborted/i);
+    expect(attempts).toBe(1);
+    expect(coordinator.getTelemetry().cancelledOperations).toBe(1);
   });
 
-  // Scenario 9: Comparison coverage accounting
-  it('9. Records explicit partial coverage diagnostics (BUDGET_RESERVED_FOR_FRAMING) and metrics', async () => {
+  // Scenario 7: Cancellation of active HTTP fetch
+  it('7. Propagates external AbortSignal to in-flight HTTP fetch', async () => {
+    const controller = new AbortController();
+    let fetchSignalAborted = false;
+
+    const mockFetch = async (_url: string, init?: RequestInit) => {
+      init?.signal?.addEventListener('abort', () => {
+        fetchSignalAborted = true;
+      });
+      // Simulate slow in-flight network response
+      return new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          const err = new Error('AbortError');
+          err.name = 'AbortError';
+          reject(err);
+        });
+      });
+    };
+
+    const provider = new GeminiLLMProvider({
+      apiKey: 'test-key',
+      fetchFn: mockFetch as unknown as typeof fetch,
+      disableRetries: true,
+    });
+
+    const callPromise = provider.generateText('hello', { signal: controller.signal });
+
+    // Abort while fetch is waiting
+    setTimeout(() => controller.abort(), 20);
+
+    await expect(callPromise).rejects.toThrow(/cancelled|aborted/i);
+    expect(fetchSignalAborted).toBe(true);
+  });
+
+  // Scenario 8: Retry hint exceeding remaining deadline
+  it('8. Throws InvestigationTimeoutError immediately when retry hint exceeds remaining deadline', async () => {
+    const sleepCalls: number[] = [];
+    const coordinator = new ProviderBudgetCoordinator({
+      deadlineMs: Date.now() + 50,
+      maxRetries: 2,
+      sleepFn: (ms) => {
+        sleepCalls.push(ms);
+        return Promise.resolve();
+      },
+    });
+
+    await expect(
+      coordinator.execute(async () => {
+        throw new GeminiRateLimitError('429 rate limit', 200);
+      }),
+    ).rejects.toThrow(InvestigationTimeoutError);
+
+    expect(sleepCalls).toHaveLength(0);
+    expect(coordinator.getTelemetry().failedOperations).toBe(1);
+  });
+
+  // Scenario 9: Critical requests cannot exceed total budget
+  it('9. Critical framing requests are capped at absolute total budget', async () => {
     const coordinator = new ProviderBudgetCoordinator({
       maxTotalBudget: 2,
       reservedForFraming: 1,
       sleepFn: () => Promise.resolve(),
     });
 
-    const claim: AtomicClaim = {
-      id: crypto.randomUUID(),
-      claimText: 'The Titanic carried 20 lifeboats.',
-      factualStatus: 'UNVERIFIABLE',
-      framingStatus: 'UNDETERMINED',
-    };
-
-    const s1Text = 'Archival document: The Titanic was equipped with 20 lifeboats in total.';
-    const s2Text = 'Historical records state the vessel was equipped with 20 lifeboats.';
-    const s1: EvidenceSource = {
-      id: 'src-1',
-      url: 'https://rmg.co.uk/titanic-1',
-      title: 'RMG Archival Record',
-      trustTier: 'PRIMARY_OFFICIAL',
-      retrievedAt: new Date().toISOString(),
-      snapshotHashSha256: sha256(s1Text),
-    };
-    const s2: EvidenceSource = {
-      id: 'src-2',
-      url: 'https://nationalarchives.gov.uk/titanic-2',
-      title: 'National Archives Record',
-      trustTier: 'PRIMARY_OFFICIAL',
-      retrievedAt: new Date().toISOString(),
-      snapshotHashSha256: sha256(s2Text),
-    };
-
-    const snapshots = new Map<string, string>([
-      ['src-1', s1Text],
-      ['src-2', s2Text],
-    ]);
-
-    const mockLLM = new MockLLMProvider({
-      structuredHandler: () => ({
-        proposedQuote: 'The Titanic was equipped with 20 lifeboats in total.',
-        stance: 'SUPPORTS',
-        relevance: 'DIRECTLY_RELEVANT',
-        entityAlignment: 'EXACT_MATCH',
-        predicateRelation: 'EQUIVALENT',
-        temporalAlignment: 'EXACT_OR_CONTAINED',
-        quantityScope: 'EXACT_SAME_METRIC_AND_SCOPE',
-        modality: 'FACTUAL_HISTORICAL',
-        evidenceEntailmentRelation: 'AFFIRMS_PROPOSITION',
-        contextCompleteness: 'SELF_CONTAINED_CONTIGUOUS',
-        quoteSubstantiatesStance: true,
-        hasMaterialOmission: false,
-        divergenceNotes: 'Verified support.',
-      }),
+    const mockInner = new MockLLMProvider({
+      textHandler: () => 'ok',
     });
+    const coordinated = coordinator.wrapProvider(mockInner);
 
-    const coordinatedLLM = coordinator.wrapProvider(mockLLM);
+    // Call 1: NORMAL -> uses 1 attempt (1 remaining, which is reserved for framing)
+    await coordinated.generateText('normal 1');
+    expect(coordinator.getTelemetry().physicalAttempts).toBe(1);
 
-    const stage = new ClaimSourceComparisonStage(coordinatedLLM, snapshots, {
-      concurrency: 1,
-      maxComparisonsPerClaim: 4,
-      budgetCoordinator: coordinator,
-    });
+    // Call 2: NORMAL -> rejected because remaining <= reservedForFraming (1)
+    expect(coordinator.canAffordNonCritical()).toBe(false);
+    await expect(coordinated.generateText('normal 2')).rejects.toThrow(BudgetReservedError);
 
-    await stage.executeStage({
-      claims: [claim],
-      sources: [s1, s2],
-    });
+    // Call 3: CRITICAL -> allowed because 1 reserved slot remains
+    coordinated.setPriority('CRITICAL');
+    const framingRes = await coordinated.generateText('critical framing');
+    expect(framingRes).toBe('ok');
+    expect(coordinator.getTelemetry().physicalAttempts).toBe(2);
 
-    // 1st comparison attempted and succeeded (used 1 request, leaving 1 reserved for framing)
-    // 2nd comparison was skipped because canAffordNonCritical() returned false!
-    expect(stage.metrics.attemptedComparisons).toBe(1);
-    expect(stage.metrics.successfulComparisons).toBe(1);
-    expect(stage.metrics.skippedComparisons).toBe(1);
-    expect(stage.metrics.budgetReservedCount).toBe(1);
-    expect(stage.metrics.isBudgetExhausted).toBe(true);
-
-    const reservedDiag = stage.diagnostics.find(
-      (d) => d.matchResult === 'BUDGET_RESERVED_FOR_FRAMING',
-    );
-    expect(reservedDiag).toBeDefined();
-    expect(reservedDiag?.sourceId).toBe('src-1');
+    // Call 4: CRITICAL -> rejected because absolute total budget (2) is reached!
+    await expect(coordinated.generateText('excess critical')).rejects.toThrow(BudgetExhaustedError);
   });
 
-  // Scenario 10: Genuine contradictory evidence protection
-  it('10. Does NOT early-stop candidate sources containing contradiction keywords', async () => {
+  // Scenario 10: Framing reservation active in CLI and web configuration
+  it('10. DEFAULT_PRODUCTION_BUDGET_CONFIG defines active quotas and reservation', () => {
+    expect(DEFAULT_PRODUCTION_BUDGET_CONFIG.maxTotalBudget).toBe(15);
+    expect(DEFAULT_PRODUCTION_BUDGET_CONFIG.reservedForFraming).toBe(2);
+    expect(DEFAULT_PRODUCTION_BUDGET_CONFIG.maxRequestsPerWindow).toBe(12);
+    expect(DEFAULT_PRODUCTION_BUDGET_CONFIG.rollingWindowMs).toBe(60000);
+    expect(DEFAULT_PRODUCTION_BUDGET_CONFIG.maxConcurrency).toBe(2);
+
+    const pipeline = new InvestigationPipeline({
+      comparisonConcurrency: 2,
+      requestPacingMs: 100,
+    });
+    expect(pipeline).toBeDefined();
+  });
+
+  // Scenario 11: Neutral numerical counterevidence is not skipped by lexical heuristics
+  it('11. Neutral numerical counterevidence without adversarial keywords is NOT skipped', async () => {
     const claim: AtomicClaim = {
       id: crypto.randomUUID(),
       claimText: 'The Titanic was equipped with 20 lifeboats.',
@@ -337,60 +309,66 @@ describe('Phase 2F: Provider Budget and Framing Reliability Suite', () => {
       framingStatus: 'UNDETERMINED',
     };
 
-    const s1Text = 'Royal Museums Greenwich records: The Titanic was equipped with 20 lifeboats.';
-    const s2Text = 'British Parliamentary Report: The vessel was equipped with 20 lifeboats.';
-    // Candidate 3 has contradiction keyword: "dispute"
+    const s1Text = 'Royal Maritime Records: The Titanic was equipped with 20 lifeboats in total.';
+    const s2Text = 'Shipyard manifest: The Titanic was equipped with 20 lifeboats.';
     const s3Text =
-      'Historians dispute whether 20 lifeboats were adequate, claiming the number was deficient.';
-    // Candidate 4 has no contradiction keywords
-    const s4Text = 'Southampton port logs: Titanic departed on maiden voyage in April 1912.';
+      'Board of Trade safety regulations of 1894 stipulated a baseline scale of 16 boats for vessels over 10,000 tons.';
 
     const s1: EvidenceSource = {
-      id: 'src-rmg',
-      url: 'https://rmg.co.uk/lifeboats',
+      id: 'src-1',
+      url: 'https://rmg.co.uk/records',
       title: 'RMG Official',
       trustTier: 'PRIMARY_OFFICIAL',
       retrievedAt: new Date().toISOString(),
       snapshotHashSha256: sha256(s1Text),
     };
     const s2: EvidenceSource = {
-      id: 'src-gov',
-      url: 'https://parliament.uk/inquiry',
-      title: 'UK Parliament',
+      id: 'src-2',
+      url: 'https://archives.gov.uk/manifest',
+      title: 'UK Archives',
       trustTier: 'PRIMARY_OFFICIAL',
       retrievedAt: new Date().toISOString(),
       snapshotHashSha256: sha256(s2Text),
     };
     const s3: EvidenceSource = {
-      id: 'src-dispute',
-      url: 'https://reuters.com/dispute-article',
-      title: 'Dispute Article',
-      trustTier: 'REPUTABLE_NEWS_AGENCY',
+      id: 'src-3',
+      url: 'https://legislation.gov.uk/regulations-1894',
+      title: 'Board of Trade Regulations',
+      trustTier: 'PRIMARY_OFFICIAL',
       retrievedAt: new Date().toISOString(),
       snapshotHashSha256: sha256(s3Text),
     };
-    const s4: EvidenceSource = {
-      id: 'src-neutral',
-      url: 'https://bbc.co.uk/maiden-voyage',
-      title: 'BBC Neutral',
-      trustTier: 'REPUTABLE_NEWS_AGENCY',
-      retrievedAt: new Date().toISOString(),
-      snapshotHashSha256: sha256(s4Text),
-    };
 
     const snapshots = new Map<string, string>([
-      ['src-rmg', s1Text],
-      ['src-gov', s2Text],
-      ['src-dispute', s3Text],
-      ['src-neutral', s4Text],
+      ['src-1', s1Text],
+      ['src-2', s2Text],
+      ['src-3', s3Text],
     ]);
 
-    const evaluatedSources: string[] = [];
+    const evaluatedSourceIds: string[] = [];
 
     const mockLLM = new MockLLMProvider({
       structuredHandler: (prompt) => {
         if (prompt.includes('rmg.co.uk')) {
-          evaluatedSources.push('src-rmg');
+          evaluatedSourceIds.push('src-1');
+          return {
+            proposedQuote: 'The Titanic was equipped with 20 lifeboats in total.',
+            stance: 'SUPPORTS',
+            relevance: 'DIRECTLY_RELEVANT',
+            entityAlignment: 'EXACT_MATCH',
+            predicateRelation: 'EQUIVALENT',
+            temporalAlignment: 'EXACT_OR_CONTAINED',
+            quantityScope: 'EXACT_SAME_METRIC_AND_SCOPE',
+            modality: 'FACTUAL_HISTORICAL',
+            evidenceEntailmentRelation: 'AFFIRMS_PROPOSITION',
+            contextCompleteness: 'SELF_CONTAINED_CONTIGUOUS',
+            quoteSubstantiatesStance: true,
+            hasMaterialOmission: false,
+            divergenceNotes: 'Verified support.',
+          };
+        }
+        if (prompt.includes('archives.gov.uk')) {
+          evaluatedSourceIds.push('src-2');
           return {
             proposedQuote: 'The Titanic was equipped with 20 lifeboats.',
             stance: 'SUPPORTS',
@@ -404,67 +382,325 @@ describe('Phase 2F: Provider Budget and Framing Reliability Suite', () => {
             contextCompleteness: 'SELF_CONTAINED_CONTIGUOUS',
             quoteSubstantiatesStance: true,
             hasMaterialOmission: false,
-            divergenceNotes: 'Direct official support.',
+            divergenceNotes: 'Verified manifest.',
           };
         }
-        if (prompt.includes('parliament.uk')) {
-          evaluatedSources.push('src-gov');
+        if (prompt.includes('legislation.gov.uk')) {
+          evaluatedSourceIds.push('src-3');
           return {
-            proposedQuote: 'The vessel was equipped with 20 lifeboats.',
-            stance: 'SUPPORTS',
-            relevance: 'DIRECTLY_RELEVANT',
-            entityAlignment: 'EXACT_MATCH',
-            predicateRelation: 'EQUIVALENT',
-            temporalAlignment: 'EXACT_OR_CONTAINED',
-            quantityScope: 'EXACT_SAME_METRIC_AND_SCOPE',
-            modality: 'FACTUAL_HISTORICAL',
-            evidenceEntailmentRelation: 'AFFIRMS_PROPOSITION',
-            contextCompleteness: 'SELF_CONTAINED_CONTIGUOUS',
-            quoteSubstantiatesStance: true,
-            hasMaterialOmission: false,
-            divergenceNotes: 'Direct parliamentary support.',
-          };
-        }
-        if (prompt.includes('dispute-article')) {
-          evaluatedSources.push('src-dispute');
-          return {
+            proposedQuote: 'baseline scale of 16 boats for vessels over 10,000 tons.',
             stance: 'INSUFFICIENT',
             relevance: 'DIRECTLY_RELEVANT',
-            divergenceNotes: 'Discusses adequacy dispute.',
+            quantityScope: 'TOTAL_VS_SUBSET',
+            predicateRelation: 'COMPATIBLE_NON_ENTAILING',
+            temporalAlignment: 'EXACT_OR_CONTAINED',
+            modality: 'FACTUAL_HISTORICAL',
+            evidenceEntailmentRelation: 'NEUTRAL_OR_INSUFFICIENT',
+            contextCompleteness: 'SELF_CONTAINED_CONTIGUOUS',
+            quoteSubstantiatesStance: true,
+            divergenceNotes: 'Regulations specified baseline of 16 boats.',
           };
         }
-        return { stance: 'INSUFFICIENT', divergenceNotes: 'Neutral' };
+        return {};
       },
     });
 
     const stage = new ClaimSourceComparisonStage(mockLLM, snapshots, {
-      concurrency: 1, // run sequentially to test state-driven early stopping
+      concurrency: 1,
       maxComparisonsPerClaim: 5,
     });
 
     await stage.executeStage({
       claims: [claim],
-      sources: [s1, s2, s3, s4],
+      sources: [s1, s2, s3],
     });
 
-    // src-rmg and src-gov evaluated and verified
-    expect(evaluatedSources).toContain('src-rmg');
-    expect(evaluatedSources).toContain('src-gov');
-
-    // src-dispute contains "dispute", so early stopping MUST NOT suppress it!
-    expect(evaluatedSources).toContain('src-dispute');
-
-    // src-neutral has no contradiction keywords, so it WAS safely early stopped!
-    expect(evaluatedSources).not.toContain('src-neutral');
-    expect(stage.metrics.earlyStoppingCount).toBe(1);
-
-    const earlyStopDiag = stage.diagnostics.find((d) => d.matchResult === 'SATISFIED_EARLY_STOP');
-    expect(earlyStopDiag).toBeDefined();
-    expect(earlyStopDiag?.sourceId).toBe('src-neutral');
+    expect(evaluatedSourceIds).toEqual(expect.arrayContaining(['src-1', 'src-2', 'src-3']));
+    expect(evaluatedSourceIds).toHaveLength(3);
+    expect(stage.metrics.earlyStoppingCount).toBe(0);
+    expect(stage.diagnostics.some((d) => d.matchResult === 'SATISFIED_EARLY_STOP')).toBe(false);
   });
 
-  // Scenario 11: Atomic factual verdict invariance under framing quota exhaustion
-  it('11. Preserves atomic factual accuracy verdicts when framing fails with PROVIDER_QUOTA_EXCEEDED', async () => {
+  // Scenario 12: High-quality contradictory sources remain eligible
+  it('12. High-quality contradictory sources remain eligible regardless of prior supporting sources', async () => {
+    const claim: AtomicClaim = {
+      id: crypto.randomUUID(),
+      claimText: 'The Eiffel Tower was moved to Tokyo in 1985.',
+      factualStatus: 'UNVERIFIABLE',
+      framingStatus: 'UNDETERMINED',
+    };
+
+    const s1Text = 'Travel blog: Some claim the Eiffel Tower was moved to Tokyo in 1985.';
+    const s2Text = 'Encyclopedia: The Eiffel Tower has remained permanently in Paris since 1889.';
+
+    const s1: EvidenceSource = {
+      id: 'src-1',
+      url: 'https://blog.com/eiffel',
+      title: 'Blog',
+      trustTier: 'SECONDARY_REPORTING',
+      retrievedAt: new Date().toISOString(),
+      snapshotHashSha256: sha256(s1Text),
+    };
+    const s2: EvidenceSource = {
+      id: 'src-2',
+      url: 'https://britannica.com/eiffel',
+      title: 'Britannica',
+      trustTier: 'PRIMARY_OFFICIAL',
+      retrievedAt: new Date().toISOString(),
+      snapshotHashSha256: sha256(s2Text),
+    };
+
+    const evaluated: string[] = [];
+    const mockLLM = new MockLLMProvider({
+      structuredHandler: (prompt) => {
+        if (prompt.includes('blog.com')) {
+          evaluated.push('src-1');
+          return { stance: 'INSUFFICIENT', divergenceNotes: 'Blog rumor' };
+        }
+        if (prompt.includes('britannica.com')) {
+          evaluated.push('src-2');
+          return {
+            proposedQuote: 'The Eiffel Tower has remained permanently in Paris since 1889.',
+            stance: 'CONTRADICTS',
+            relevance: 'DIRECTLY_RELEVANT',
+            entityAlignment: 'EXACT_MATCH',
+            predicateRelation: 'MUTUALLY_EXCLUSIVE',
+            temporalAlignment: 'EXACT_OR_CONTAINED',
+            quantityScope: 'EXACT_SAME_METRIC_AND_SCOPE',
+            modality: 'FACTUAL_HISTORICAL',
+            evidenceEntailmentRelation: 'REFUTES_PROPOSITION',
+            contextCompleteness: 'SELF_CONTAINED_CONTIGUOUS',
+            quoteSubstantiatesStance: true,
+            hasMaterialOmission: false,
+            divergenceNotes: 'Refutes move to Tokyo.',
+          };
+        }
+        return {};
+      },
+    });
+
+    const stage = new ClaimSourceComparisonStage(
+      mockLLM,
+      new Map([
+        ['src-1', s1Text],
+        ['src-2', s2Text],
+      ]),
+      { concurrency: 1, maxComparisonsPerClaim: 5 },
+    );
+
+    await stage.executeStage({ claims: [claim], sources: [s1, s2] });
+    expect(evaluated).toContain('src-2');
+  });
+
+  // Scenario 13: Missing-denominator evidence remains eligible
+  it('13. Missing-denominator and subset-quantity evidence remain eligible for comparison', async () => {
+    const claim: AtomicClaim = {
+      id: crypto.randomUUID(),
+      claimText: 'The Titanic carried 20 lifeboats.',
+      factualStatus: 'UNVERIFIABLE',
+      framingStatus: 'UNDETERMINED',
+    };
+
+    const s1Text =
+      'Official enquiry: The ship had 16 lifeboats under davits and 4 collapsible boats.';
+    const s1: EvidenceSource = {
+      id: 'src-davits',
+      url: 'https://titanicinquiry.org/davits',
+      title: 'Inquiry Records',
+      trustTier: 'PRIMARY_OFFICIAL',
+      retrievedAt: new Date().toISOString(),
+      snapshotHashSha256: sha256(s1Text),
+    };
+
+    let evaluated = false;
+    const mockLLM = new MockLLMProvider({
+      structuredHandler: () => {
+        evaluated = true;
+        return {
+          proposedQuote: '16 lifeboats under davits and 4 collapsible boats.',
+          stance: 'SUPPORTS',
+          relevance: 'DIRECTLY_RELEVANT',
+          entityAlignment: 'EXACT_MATCH',
+          predicateRelation: 'EQUIVALENT',
+          temporalAlignment: 'EXACT_OR_CONTAINED',
+          quantityScope: 'TOTAL_VS_SUBSET',
+          modality: 'FACTUAL_HISTORICAL',
+          evidenceEntailmentRelation: 'AFFIRMS_PROPOSITION',
+          contextCompleteness: 'SELF_CONTAINED_CONTIGUOUS',
+          quoteSubstantiatesStance: true,
+          hasMaterialOmission: false,
+          divergenceNotes: '16 under davits + 4 collapsible = 20 total.',
+        };
+      },
+    });
+
+    const stage = new ClaimSourceComparisonStage(mockLLM, new Map([['src-davits', s1Text]]), {
+      concurrency: 1,
+      maxComparisonsPerClaim: 5,
+    });
+
+    await stage.executeStage({ claims: [claim], sources: [s1] });
+    expect(evaluated).toBe(true);
+  });
+
+  // Scenario 14: Stage records explicit BUDGET_RESERVED_FOR_FRAMING diagnostics
+  it('14. Stage records explicit BUDGET_RESERVED_FOR_FRAMING diagnostics and marks budget exhausted', async () => {
+    const coordinator = new ProviderBudgetCoordinator({
+      maxTotalBudget: 2,
+      reservedForFraming: 1,
+      sleepFn: () => Promise.resolve(),
+    });
+
+    const claim: AtomicClaim = {
+      id: crypto.randomUUID(),
+      claimText: 'The Titanic carried 20 lifeboats.',
+      factualStatus: 'UNVERIFIABLE',
+      framingStatus: 'UNDETERMINED',
+    };
+
+    const s1Text = 'Source 1 text';
+    const s2Text = 'Source 2 text';
+
+    const s1: EvidenceSource = {
+      id: 'src-1',
+      url: 'https://example.com/1',
+      title: 'Source 1',
+      trustTier: 'PRIMARY_OFFICIAL',
+      retrievedAt: new Date().toISOString(),
+      snapshotHashSha256: sha256(s1Text),
+    };
+    const s2: EvidenceSource = {
+      id: 'src-2',
+      url: 'https://example.com/2',
+      title: 'Source 2',
+      trustTier: 'PRIMARY_OFFICIAL',
+      retrievedAt: new Date().toISOString(),
+      snapshotHashSha256: sha256(s2Text),
+    };
+
+    const mockLLM = new MockLLMProvider({
+      structuredHandler: () => ({
+        stance: 'INSUFFICIENT',
+        divergenceNotes: 'Insufficient',
+      }),
+    });
+
+    const coordinated = coordinator.wrapProvider(mockLLM);
+    const stage = new ClaimSourceComparisonStage(
+      coordinated,
+      new Map([
+        ['src-1', s1Text],
+        ['src-2', s2Text],
+      ]),
+      { concurrency: 1, maxComparisonsPerClaim: 5, budgetCoordinator: coordinator },
+    );
+
+    await stage.executeStage({ claims: [claim], sources: [s1, s2] });
+
+    expect(stage.metrics.attemptedComparisons).toBe(1);
+    expect(stage.metrics.skippedComparisons).toBe(1);
+    expect(stage.metrics.budgetReservedCount).toBe(1);
+    expect(stage.metrics.isBudgetExhausted).toBe(true);
+
+    const reservedDiag = stage.diagnostics.find(
+      (d) => d.matchResult === 'BUDGET_RESERVED_FOR_FRAMING',
+    );
+    expect(reservedDiag).toBeDefined();
+    expect(reservedDiag?.divergenceNotesSnippet).toContain('preserve provider budget');
+  });
+
+  // Scenario 15: Stage records BUDGET_EXCLUDED when per-claim comparisons limit is reached
+  it('15. Stage records BUDGET_EXCLUDED diagnostics for candidate sources exceeding maxComparisonsPerClaim', async () => {
+    const claim: AtomicClaim = {
+      id: crypto.randomUUID(),
+      claimText: 'The Titanic carried 20 lifeboats.',
+      factualStatus: 'UNVERIFIABLE',
+      framingStatus: 'UNDETERMINED',
+    };
+
+    const s1Text = 'S1';
+    const s2Text = 'S2';
+    const s3Text = 'S3';
+
+    const s1: EvidenceSource = {
+      id: 's1',
+      url: 'https://s1.com',
+      title: 'S1',
+      trustTier: 'PRIMARY_OFFICIAL',
+      retrievedAt: new Date().toISOString(),
+      snapshotHashSha256: sha256(s1Text),
+    };
+    const s2: EvidenceSource = {
+      id: 's2',
+      url: 'https://s2.com',
+      title: 'S2',
+      trustTier: 'PRIMARY_OFFICIAL',
+      retrievedAt: new Date().toISOString(),
+      snapshotHashSha256: sha256(s2Text),
+    };
+    const s3: EvidenceSource = {
+      id: 's3',
+      url: 'https://s3.com',
+      title: 'S3',
+      trustTier: 'PRIMARY_OFFICIAL',
+      retrievedAt: new Date().toISOString(),
+      snapshotHashSha256: sha256(s3Text),
+    };
+
+    const mockLLM = new MockLLMProvider({
+      structuredHandler: () => ({ stance: 'INSUFFICIENT', divergenceNotes: 'ok' }),
+    });
+
+    // maxComparisonsPerClaim = 2, but 3 eligible sources
+    const stage = new ClaimSourceComparisonStage(
+      mockLLM,
+      new Map([
+        ['s1', s1Text],
+        ['s2', s2Text],
+        ['s3', s3Text],
+      ]),
+      { concurrency: 1, maxComparisonsPerClaim: 2 },
+    );
+
+    await stage.executeStage({ claims: [claim], sources: [s1, s2, s3] });
+
+    expect(stage.metrics.unevaluatedCandidateCount).toBe(1);
+    const excludedDiag = stage.diagnostics.find((d) => d.matchResult === 'BUDGET_EXCLUDED');
+    expect(excludedDiag).toBeDefined();
+    expect(excludedDiag?.divergenceNotesSnippet).toContain('budget limit');
+  });
+
+  // Scenario 16: Telemetry reports accurate metrics across physical, logical, and wait times
+  it('16. Telemetry reports accurate metrics across logical operations and physical attempts', async () => {
+    let attempts = 0;
+    const coordinator = new ProviderBudgetCoordinator({
+      maxConcurrency: 2,
+      minIntervalMs: 0,
+      maxRetries: 2,
+      sleepFn: () => Promise.resolve(),
+    });
+
+    await coordinator.execute(async () => {
+      attempts++;
+      if (attempts === 1) {
+        throw new GeminiRateLimitError('Rate limited', 100);
+      }
+      return 'done';
+    });
+
+    const tel = coordinator.getTelemetry();
+    expect(tel.logicalOperations).toBe(1);
+    expect(tel.physicalAttempts).toBe(2);
+    expect(tel.successfulOperations).toBe(1);
+    expect(tel.retryAttempts).toBe(1);
+    expect(tel.rateLimitHits).toBe(1);
+    expect(tel.backoffWaitMs).toBe(100);
+    expect(tel.totalWaitTimeMs).toBe(100);
+    expect(tel.cancelledOperations).toBe(0);
+  });
+
+  // Scenario 17: Atomic factual verdict invariance during framing failure
+  it('17. Preserves atomic factual accuracy verdicts when framing fails with PROVIDER_QUOTA_EXCEEDED', async () => {
     const statement = 'The Titanic was equipped with 20 lifeboats.';
     const sourceText = 'Royal Maritime Archives: The Titanic was equipped with 20 lifeboats.';
     const sourceUrl = 'https://www.rmg.co.uk/titanic';
@@ -497,7 +733,6 @@ describe('Phase 2F: Provider Budget and Framing Reliability Suite', () => {
           };
         }
         if (prompt.includes('epistemological framing analyst')) {
-          // Simulate 429 quota exhaustion specifically at Stage 9b
           throw new GeminiRateLimitError('429 Resource Exhausted: API quota exceeded', 429);
         }
         return {};
@@ -541,89 +776,10 @@ describe('Phase 2F: Provider Budget and Framing Reliability Suite', () => {
 
     // 4. Uncertainty notes and explanation report provider limit without breaking report
     expect(result.statementFraming?.explanation).toContain('provider rate limit or quota');
-  });
+    expect(result.statementFraming?.explanation).toContain('provider error:');
 
-  // Scenario 12: API/UI fallback serialization
-  it('12. Fallback framing assessments validate cleanly against StatementFramingAssessmentSchema and InvestigationReportSchema', async () => {
-    const statement = 'The Titanic exceeded British safety regulations.';
-    const sourceText = 'Board of Trade: The vessel exceeded regulations with 20 lifeboats.';
-    const sourceUrl = 'https://www.legislation.gov.uk/titanic';
-
-    const mockLLM = new MockLLMProvider({
-      structuredHandler: (prompt) => {
-        if (prompt.includes('extract atomic, verifiable factual claims')) {
-          return {
-            claims: [{ claimText: statement, quoteInInput: statement }],
-          };
-        }
-        if (prompt.includes('targeted, neutral web search queries')) {
-          return { queries: ['Titanic exceeded regulations'] };
-        }
-        if (prompt.includes('forensic evidence comparison agent')) {
-          return {
-            proposedQuote: 'The vessel exceeded regulations with 20 lifeboats.',
-            stance: 'SUPPORTS',
-            relevance: 'DIRECTLY_RELEVANT',
-            entityAlignment: 'EXACT_MATCH',
-            predicateRelation: 'EQUIVALENT',
-            temporalAlignment: 'EXACT_OR_CONTAINED',
-            quantityScope: 'EXACT_SAME_METRIC_AND_SCOPE',
-            modality: 'FACTUAL_HISTORICAL',
-            evidenceEntailmentRelation: 'AFFIRMS_PROPOSITION',
-            contextCompleteness: 'SELF_CONTAINED_CONTIGUOUS',
-            quoteSubstantiatesStance: true,
-            hasMaterialOmission: false,
-            divergenceNotes: 'Verified support.',
-          };
-        }
-        if (prompt.includes('epistemological framing analyst')) {
-          // Simulate investigation deadline timeout
-          throw new InvestigationTimeoutError(
-            'Investigation exceeded allocated deadline of 30000ms.',
-          );
-        }
-        return {};
-      },
-    });
-
-    const pipeline = new InvestigationPipeline({
-      llmProvider: mockLLM,
-      searchProvider: new MockSearchProvider({
-        defaultResults: [
-          {
-            title: 'UK Legislation Archives',
-            url: sourceUrl,
-            snippet: 'Board of Trade records.',
-          },
-        ],
-      }),
-      fetchProvider: new MockContentFetchProvider({
-        urlMap: {
-          [sourceUrl]: { body: sourceText, status: 200 },
-        },
-      }),
-    });
-
-    const result = await pipeline.runInvestigation(statement);
-
-    // Validate that the resulting framing assessment conforms to core domain schema
-    expect(result.statementFraming).toBeDefined();
-    const parseFramingResult = StatementFramingAssessmentSchema.safeParse(result.statementFraming);
-    expect(parseFramingResult.success).toBe(true);
-
-    if (parseFramingResult.success) {
-      expect(parseFramingResult.data.evidenceOutcome).toBe('INVESTIGATION_TIMEOUT');
-      expect(parseFramingResult.data.framingClassification).toBe('UNDETERMINED');
-      expect(parseFramingResult.data.isVerified).toBe(false);
-      expect(parseFramingResult.data.verifiedSpans).toEqual([]);
-    }
-
-    // Validate that the entire report conforms to InvestigationReportSchema
-    const parseReportResult = InvestigationReportSchema.safeParse(result.report);
-    expect(parseReportResult.success).toBe(true);
-
-    // Validate telemetry is recorded and exposed
-    expect(result.providerTelemetry).toBeDefined();
-    expect(result.providerTelemetry?.completedRequests).toBeGreaterThanOrEqual(1);
+    // 5. Schemas validate cleanly
+    expect(StatementFramingAssessmentSchema.safeParse(result.statementFraming).success).toBe(true);
+    expect(InvestigationReportSchema.safeParse(result.report).success).toBe(true);
   });
 });

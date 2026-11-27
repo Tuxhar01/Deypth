@@ -1,6 +1,7 @@
 import { InvestigationPipeline, type InvestigationExecutionResult } from '@ghostwriter/pipeline';
 import {
   createSearchProvider,
+  DEFAULT_PRODUCTION_BUDGET_CONFIG,
   GeminiAuthError,
   GeminiLLMProvider,
   GeminiProviderError,
@@ -125,12 +126,23 @@ export function formatFrontendResponse(params: {
         sourceClaimOutcomes.set(diag.sourceId, outcomes);
       }
 
-      if (diag.matchResult === 'BUDGET_EXCLUDED') {
+      if (
+        diag.matchResult === 'BUDGET_EXCLUDED' ||
+        diag.matchResult === 'BUDGET_RESERVED_FOR_FRAMING' ||
+        diag.matchResult === 'SATISFIED_EARLY_STOP'
+      ) {
         outcomes[diag.claimId] = 'BUDGET_SKIPPED';
       } else if (diag.matchResult === 'PROVIDER_ERROR') {
         outcomes[diag.claimId] = 'FAILED';
-      } else {
+      } else if (
+        diag.matchResult === 'EXACT_MATCH' ||
+        diag.matchResult === 'NORMALIZED_MATCH' ||
+        diag.matchResult === 'REJECTED_NOT_IN_SNAPSHOT' ||
+        diag.matchResult === 'NO_QUOTE_PROPOSED'
+      ) {
         outcomes[diag.claimId] = 'EVALUATED';
+      } else {
+        outcomes[diag.claimId] = 'FAILED';
       }
     }
   }
@@ -141,8 +153,18 @@ export function formatFrontendResponse(params: {
     let evaluationStatus: FrontendSourceEvaluationStatus = 'EVALUATED';
 
     if (!perClaim || Object.keys(perClaim).length === 0) {
-      evaluationStatus =
-        result.diagnostics && result.diagnostics.length > 0 ? 'UNATTEMPTED' : 'EVALUATED';
+      if (
+        s.isContextual === true &&
+        (!s.discoveredForClaimIds || s.discoveredForClaimIds.length === 0)
+      ) {
+        const framing = report.statementFraming ?? result.statementFraming;
+        evaluationStatus = framing?.contextualSourceIds?.includes(s.id)
+          ? 'EVALUATED'
+          : 'UNATTEMPTED';
+      } else {
+        evaluationStatus =
+          result.diagnostics && result.diagnostics.length > 0 ? 'UNATTEMPTED' : 'EVALUATED';
+      }
     } else {
       const outcomes = Object.values(perClaim);
       const hasEvaluated = outcomes.includes('EVALUATED');
@@ -323,6 +345,17 @@ export function createProductionPipeline(options: InvestigationExecutionOptions 
     fetchProvider: new SafeContentFetchProvider({ maxBytes: 1024 * 1024 }),
     maxCandidatesPerClaim: 3,
     fetchTimeoutMs: 10000,
+    maxTotalBudget:
+      Number(process.env['MAX_TOTAL_BUDGET']) || DEFAULT_PRODUCTION_BUDGET_CONFIG.maxTotalBudget,
+    reservedForFraming:
+      Number(process.env['RESERVED_FOR_FRAMING']) ||
+      DEFAULT_PRODUCTION_BUDGET_CONFIG.reservedForFraming,
+    maxRequestsPerWindow:
+      Number(process.env['MAX_RPM']) || DEFAULT_PRODUCTION_BUDGET_CONFIG.maxRequestsPerWindow,
+    rollingWindowMs: DEFAULT_PRODUCTION_BUDGET_CONFIG.rollingWindowMs,
+    comparisonConcurrency:
+      Number(process.env['COMPARISON_CONCURRENCY']) ||
+      DEFAULT_PRODUCTION_BUDGET_CONFIG.maxConcurrency,
   });
 
   return { pipeline, modelProvenance };

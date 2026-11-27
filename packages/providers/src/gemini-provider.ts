@@ -24,9 +24,64 @@ export interface GeminiLLMProviderOptions {
   defaultTimeoutMs?: number;
   fetchFn?: typeof fetch;
   maxRetries?: number;
+  disableRetries?: boolean;
   baseDelayMs?: number;
   maxDelayMs?: number;
   sleepFn?: (ms: number) => Promise<void>;
+}
+
+/**
+ * Combines a request timeout with an optional external AbortSignal.
+ */
+export function combineSignals(
+  timeoutMs: number,
+  externalSignal?: AbortSignal,
+): { signal: AbortSignal; cleanup: () => void } {
+  const timeoutController = new AbortController();
+  const timeoutId = setTimeout(() => {
+    const timeoutErr = new Error(`Gemini request timed out after ${timeoutMs}ms`);
+    timeoutErr.name = 'TimeoutError';
+    timeoutController.abort(timeoutErr);
+  }, timeoutMs);
+
+  if (!externalSignal) {
+    return {
+      signal: timeoutController.signal,
+      cleanup: () => clearTimeout(timeoutId),
+    };
+  }
+
+  if (typeof AbortSignal.any === 'function') {
+    const combined = AbortSignal.any([timeoutController.signal, externalSignal]);
+    return {
+      signal: combined,
+      cleanup: () => clearTimeout(timeoutId),
+    };
+  }
+
+  const combinedController = new AbortController();
+  const forwardAbort = () => {
+    combinedController.abort(externalSignal.reason);
+  };
+  const forwardTimeout = () => {
+    combinedController.abort(timeoutController.signal.reason);
+  };
+  if (externalSignal.aborted) {
+    clearTimeout(timeoutId);
+    combinedController.abort(externalSignal.reason);
+    return { signal: combinedController.signal, cleanup: () => {} };
+  }
+  externalSignal.addEventListener('abort', forwardAbort, { once: true });
+  timeoutController.signal.addEventListener('abort', forwardTimeout, { once: true });
+
+  return {
+    signal: combinedController.signal,
+    cleanup: () => {
+      clearTimeout(timeoutId);
+      externalSignal.removeEventListener('abort', forwardAbort);
+      timeoutController.signal.removeEventListener('abort', forwardTimeout);
+    },
+  };
 }
 
 /**
@@ -134,10 +189,18 @@ export class GeminiLLMProvider implements ILLMProvider {
     );
     this.defaultTimeoutMs = options.defaultTimeoutMs ?? 25000;
     this.fetchFn = options.fetchFn ?? globalThis.fetch;
-    this.maxRetries = options.maxRetries ?? 2;
+    this.maxRetries = options.disableRetries ? 0 : (options.maxRetries ?? 2);
     this.baseDelayMs = options.baseDelayMs ?? 1000;
     this.maxDelayMs = options.maxDelayMs ?? 10000;
     this.sleepFn = options.sleepFn ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  }
+
+  /**
+   * Disables internal provider retries. Used when wrapped by ProviderBudgetCoordinator
+   * to ensure single-retry-ownership without nested multiplication.
+   */
+  disableInternalRetries(): void {
+    this.maxRetries = 0;
   }
 
   private resolveApiKey(): string {
@@ -175,6 +238,7 @@ export class GeminiLLMProvider implements ILLMProvider {
     key: string,
     requestBody: Record<string, unknown>,
     timeoutMs: number,
+    signal?: AbortSignal,
   ): Promise<GeminiApiResponse> {
     let resolvedModel = model;
     // Map known discontinued/deprecated models to supported flash-lite model
@@ -188,6 +252,7 @@ export class GeminiLLMProvider implements ILLMProvider {
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
       const url = `${this.baseUrl}/v1beta/models/${resolvedModel}:generateContent?key=${encodeURIComponent(key)}`;
       let response: Response;
+      const { signal: combinedSignal, cleanup } = combineSignals(timeoutMs, signal);
 
       try {
         response = await this.fetchFn(url, {
@@ -196,9 +261,12 @@ export class GeminiLLMProvider implements ILLMProvider {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify(requestBody),
-          signal: AbortSignal.timeout(timeoutMs),
+          signal: combinedSignal,
         });
       } catch (err: unknown) {
+        if (signal?.aborted) {
+          throw signal.reason ?? new Error('Gemini request cancelled');
+        }
         if (err instanceof Error && err.name === 'TimeoutError') {
           lastError = new GeminiProviderError(
             `Gemini request timed out after ${timeoutMs}ms`,
@@ -219,6 +287,8 @@ export class GeminiLLMProvider implements ILLMProvider {
           continue;
         }
         throw lastError;
+      } finally {
+        cleanup();
       }
 
       if (!response.ok) {
@@ -324,7 +394,13 @@ export class GeminiLLMProvider implements ILLMProvider {
       };
     }
 
-    const data = await this.executeGenerateContent(modelToUse, key, requestBody, timeoutMs);
+    const data = await this.executeGenerateContent(
+      modelToUse,
+      key,
+      requestBody,
+      timeoutMs,
+      config?.signal,
+    );
 
     const candidate = data?.candidates?.[0];
     if (!candidate) {
@@ -384,7 +460,13 @@ export class GeminiLLMProvider implements ILLMProvider {
       };
     }
 
-    const data = await this.executeGenerateContent(modelToUse, key, requestBody, timeoutMs);
+    const data = await this.executeGenerateContent(
+      modelToUse,
+      key,
+      requestBody,
+      timeoutMs,
+      config?.signal,
+    );
 
     const candidate = data?.candidates?.[0];
     if (!candidate) {

@@ -14,6 +14,7 @@ import {
 } from '../src/lib/api-types';
 import {
   executeInvestigationRequest,
+  formatFrontendResponse,
   resetConcurrencyForTesting,
 } from '../src/lib/investigation-service';
 
@@ -483,5 +484,263 @@ describe('Step 6A.1: Investigation API Reliability & Fault Isolation Suite', () 
     const body = res.body as InvestigationErrorResponse;
     expect(body.error).toBe('DEADLINE_EXCEEDED');
     expect(body.message).toMatch(/deadline|time limit/i);
+  });
+
+  // 11. Skipped comparisons never map to EVALUATED
+  it('11. Skipped comparisons (BUDGET_EXCLUDED, BUDGET_RESERVED_FOR_FRAMING, SATISFIED_EARLY_STOP) map to BUDGET_SKIPPED, never EVALUATED', () => {
+    const claimId = '11111111-1111-4111-8111-111111111111';
+    const srcId1 = '22222222-2222-4222-8222-222222222222';
+    const srcId2 = '33333333-3333-4333-8333-333333333333';
+
+    const response = formatFrontendResponse({
+      requestId: 'test-coverage-11',
+      submittedText: validStatement,
+      durationMs: 400,
+      modelProvenance: { requestedModel: 'test', actualModel: 'test' },
+      result: {
+        investigationId: '44444444-4444-4444-8444-444444444444',
+        statement: validStatement,
+        persisted: false,
+        persistenceStatus: 'TRANSIENT_NON_PERSISTED',
+        pipelineRun: {
+          id: '55555555-5555-4555-8555-555555555555',
+          investigationId: '44444444-4444-4444-8444-444444444444',
+          stageHistory: [],
+          isCompleted: true,
+          hasFailed: false,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+        report: {
+          id: '66666666-6666-4666-8666-666666666666',
+          inputId: '77777777-7777-4777-8777-777777777777',
+          generatedAt: new Date().toISOString(),
+          executiveSummary: 'Summary',
+          claims: [
+            {
+              id: claimId,
+              claimText: validStatement,
+              factualStatus: 'UNVERIFIABLE',
+              framingStatus: 'UNDETERMINED',
+            },
+          ],
+          relationships: [],
+          sources: [
+            {
+              id: srcId1,
+              url: 'https://example.com/skipped-budget',
+              title: 'Skipped Source',
+              trustTier: 'PRIMARY_OFFICIAL',
+              retrievedAt: new Date().toISOString(),
+              snapshotHashSha256: 'a'.repeat(64),
+            },
+            {
+              id: srcId2,
+              url: 'https://example.com/evaluated',
+              title: 'Evaluated Source',
+              trustTier: 'PRIMARY_OFFICIAL',
+              retrievedAt: new Date().toISOString(),
+              snapshotHashSha256: 'b'.repeat(64),
+            },
+          ],
+          evidenceSpans: [],
+          timelineEvents: [],
+          contextGaps: [],
+          verifications: [],
+          citations: [],
+          hasSufficientEvidence: false,
+        },
+        diagnostics: [
+          {
+            claimId,
+            sourceId: srcId1,
+            sourceUrl: 'https://example.com/skipped-budget',
+            snapshotLength: 500,
+            hasRelevantKeywords: true,
+            llmCandidateQuotationCount: 0,
+            matchResult: 'BUDGET_RESERVED_FOR_FRAMING',
+            divergenceNotesSnippet: 'Omitted for framing',
+          },
+          {
+            claimId,
+            sourceId: srcId2,
+            sourceUrl: 'https://example.com/evaluated',
+            snapshotLength: 500,
+            hasRelevantKeywords: true,
+            llmCandidateQuotationCount: 1,
+            matchResult: 'EXACT_MATCH',
+            divergenceNotesSnippet: 'Evaluated exact match',
+          },
+        ],
+      },
+    });
+
+    const skippedSource = response.sources.find((s) => s.id === srcId1);
+    expect(skippedSource).toBeDefined();
+    expect(skippedSource?.evaluationStatus).toBe('BUDGET_SKIPPED');
+    expect(skippedSource?.perClaimStatus?.[claimId]).toBe('BUDGET_SKIPPED');
+
+    const evaluatedSource = response.sources.find((s) => s.id === srcId2);
+    expect(evaluatedSource).toBeDefined();
+    expect(evaluatedSource?.evaluationStatus).toBe('EVALUATED');
+    expect(evaluatedSource?.perClaimStatus?.[claimId]).toBe('EVALUATED');
+  });
+
+  // 12. Unknown diagnostic matchResult fails safely
+  it('12. Unknown diagnostic matchResult fails safely to FAILED (never EVALUATED)', () => {
+    const claimId = '11111111-1111-4111-8111-111111111111';
+    const srcId = '22222222-2222-4222-8222-222222222222';
+
+    const response = formatFrontendResponse({
+      requestId: 'test-coverage-12',
+      submittedText: validStatement,
+      durationMs: 300,
+      modelProvenance: { requestedModel: 'test', actualModel: 'test' },
+      result: {
+        investigationId: '44444444-4444-4444-8444-444444444444',
+        statement: validStatement,
+        persisted: false,
+        persistenceStatus: 'TRANSIENT_NON_PERSISTED',
+        pipelineRun: {
+          id: '55555555-5555-4555-8555-555555555555',
+          investigationId: '44444444-4444-4444-8444-444444444444',
+          stageHistory: [],
+          isCompleted: true,
+          hasFailed: false,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+        report: {
+          id: '66666666-6666-4666-8666-666666666666',
+          inputId: '77777777-7777-4777-8777-777777777777',
+          generatedAt: new Date().toISOString(),
+          executiveSummary: 'Summary',
+          claims: [
+            {
+              id: claimId,
+              claimText: validStatement,
+              factualStatus: 'UNVERIFIABLE',
+              framingStatus: 'UNDETERMINED',
+            },
+          ],
+          relationships: [],
+          sources: [
+            {
+              id: srcId,
+              url: 'https://example.com/unknown',
+              title: 'Unknown State Source',
+              trustTier: 'PRIMARY_OFFICIAL',
+              retrievedAt: new Date().toISOString(),
+              snapshotHashSha256: 'a'.repeat(64),
+            },
+          ],
+          evidenceSpans: [],
+          timelineEvents: [],
+          contextGaps: [],
+          verifications: [],
+          citations: [],
+          hasSufficientEvidence: false,
+        },
+        diagnostics: [
+          {
+            claimId,
+            sourceId: srcId,
+            sourceUrl: 'https://example.com/unknown',
+            snapshotLength: 500,
+            hasRelevantKeywords: true,
+            llmCandidateQuotationCount: 0,
+            // @ts-expect-error Testing defensive handling of unrecognized diagnostic code
+            matchResult: 'UNRECOGNIZED_CODE',
+            divergenceNotesSnippet: 'Unknown state',
+          },
+        ],
+      },
+    });
+
+    const unknownSource = response.sources.find((s) => s.id === srcId);
+    expect(unknownSource).toBeDefined();
+    expect(unknownSource?.evaluationStatus).toBe('FAILED');
+    expect(unknownSource?.perClaimStatus?.[claimId]).toBe('FAILED');
+  });
+
+  // 13. Contextual-only sources are correctly distinguished from unattempted atomic comparisons
+  it('13. Contextual-only sources evaluated in statement framing are labeled EVALUATED', () => {
+    const srcId = '22222222-2222-4222-8222-222222222222';
+
+    const response = formatFrontendResponse({
+      requestId: 'test-coverage-13',
+      submittedText: validStatement,
+      durationMs: 400,
+      modelProvenance: { requestedModel: 'test', actualModel: 'test' },
+      result: {
+        investigationId: '44444444-4444-4444-8444-444444444444',
+        statement: validStatement,
+        persisted: false,
+        persistenceStatus: 'TRANSIENT_NON_PERSISTED',
+        pipelineRun: {
+          id: '55555555-5555-4555-8555-555555555555',
+          investigationId: '44444444-4444-4444-8444-444444444444',
+          stageHistory: [],
+          isCompleted: true,
+          hasFailed: false,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+        report: {
+          id: '66666666-6666-4666-8666-666666666666',
+          inputId: '77777777-7777-4777-8777-777777777777',
+          generatedAt: new Date().toISOString(),
+          executiveSummary: 'Summary',
+          claims: [
+            {
+              id: '11111111-1111-4111-8111-111111111111',
+              claimText: validStatement,
+              factualStatus: 'FACTUALLY_ACCURATE',
+              framingStatus: 'ACCURATELY_FRAMED',
+            },
+          ],
+          relationships: [],
+          sources: [
+            {
+              id: srcId,
+              url: 'https://example.com/contextual',
+              title: 'Contextual Document',
+              trustTier: 'PRIMARY_OFFICIAL',
+              retrievedAt: new Date().toISOString(),
+              snapshotHashSha256: 'a'.repeat(64),
+              isContextual: true,
+            },
+          ],
+          evidenceSpans: [],
+          timelineEvents: [],
+          contextGaps: [],
+          verifications: [],
+          citations: [],
+          hasSufficientEvidence: true,
+          statementFraming: {
+            id: '88888888-8888-4888-8888-888888888888',
+            statement: validStatement,
+            documentId: '77777777-7777-4777-8777-777777777777',
+            proposedFraming: 'ACCURATELY_FRAMED',
+            materialImplication: 'Accurately framed',
+            evidenceOutcome: 'CRYPTOGRAPHICALLY_VERIFIED',
+            supportingSourceIds: [srcId],
+            contextualSourceIds: [srcId],
+            verifiedSpans: [],
+            framingClassification: 'ACCURATELY_FRAMED',
+            explanation: 'Verified',
+            isVerified: true,
+            semanticSupportVerified: true,
+            contextualCoverageStatus: 'ADEQUATE',
+            contextualConflictDetected: false,
+          },
+        },
+        diagnostics: [],
+      },
+    });
+
+    const ctxSource = response.sources.find((s) => s.id === srcId);
+    expect(ctxSource).toBeDefined();
+    expect(ctxSource?.evaluationStatus).toBe('EVALUATED');
   });
 });

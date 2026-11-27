@@ -6,6 +6,9 @@ export const ProviderModelConfigSchema = z.object({
   timeoutMs: z.number().int().positive().optional(),
   maxTokens: z.number().int().positive().optional(),
   systemInstruction: z.string().optional(),
+  signal: z
+    .custom<AbortSignal>((val) => typeof val === 'object' && val !== null && 'aborted' in val)
+    .optional(),
 });
 export type ProviderModelConfig = z.input<typeof ProviderModelConfigSchema>;
 

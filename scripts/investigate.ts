@@ -5,6 +5,7 @@ import { Pool } from 'pg';
 import { InvestigationPipeline, type InvestigationPipelineOptions } from '@ghostwriter/pipeline';
 import {
   createSearchProvider,
+  DEFAULT_PRODUCTION_BUDGET_CONFIG,
   GeminiLLMProvider,
   MockContentFetchProvider,
   MockLLMProvider,
@@ -119,6 +120,23 @@ EXAMPLES:
 
   const pipelineOptions: InvestigationPipelineOptions = {
     dbClient,
+    maxTotalBudget: process.env['MAX_TOTAL_BUDGET']
+      ? Number(process.env['MAX_TOTAL_BUDGET'])
+      : useMock
+        ? undefined
+        : DEFAULT_PRODUCTION_BUDGET_CONFIG.maxTotalBudget,
+    reservedForFraming: process.env['RESERVED_FOR_FRAMING']
+      ? Number(process.env['RESERVED_FOR_FRAMING'])
+      : DEFAULT_PRODUCTION_BUDGET_CONFIG.reservedForFraming,
+    maxRequestsPerWindow: process.env['MAX_RPM']
+      ? Number(process.env['MAX_RPM'])
+      : useMock
+        ? undefined
+        : DEFAULT_PRODUCTION_BUDGET_CONFIG.maxRequestsPerWindow,
+    rollingWindowMs: DEFAULT_PRODUCTION_BUDGET_CONFIG.rollingWindowMs,
+    investigationTimeoutMs: process.env['INVESTIGATION_TIMEOUT_MS']
+      ? Number(process.env['INVESTIGATION_TIMEOUT_MS'])
+      : DEFAULT_PRODUCTION_BUDGET_CONFIG.investigationTimeoutMs,
   };
 
   if (useMock) {
