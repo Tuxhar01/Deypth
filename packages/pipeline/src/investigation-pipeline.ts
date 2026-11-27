@@ -16,6 +16,12 @@ import {
   type ILLMProvider,
   type ISearchProvider,
   SafeContentFetchProvider,
+  ProviderBudgetCoordinator,
+  CoordinatedLLMProvider,
+  type ProviderBudgetTelemetry,
+  GeminiRateLimitError,
+  BudgetReservedError,
+  InvestigationTimeoutError,
 } from '@ghostwriter/providers';
 import { ClaimExtractionStage } from './stages/claim-extraction';
 import { ClaimRelationshipAnalysisStage } from './stages/claim-relationship-analysis';
@@ -43,6 +49,12 @@ export interface InvestigationPipelineOptions {
   fetchTimeoutMs?: number;
   comparisonConcurrency?: number;
   maxComparisonsPerClaim?: number;
+  budgetCoordinator?: ProviderBudgetCoordinator;
+  investigationTimeoutMs?: number;
+  requestPacingMs?: number;
+  maxRetries?: number;
+  maxTotalBudget?: number;
+  reservedForFraming?: number;
 }
 
 export interface InvestigationExecutionResult {
@@ -55,11 +67,13 @@ export interface InvestigationExecutionResult {
   diagnostics?: SafeComparisonDiagnostic[];
   comparisonMetrics?: ClaimSourceComparisonMetrics;
   statementFraming?: StatementFramingAssessment;
+  providerTelemetry?: ProviderBudgetTelemetry;
 }
 
 export interface InvestigationRunOptions {
   signal?: AbortSignal;
   deadlineMs?: number;
+  budgetCoordinator?: ProviderBudgetCoordinator;
 }
 
 export class InvestigationPipeline {
@@ -71,9 +85,33 @@ export class InvestigationPipeline {
   private fetchTimeoutMs: number;
   private comparisonConcurrency?: number;
   private maxComparisonsPerClaim?: number;
+  private budgetCoordinator?: ProviderBudgetCoordinator;
 
   constructor(options: InvestigationPipelineOptions = {}) {
-    this.llmProvider = options.llmProvider ?? new GeminiLLMProvider();
+    const rawLlm = options.llmProvider ?? new GeminiLLMProvider();
+    if (rawLlm instanceof CoordinatedLLMProvider) {
+      this.llmProvider = rawLlm;
+      this.budgetCoordinator = rawLlm.getCoordinator();
+    } else if (options.budgetCoordinator) {
+      this.budgetCoordinator = options.budgetCoordinator;
+      this.llmProvider = this.budgetCoordinator.wrapProvider(rawLlm);
+    } else {
+      const isMock = rawLlm.name === 'mock-llm';
+      this.budgetCoordinator = new ProviderBudgetCoordinator({
+        maxConcurrency: options.comparisonConcurrency ?? 2,
+        minIntervalMs: isMock ? 0 : (options.requestPacingMs ?? 250),
+        maxRetries: isMock ? (options.maxRetries ?? 0) : (options.maxRetries ?? 3),
+        baseDelayMs: isMock ? 0 : 1000,
+        sleepFn: isMock ? () => Promise.resolve() : undefined,
+        deadlineMs: options.investigationTimeoutMs
+          ? Date.now() + options.investigationTimeoutMs
+          : undefined,
+        maxTotalBudget: options.maxTotalBudget,
+        reservedForFraming: options.reservedForFraming ?? 2,
+      });
+      this.llmProvider = this.budgetCoordinator.wrapProvider(rawLlm);
+    }
+
     this.searchProvider = options.searchProvider ?? createSearchProvider();
     this.fetchProvider = options.fetchProvider ?? new SafeContentFetchProvider();
     this.dbClient = options.dbClient;
@@ -240,6 +278,7 @@ export class InvestigationPipeline {
       {
         concurrency: this.comparisonConcurrency,
         maxComparisonsPerClaim: this.maxComparisonsPerClaim,
+        budgetCoordinator: this.budgetCoordinator,
       },
     );
     const { comparisons } = await recordStage('CLAIM_SOURCE_COMPARISON', async () => {
@@ -372,6 +411,9 @@ export class InvestigationPipeline {
     // Stage 9b: Statement Framing Synthesis with fault isolation
     let statementFraming: StatementFramingAssessment;
     try {
+      if (this.llmProvider instanceof CoordinatedLLMProvider) {
+        this.llmProvider.setPriority('CRITICAL');
+      }
       const framingStage = new StatementFramingStage(
         this.llmProvider,
         collectionStage.snapshotsBySourceId,
@@ -396,13 +438,49 @@ export class InvestigationPipeline {
           investigationId,
         }),
       );
+      const err = stageErr as Error;
+      const errMsg = err?.message || String(stageErr);
+      const isQuotaExceeded =
+        stageErr instanceof GeminiRateLimitError ||
+        stageErr instanceof BudgetReservedError ||
+        errMsg.includes('429') ||
+        errMsg.toLowerCase().includes('rate limit') ||
+        errMsg.toLowerCase().includes('quota') ||
+        errMsg.includes('RESOURCE_EXHAUSTED');
+      const isTimeout =
+        stageErr instanceof InvestigationTimeoutError ||
+        err?.name === 'InvestigationDeadlineExceededError' ||
+        errMsg.toLowerCase().includes('deadline') ||
+        errMsg.toLowerCase().includes('timeout');
+
+      let evidenceOutcome: StatementFramingAssessment['evidenceOutcome'] = 'UNVERIFIED';
+      let materialImplication = 'Statement framing undetermined due to processing failure.';
+      let uncertaintyNotes = 'Internal stage error during statement framing evaluation.';
+      let explanation = `Statement framing synthesis encountered an unexpected stage failure: ${errMsg}`;
+
+      if (isQuotaExceeded) {
+        evidenceOutcome = 'PROVIDER_QUOTA_EXCEEDED';
+        materialImplication =
+          'Statement framing could not be determined due to AI provider quota limits.';
+        uncertaintyNotes = 'Provider quota exhausted before framing synthesis could complete.';
+        explanation = `Statement framing evaluation omitted due to provider rate limit or quota exhaustion (provider error: ${errMsg}). Atomic claim verdicts remain valid and evidence-grounded.`;
+      } else if (isTimeout) {
+        evidenceOutcome = 'INVESTIGATION_TIMEOUT';
+        materialImplication =
+          'Statement framing could not be determined before the investigation deadline expired.';
+        uncertaintyNotes =
+          'Investigation deadline exceeded before framing synthesis could complete.';
+        explanation =
+          'Statement framing evaluation omitted due to investigation timeout. Atomic claim verdicts remain valid and evidence-grounded.';
+      }
+
       statementFraming = {
         id: crypto.randomUUID(),
         statement: input.rawContent,
         documentId: document.id,
         proposedFraming: 'UNDETERMINED',
-        materialImplication: 'Statement framing undetermined due to processing failure.',
-        evidenceOutcome: 'UNVERIFIED',
+        materialImplication,
+        evidenceOutcome,
         supportingSourceIds: Array.from(
           new Set(
             verificationResult.enforcedComparisons
@@ -413,13 +491,17 @@ export class InvestigationPipeline {
         contextualSourceIds: [],
         verifiedSpans: [],
         framingClassification: 'UNDETERMINED',
-        explanation: `Statement framing synthesis encountered an unexpected stage failure: ${(stageErr as Error).message}`,
-        uncertaintyNotes: 'Internal stage error during statement framing evaluation.',
+        explanation,
+        uncertaintyNotes,
         isVerified: false,
         semanticSupportVerified: false,
         contextualCoverageStatus: 'INSUFFICIENT',
         contextualConflictDetected: false,
       };
+    } finally {
+      if (this.llmProvider instanceof CoordinatedLLMProvider) {
+        this.llmProvider.setPriority('NORMAL');
+      }
     }
 
     // Stage 10: Report Reconstruction
@@ -490,6 +572,7 @@ export class InvestigationPipeline {
       diagnostics: comparisonStage.diagnostics,
       comparisonMetrics: comparisonStage.metrics,
       statementFraming,
+      providerTelemetry: this.budgetCoordinator?.getTelemetry(),
     };
   }
 }

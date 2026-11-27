@@ -17,6 +17,8 @@ export const PerClaimComparisonMetricsSchema = z.object({
   completedComparisons: z.number().int().nonnegative(),
   failedComparisons: z.number().int().nonnegative(),
   skippedComparisons: z.number().int().nonnegative(),
+  earlyStoppingCount: z.number().int().nonnegative().optional(),
+  budgetReservedCount: z.number().int().nonnegative().optional(),
 });
 export type PerClaimComparisonMetrics = z.infer<typeof PerClaimComparisonMetricsSchema>;
 

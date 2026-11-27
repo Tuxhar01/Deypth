@@ -17,9 +17,32 @@ export class GeminiProviderError extends ProviderError {
 }
 
 export class GeminiRateLimitError extends GeminiProviderError {
-  constructor(message: string = 'Gemini API rate limit exceeded') {
+  readonly retryDelayMs?: number;
+  readonly quotaDetails?: string;
+
+  constructor(
+    message: string = 'Gemini API rate limit exceeded',
+    retryDelayMs?: number,
+    quotaDetails?: string,
+  ) {
     super(message, 429, true);
     this.name = 'GeminiRateLimitError';
+    this.retryDelayMs = retryDelayMs;
+    this.quotaDetails = quotaDetails;
+  }
+}
+
+export class InvestigationTimeoutError extends ProviderError {
+  constructor(message: string = 'Investigation deadline exceeded') {
+    super(message, false);
+    this.name = 'InvestigationTimeoutError';
+  }
+}
+
+export class BudgetReservedError extends ProviderError {
+  constructor(message: string = 'Request skipped to reserve quota for critical stage') {
+    super(message, false);
+    this.name = 'BudgetReservedError';
   }
 }
 

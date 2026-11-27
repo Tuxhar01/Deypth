@@ -54,6 +54,64 @@ export function parseRetryAfter(header: string | null | undefined): number | nul
   return null;
 }
 
+/**
+ * Extracts retry delay in ms from response headers or Google RPC JSON error body (e.g. RetryInfo).
+ */
+export function parseRetryDelayFromResponse(
+  retryAfterHeader: string | null | undefined,
+  errorBody?: string | null,
+): number | null {
+  // 1. Check HTTP Header first
+  const fromHeader = parseRetryAfter(retryAfterHeader);
+  if (fromHeader !== null) return fromHeader;
+
+  // 2. Check Google RPC RetryInfo in JSON response body
+  if (errorBody && errorBody.trim().length > 0) {
+    try {
+      const parsed = JSON.parse(errorBody);
+      // Check details array for type.googleapis.com/google.rpc.RetryInfo
+      if (Array.isArray(parsed?.error?.details)) {
+        for (const detail of parsed.error.details) {
+          if (typeof detail?.retryDelay === 'string') {
+            const match = /^([\d.]+)s?$/i.exec(detail.retryDelay.trim());
+            if (match && match[1]) {
+              const sec = parseFloat(match[1]);
+              if (!Number.isNaN(sec) && sec >= 0) {
+                return Math.round(sec * 1000);
+              }
+            }
+          }
+        }
+      }
+      // Check error message string for "retry after X s"
+      if (typeof parsed?.error?.message === 'string') {
+        const msg = parsed.error.message;
+        const retryMatch =
+          /retry\s+after\s+([\d.]+)\s*s/i.exec(msg) || /retry\s+in\s+([\d.]+)\s*s/i.exec(msg);
+        if (retryMatch && retryMatch[1]) {
+          const sec = parseFloat(retryMatch[1]);
+          if (!Number.isNaN(sec) && sec >= 0) {
+            return Math.round(sec * 1000);
+          }
+        }
+      }
+    } catch {
+      // Not JSON, regex test raw string
+      const retryMatch =
+        /retry\s+after\s+([\d.]+)\s*s/i.exec(errorBody) ||
+        /retry\s+in\s+([\d.]+)\s*s/i.exec(errorBody);
+      if (retryMatch && retryMatch[1]) {
+        const sec = parseFloat(retryMatch[1]);
+        if (!Number.isNaN(sec) && sec >= 0) {
+          return Math.round(sec * 1000);
+        }
+      }
+    }
+  }
+
+  return null;
+}
+
 export class GeminiLLMProvider implements ILLMProvider {
   readonly name = 'gemini';
   private apiKey?: string;
@@ -199,18 +257,24 @@ export class GeminiLLMProvider implements ILLMProvider {
         // Retryable: 429 (rate limit) or 503 (demand spike) or other 5xx
         const isRateLimit = response.status === 429;
         const isRetryable = isRateLimit || response.status >= 500;
+        const retryAfterHeader = response.headers?.get ? response.headers.get('retry-after') : null;
+        const parsedRetryDelay = parseRetryDelayFromResponse(retryAfterHeader, errorBody);
 
         if (isRetryable && attempt < this.maxRetries) {
-          const retryAfterHeader = response.headers?.get
-            ? response.headers.get('retry-after')
-            : null;
-          const delay = this.calculateDelay(attempt, retryAfterHeader);
+          const delay =
+            parsedRetryDelay !== null
+              ? Math.min(Math.max(parsedRetryDelay, 0), this.maxDelayMs)
+              : this.calculateDelay(attempt, retryAfterHeader);
           await this.sleepFn(delay);
           continue;
         }
 
         if (isRateLimit) {
-          throw new GeminiRateLimitError();
+          throw new GeminiRateLimitError(
+            'Gemini API rate limit exceeded',
+            parsedRetryDelay ?? undefined,
+            errorBody || undefined,
+          );
         }
 
         throw new GeminiProviderError(

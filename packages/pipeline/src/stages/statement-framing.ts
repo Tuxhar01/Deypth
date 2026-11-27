@@ -13,6 +13,11 @@ import {
   StatementFramingClassificationSchema,
 } from '@ghostwriter/core';
 import type { ILLMProvider } from '@ghostwriter/providers';
+import {
+  BudgetReservedError,
+  GeminiRateLimitError,
+  InvestigationTimeoutError,
+} from '@ghostwriter/providers';
 import { findAllExactOccurrences } from '@ghostwriter/verification';
 
 interface FramingLLMCitation {
@@ -654,19 +659,54 @@ INSTRUCTIONS:
       );
     } catch (err: unknown) {
       // Fail closed on LLM provider errors (e.g., 429 quota, 503, timeout)
+      const errMsg = err instanceof Error ? err.message : String(err);
+      const isQuotaExceeded =
+        err instanceof GeminiRateLimitError ||
+        err instanceof BudgetReservedError ||
+        errMsg.includes('429') ||
+        errMsg.toLowerCase().includes('rate limit') ||
+        errMsg.toLowerCase().includes('quota') ||
+        errMsg.includes('RESOURCE_EXHAUSTED');
+      const isTimeout =
+        err instanceof InvestigationTimeoutError ||
+        (err instanceof Error && err.name === 'InvestigationDeadlineExceededError') ||
+        errMsg.toLowerCase().includes('deadline') ||
+        errMsg.toLowerCase().includes('timeout');
+
+      let evidenceOutcome: StatementFramingEvidenceOutcome = 'UNVERIFIED';
+      let materialImplication = 'Evaluation incomplete due to provider failure.';
+      let uncertaintyNotes = 'LLM provider failure during framing synthesis.';
+      let explanation = `Statement framing synthesis failed due to provider error: ${errMsg}`;
+
+      if (isQuotaExceeded) {
+        evidenceOutcome = 'PROVIDER_QUOTA_EXCEEDED';
+        materialImplication =
+          'Statement framing could not be determined due to AI provider quota limits.';
+        uncertaintyNotes = 'Provider quota exhausted before framing synthesis could complete.';
+        explanation = `Statement framing evaluation omitted due to provider rate limit or quota exhaustion (provider error: ${errMsg}). Atomic claim verdicts remain valid and evidence-grounded.`;
+      } else if (isTimeout) {
+        evidenceOutcome = 'INVESTIGATION_TIMEOUT';
+        materialImplication =
+          'Statement framing could not be determined before the investigation deadline expired.';
+        uncertaintyNotes =
+          'Investigation deadline exceeded before framing synthesis could complete.';
+        explanation =
+          'Statement framing evaluation omitted due to investigation timeout. Atomic claim verdicts remain valid and evidence-grounded.';
+      }
+
       const assessment: StatementFramingAssessment = {
         id: assessmentId,
         statement: input.statement,
         documentId: input.documentId,
         proposedFraming: 'UNDETERMINED',
-        materialImplication: 'Evaluation incomplete due to provider failure.',
-        evidenceOutcome: 'UNVERIFIED',
+        materialImplication,
+        evidenceOutcome,
         supportingSourceIds,
         contextualSourceIds: [],
         verifiedSpans: [],
         framingClassification: 'UNDETERMINED',
-        explanation: `Statement framing synthesis failed due to provider error: ${(err as Error).message}`,
-        uncertaintyNotes: 'LLM provider failure during framing synthesis.',
+        explanation,
+        uncertaintyNotes,
         isVerified: false,
         semanticSupportVerified: false,
         contextualCoverageStatus: 'INSUFFICIENT',

@@ -251,6 +251,17 @@ EXAMPLES:
           }
         }
       }
+
+      if (isDiagnostics && result.providerTelemetry) {
+        console.log('\n[PROVIDER BUDGET & TELEMETRY]');
+        console.log(` • Attempted Requests: ${result.providerTelemetry.attemptedRequests}`);
+        console.log(` • Completed Requests: ${result.providerTelemetry.completedRequests}`);
+        console.log(` • Failed Requests:    ${result.providerTelemetry.failedRequests}`);
+        console.log(` • Retried Requests:   ${result.providerTelemetry.retriedRequests}`);
+        console.log(` • Rate Limit (429):   ${result.providerTelemetry.rateLimitHits}`);
+        console.log(` • Total Wait Time:    ${result.providerTelemetry.totalWaitTimeMs}ms`);
+        console.log(` • Peak Concurrency:   ${result.providerTelemetry.peakConcurrency}`);
+      }
       console.log('='.repeat(78));
     }
   } catch (err: unknown) {

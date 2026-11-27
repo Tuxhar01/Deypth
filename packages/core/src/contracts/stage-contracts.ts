@@ -134,6 +134,8 @@ export const ClaimSourceComparisonMetricsSchema = z.object({
   failedComparisons: z.number(),
   skippedComparisons: z.number().default(0),
   unevaluatedCandidateCount: z.number().default(0),
+  earlyStoppingCount: z.number().default(0).optional(),
+  budgetReservedCount: z.number().default(0).optional(),
   isBudgetExhausted: z.boolean().default(false),
   failureReasons: z.array(ComparisonFailureRecordSchema),
   perClaimMetrics: z.record(z.string().uuid(), PerClaimComparisonMetricsSchema).optional(),

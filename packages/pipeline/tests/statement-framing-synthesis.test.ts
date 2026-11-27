@@ -455,7 +455,7 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
     });
 
     expect(assessment.framingClassification).toBe('UNDETERMINED');
-    expect(assessment.evidenceOutcome).toBe('UNVERIFIED');
+    expect(assessment.evidenceOutcome).toBe('PROVIDER_QUOTA_EXCEEDED');
     expect(assessment.isVerified).toBe(false);
     expect(assessment.explanation).toContain('429 Resource has been exhausted');
   });
@@ -1451,7 +1451,7 @@ It is an international program led by NASA with its partners.`;
       });
 
       expect(assessment.framingClassification).toBe('UNDETERMINED');
-      expect(assessment.evidenceOutcome).toBe('UNVERIFIED');
+      expect(assessment.evidenceOutcome).toBe('PROVIDER_QUOTA_EXCEEDED');
       expect(assessment.isVerified).toBe(false);
       expect(assessment.explanation).toContain('provider error: 429 Resource has been exhausted');
     });
