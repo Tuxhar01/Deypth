@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import https from 'node:https';
+import { describe, expect, it, vi } from 'vitest';
 import {
   BraveSearchProvider,
   createSearchProvider,
@@ -589,6 +590,85 @@ describe('SafeContentFetchProvider & SSRF Protection', () => {
     await expect(fetcher.fetchUrl('https://public-site.com/redirect-to-http')).rejects.toThrow(
       SsrfSecurityError,
     );
+  });
+
+  it('rejects redirects pointing to hostnames resolving to private IPs via DNS', async () => {
+    const mockDns: DnsLookupFn = async (host: string) => {
+      if (host === 'public-domain.com') {
+        return [{ address: '93.184.216.34', family: 4 }];
+      }
+      if (host === 'internal-pivot.corp') {
+        return [{ address: '10.0.0.1', family: 4 }];
+      }
+      return [{ address: '93.184.216.34', family: 4 }];
+    };
+
+    const mockFetch = async (url: string) => {
+      if (url === 'https://public-domain.com/start') {
+        return new Response(null, {
+          status: 302,
+          headers: { Location: 'https://internal-pivot.corp/secret' },
+        });
+      }
+      return new Response('OK', { status: 200, headers: { 'Content-Type': 'text/plain' } });
+    };
+
+    const fetcher = new SafeContentFetchProvider({
+      dnsLookupFn: mockDns,
+      fetchFn: mockFetch as unknown as typeof fetch,
+    });
+
+    await expect(fetcher.fetchUrl('https://public-domain.com/start')).rejects.toThrow(
+      SsrfSecurityError,
+    );
+  });
+
+  it('preserves TLS hostname verification and rejects certificate validation failures', async () => {
+    const fakeDns: DnsLookupFn = async () => [{ address: '93.184.216.34', family: 4 }];
+    let capturedOptions: https.RequestOptions | undefined;
+
+    const spy = vi
+      .spyOn(https, 'request')
+      .mockImplementation((options: unknown, _callback?: unknown) => {
+        capturedOptions = options as https.RequestOptions;
+        const fakeReq = {
+          setTimeout: vi.fn(),
+          on: vi.fn((event: string, handler: (err?: unknown) => void) => {
+            if (event === 'error') {
+              // Simulate TLS certificate hostname verification error from Node.js TLS stack
+              setTimeout(() => {
+                handler(
+                  new Error(
+                    "Hostname/IP does not match certificate's altnames: Hostname: example.com is not in the cert's list: other.com (code: ERR_TLS_CERT_ALTNAME_INVALID)",
+                  ),
+                );
+              }, 5);
+            }
+            return fakeReq;
+          }),
+          destroy: vi.fn(),
+          end: vi.fn(),
+        };
+        return fakeReq as unknown as ReturnType<typeof https.request>;
+      });
+
+    try {
+      const fetcher = new SafeContentFetchProvider({
+        dnsLookupFn: fakeDns,
+      });
+
+      await expect(fetcher.fetchUrl('https://example.com/secure-data')).rejects.toThrow(
+        /ERR_TLS_CERT_ALTNAME_INVALID/,
+      );
+
+      // Verify request options passed to https.request
+      expect(capturedOptions).toBeDefined();
+      expect(capturedOptions?.protocol).toBe('https:');
+      expect(capturedOptions?.hostname).toBe('example.com'); // Must use domain name for SNI and SAN verification
+      expect(capturedOptions?.rejectUnauthorized).not.toBe(false); // TLS certificate validation is never disabled
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('rejects redirects exceeding maximum limit of 3', async () => {

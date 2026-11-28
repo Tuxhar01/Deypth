@@ -4,10 +4,12 @@ services:
     runtime: node
     plan: free
     region: oregon
-    buildCommand: pnpm install --frozen-lockfile && pnpm --filter @ghostwriter/web build
-    startCommand: pnpm --filter @ghostwriter/web start -H 0.0.0.0 -p $PORT
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter @ghostwriter/web build
+    startCommand: pnpm --filter @ghostwriter/web start -- -p $PORT
     healthCheckPath: /api/health
     envVars:
+      - key: NODE_VERSION
+        value: 22.17.0
       - key: NODE_ENV
         value: production
       - key: MAX_CONCURRENT_INVESTIGATIONS
@@ -34,7 +36,5 @@ services:
         value: '8'
       - key: RESERVED_FOR_FRAMING
         value: '3'
-      - key: MAX_RPM
-        value: '4'
       - key: INVESTIGATION_DEADLINE_MS
         value: '110000'

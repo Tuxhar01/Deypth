@@ -59,6 +59,39 @@ describe('Phase 4A.3: Investigation Reliability & Capacity Protection Hardening 
         });
       }).toThrow(/Invalid integer configuration value/i);
     });
+
+    it('maps MAX_RPM to maxRequestsPerWindow and preserves default 12 when omitted', () => {
+      const defaultConfig = loadValidatedBudgetConfig({});
+      expect(defaultConfig.maxRequestsPerWindow).toBe(12);
+
+      const customConfig = loadValidatedBudgetConfig({ MAX_RPM: '15' });
+      expect(customConfig.maxRequestsPerWindow).toBe(15);
+    });
+
+    it('demonstrates rolling-window comparison starvation under arbitrary MAX_RPM=4 vs default MAX_RPM=12', () => {
+      // At MAX_RPM = 4, over a 110s deadline with rollingWindowMs = 60000:
+      // Maximum requests possible: 4 in [0, 60s] + ~3 in [60s, 110s] = at most 7-8 requests.
+      // An 11-comparison factual investigation requires at least 11 comparisons + 1 batch search + 1 extraction = 13 requests.
+      // 7-8 requests < 13 requests -> guaranteed comparison starvation!
+      const starvedConfig = loadValidatedBudgetConfig({ MAX_RPM: '4' });
+      const windowMs = starvedConfig.rollingWindowMs; // 60,000ms
+      const deadlineMs = starvedConfig.investigationTimeoutMs; // 110,000ms
+      const maxDispatchesUnder4Rpm =
+        starvedConfig.maxRequestsPerWindow +
+        Math.floor(((deadlineMs - windowMs) / windowMs) * starvedConfig.maxRequestsPerWindow);
+      expect(maxDispatchesUnder4Rpm).toBeLessThanOrEqual(8);
+      expect(maxDispatchesUnder4Rpm).toBeLessThan(11); // Insufficient for 11 factual comparisons
+
+      // At default MAX_RPM = 12:
+      // Maximum requests possible: 12 in [0, 60s] + 10 in [60s, 110s] = 22 requests.
+      // 22 requests >= 14 requests -> sufficient for 11 comparisons + discovery + framing!
+      const validConfig = loadValidatedBudgetConfig({});
+      const maxDispatchesUnder12Rpm =
+        validConfig.maxRequestsPerWindow +
+        Math.floor(((deadlineMs - windowMs) / windowMs) * validConfig.maxRequestsPerWindow);
+      expect(maxDispatchesUnder12Rpm).toBeGreaterThanOrEqual(20);
+      expect(maxDispatchesUnder12Rpm).toBeGreaterThan(11); // Fully accommodates 11 comparisons
+    });
   });
 
   // 2. Batch Query Generation in SourceDiscoveryStage

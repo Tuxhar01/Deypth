@@ -19,29 +19,29 @@ The application is certified for deployment without purchasing hosting, custom d
 
 ## 2. Complete Environment Variables Specification
 
-| Variable                        | Required         | Default                      | Description                                                                                                                                 |
-| :------------------------------ | :--------------- | :--------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------ |
-| `NODE_ENV`                      | **Yes**          | `production`                 | Node.js execution environment (`production` / `development` / `test`).                                                                      |
-| `PORT`                          | Optional         | `3000` (or platform `$PORT`) | Port on which the HTTP server binds (e.g. 10000 on Render).                                                                                 |
-| `NEXT_PUBLIC_APP_URL`           | Optional         | `http://localhost:3000`      | Canonical public base URL (e.g. `https://deypth-web.onrender.com`).                                                                         |
-| `DEMO_ACCESS_KEY`               | **Yes (Prod)**   | None                         | **Mandatory in production**. Passkey protecting `POST /api/investigations`. Callers provide `x-demo-access-key` header or use the UI modal. |
-| `GEMINI_API_KEY`                | **Yes (Live)**   | None                         | Google Gemini API key (Google AI Studio free tier).                                                                                         |
-| `GEMINI_MODEL`                  | Optional         | `gemini-3.1-flash-lite`      | Gemini model identifier used for extraction, comparison, and framing.                                                                       |
-| `SERPER_API_KEY`                | **Yes (Search)** | None                         | Google Serper API key (primary recommended free search provider: 2,500 free searches).                                                      |
-| `TAVILY_API_KEY`                | Optional         | None                         | Tavily search API key (alternative free provider: 1,000 free searches/mo).                                                                  |
-| `BRAVE_SEARCH_API_KEY`          | Optional         | None                         | Brave search API key (alternative web search provider).                                                                                     |
-| `MAX_CONCURRENT_INVESTIGATIONS` | Optional         | `1`                          | Maximum simultaneous live investigations admitted per container (Default: `1` for free tier).                                               |
-| `MAX_PROCESS_INVESTIGATIONS`    | Optional         | `25`                         | Maximum total investigations allowed for the lifetime of a single container process. Guards upstream provider quota.                        |
-| `INVESTIGATION_DEADLINE_MS`     | Optional         | `110000`                     | Pipeline execution deadline in milliseconds (110s). Service deadline is 115s; Next.js route maxDuration is 120s.                            |
-| `MAX_TOTAL_BUDGET`              | Optional         | `19`                         | Maximum physical HTTP attempts allocated to a single investigation (Default: 19).                                                           |
-| `PROTECTED_COMPARISON_BUDGET`   | Optional         | `8`                          | Physical HTTP attempts strictly protected for factual evidence comparisons (Default: 8).                                                    |
-| `RESERVED_FOR_FRAMING`          | Optional         | `3`                          | Physical HTTP attempts reserved for document-level framing synthesis (Default: 3).                                                          |
-| `MAX_RPM`                       | Optional         | `4`                          | Coordinated rolling-window request rate limiter pacing Gemini calls.                                                                        |
-| `COMPARISON_CONCURRENCY`        | Optional         | `2`                          | Maximum concurrent comparison calls to Gemini.                                                                                              |
-| `MAX_COMPARISONS_PER_CLAIM`     | Optional         | `4`                          | Maximum source comparisons evaluated per atomic claim.                                                                                      |
-| `TRUST_PROXY`                   | Optional         | `false`                      | Set to `true` ONLY behind a verified stripping proxy. Default: `false`.                                                                     |
-| `TRUSTED_PROXY_HOPS`            | Optional         | `1`                          | Number of trusted reverse-proxy hops for client IP extraction (`x-forwarded-for`).                                                          |
-| `DATABASE_URL`                  | Optional         | None                         | PostgreSQL connection string. **Leave unset** for initial zero-cost transient release.                                                      |
+| Variable                        | Required         | Default                      | Description                                                                                                                                                                                                       |
+| :------------------------------ | :--------------- | :--------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                      | **Yes**          | `production`                 | Node.js execution environment (`production` / `development` / `test`).                                                                                                                                            |
+| `PORT`                          | Optional         | `3000` (or platform `$PORT`) | Port on which the HTTP server binds (e.g. 10000 on Render).                                                                                                                                                       |
+| `NEXT_PUBLIC_APP_URL`           | Optional         | `http://localhost:3000`      | Canonical public base URL (e.g. `https://deypth-web.onrender.com`).                                                                                                                                               |
+| `DEMO_ACCESS_KEY`               | **Yes (Prod)**   | None                         | **Mandatory in production**. Passkey protecting `POST /api/investigations`. Callers provide `x-demo-access-key` header or use the UI modal.                                                                       |
+| `GEMINI_API_KEY`                | **Yes (Live)**   | None                         | Google Gemini API key (Google AI Studio free tier).                                                                                                                                                               |
+| `GEMINI_MODEL`                  | Optional         | `gemini-3.1-flash-lite`      | Gemini model identifier used for extraction, comparison, and framing.                                                                                                                                             |
+| `SERPER_API_KEY`                | **Yes (Search)** | None                         | Google Serper API key (primary recommended free search provider: 2,500 free searches).                                                                                                                            |
+| `TAVILY_API_KEY`                | Optional         | None                         | Tavily search API key (alternative free provider: 1,000 free searches/mo).                                                                                                                                        |
+| `BRAVE_SEARCH_API_KEY`          | Optional         | None                         | Brave search API key (alternative web search provider).                                                                                                                                                           |
+| `MAX_CONCURRENT_INVESTIGATIONS` | Optional         | `1`                          | Maximum simultaneous live investigations admitted per container (Default: `1` for free tier).                                                                                                                     |
+| `MAX_PROCESS_INVESTIGATIONS`    | Optional         | `25`                         | Maximum total investigations allowed for the lifetime of a single container process. Guards upstream provider quota.                                                                                              |
+| `INVESTIGATION_DEADLINE_MS`     | Optional         | `110000`                     | Pipeline execution deadline in milliseconds (110s). Service deadline is 115s; Next.js route maxDuration is 120s.                                                                                                  |
+| `MAX_TOTAL_BUDGET`              | Optional         | `19`                         | Maximum physical HTTP attempts allocated to a single investigation (Default: 19).                                                                                                                                 |
+| `PROTECTED_COMPARISON_BUDGET`   | Optional         | `8`                          | Physical HTTP attempts strictly protected for factual evidence comparisons (Default: 8).                                                                                                                          |
+| `RESERVED_FOR_FRAMING`          | Optional         | `3`                          | Physical HTTP attempts reserved for document-level framing synthesis (Default: 3).                                                                                                                                |
+| `MAX_RPM`                       | Optional         | `12`                         | Coordinated rolling-window request rate limiter pacing Gemini calls (Default: `12`). Accommodates multi-comparison investigations within the 110s deadline. Operator may adjust to match specific project quotas. |
+| `COMPARISON_CONCURRENCY`        | Optional         | `2`                          | Maximum concurrent comparison calls to Gemini.                                                                                                                                                                    |
+| `MAX_COMPARISONS_PER_CLAIM`     | Optional         | `4`                          | Maximum source comparisons evaluated per atomic claim.                                                                                                                                                            |
+| `TRUST_PROXY`                   | Optional         | `false`                      | Set to `true` ONLY behind a verified stripping proxy. Default: `false`.                                                                                                                                           |
+| `TRUSTED_PROXY_HOPS`            | Optional         | `1`                          | Number of trusted reverse-proxy hops for client IP extraction (`x-forwarded-for`).                                                                                                                                |
+| `DATABASE_URL`                  | Optional         | None                         | PostgreSQL connection string. **Leave unset** for initial zero-cost transient release.                                                                                                                            |
 
 ---
 
@@ -68,25 +68,35 @@ Save this key. It will be configured as `DEMO_ACCESS_KEY` in the Render dashboar
    - **Branch**: `master`
    - **Root Directory**: (Leave blank — repository root).
    - **Runtime**: `Node`
-   - **Build Command**: `pnpm install --frozen-lockfile && pnpm --filter @ghostwriter/web build`
-   - **Start Command**: `pnpm --filter @ghostwriter/web start -H 0.0.0.0 -p $PORT`
+   - **Build Command**: `corepack enable && pnpm install --frozen-lockfile && pnpm --filter @ghostwriter/web build`
+   - **Start Command**: `pnpm --filter @ghostwriter/web start -- -p $PORT`
    - **Instance Type**: **Free** (512 MB RAM, 0.1 CPU, $0/month).
 
 ### Step 3: Configure Environment Variables
 
-Under the **Environment Variables** section, add:
+Under the **Environment Variables** section, configure:
 
-- `NODE_ENV`: `production`
-- `DEMO_ACCESS_KEY`: _(paste the 64-character hex key generated in Step 1)_
+**Required Secrets & Production Authorization (sync: false in render.yaml)**:
+
+- `DEMO_ACCESS_KEY`: _(paste the 64-character hex key generated in Step 1 — mandatory in production)_
 - `GEMINI_API_KEY`: _(paste your Google AI Studio API key)_
+- `SERPER_API_KEY`: _(paste your Serper API key; or set `TAVILY_API_KEY`)_
+
+**Runtime & Build Configuration (pre-configured in render.yaml)**:
+
+- `NODE_VERSION`: `22.17.0`
+- `NODE_ENV`: `production`
 - `GEMINI_MODEL`: `gemini-3.1-flash-lite`
-- `SERPER_API_KEY`: _(paste your Serper API key)_
 - `MAX_CONCURRENT_INVESTIGATIONS`: `1`
 - `MAX_PROCESS_INVESTIGATIONS`: `25`
 - `INVESTIGATION_DEADLINE_MS`: `110000`
+- `MAX_TOTAL_BUDGET`: `19`
+- `PROTECTED_COMPARISON_BUDGET`: `8`
+- `RESERVED_FOR_FRAMING`: `3`
 - `TRUST_PROXY`: `false`
+- `TRUSTED_PROXY_HOPS`: `1`
 
-_(Note: Do NOT set `DATABASE_URL`; leave it omitted to enable zero-cost transient mode)._
+_(Note: `MAX_RPM` defaults to `12` in runtime configuration, allowing up to 22 calls across the 110s deadline and preventing rolling-window comparison starvation. Only override `MAX_RPM` if your Gemini API key has a specific non-standard quota allowance. Do NOT set `DATABASE_URL`; leave it omitted to enable zero-cost transient mode)._
 
 ### Step 4: Deploy and Verify
 
