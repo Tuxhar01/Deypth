@@ -1286,7 +1286,8 @@ a {
   border-top: 1px solid var(--border-subtle);
 }
 
-.btn-retry {
+.btn-retry,
+.btn-update-key {
   background: var(--accent-periwinkle);
   color: #07090e;
   font-weight: 700;
@@ -1300,7 +1301,8 @@ a {
   font-family: inherit;
 }
 
-.btn-retry:hover {
+.btn-retry:hover,
+.btn-update-key:hover {
   background: var(--accent-periwinkle-hover);
 }
 
@@ -3450,6 +3452,18 @@ a {
 }
 
 .demo-key-toggle-btn.has-key {
+  border-color: var(--status-emerald-border);
+  color: var(--status-emerald-bright);
+  background: var(--status-emerald-bg);
+}
+
+.demo-key-toggle-btn.has-key.key-unverified {
+  border-color: var(--status-amber-border);
+  color: var(--status-amber-bright);
+  background: var(--status-amber-bg);
+}
+
+.demo-key-toggle-btn.has-key.key-verified {
   border-color: var(--status-emerald-border);
   color: var(--status-emerald-bright);
   background: var(--status-emerald-bg);

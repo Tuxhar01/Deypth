@@ -31,8 +31,14 @@ export function InvestigationWorkspace() {
   const [response, setResponse] = useState<InvestigationResponse | null>(null);
   const [errorInfo, setErrorInfo] = useState<ActiveErrorInfo | null>(null);
   const [demoAccessKey, setDemoAccessKey] = useState<string>('');
+  const [isKeyVerifiedByServer, setIsKeyVerifiedByServer] = useState<boolean>(false);
   const [isDemoModalOpen, setIsDemoModalOpen] = useState<boolean>(false);
   const [isRequiredDemoNotice, setIsRequiredDemoNotice] = useState<boolean>(false);
+
+  // Synchronous key reference to eliminate React state batching lag
+  const demoAccessKeyRef = useRef<string>('');
+  // Concurrency guard to prevent duplicate submissions or double-click races
+  const isSubmittingRef = useRef<boolean>(false);
 
   // Initialize demo access key from session storage and handle direct demo link (?demo=ID)
   useEffect(() => {
@@ -48,7 +54,11 @@ export function InvestigationWorkspace() {
           }
         }
         if (stored) {
-          setDemoAccessKey(stored);
+          const trimmed = stored.trim();
+          setDemoAccessKey(trimmed);
+          demoAccessKeyRef.current = trimmed;
+          // Unverified until confirmed by HTTP 200 from server
+          setIsKeyVerifiedByServer(false);
         }
 
         // Check for direct demo report navigation (?demo=UUID)
@@ -68,18 +78,34 @@ export function InvestigationWorkspace() {
     }
   }, []);
 
-  const handleSaveDemoKey = (key: string) => {
-    setDemoAccessKey(key);
+  const handleSaveDemoKey = (key: string, retryAfterSave?: boolean) => {
+    const trimmed = key.trim();
+    demoAccessKeyRef.current = trimmed;
+    setDemoAccessKey(trimmed);
+    setIsKeyVerifiedByServer(false);
+
     try {
       if (typeof window !== 'undefined') {
-        if (key.trim()) {
-          sessionStorage.setItem('deypth_demo_access_key', key.trim());
+        if (trimmed) {
+          sessionStorage.setItem('deypth_demo_access_key', trimmed);
         } else {
           sessionStorage.removeItem('deypth_demo_access_key');
         }
       }
     } catch {
       // ignore storage errors
+    }
+
+    // Targeted error clearing: ONLY clear authentication errors; preserve unrelated pipeline errors
+    if (errorInfo?.error === 'DEMO_ACCESS_REQUIRED') {
+      setErrorInfo(null);
+    }
+
+    if (retryAfterSave && submittedClaim.trim()) {
+      // Synchronously retry using the newly saved key directly (preventing stale React state)
+      startInvestigation(submittedClaim.trim(), trimmed);
+    } else if (!retryAfterSave && errorInfo?.error === 'DEMO_ACCESS_REQUIRED') {
+      setStatus('idle');
     }
   };
 
@@ -120,7 +146,12 @@ export function InvestigationWorkspace() {
     }
   }, [status]);
 
-  const startInvestigation = async (claimText: string) => {
+  const startInvestigation = async (claimText: string, overrideKey?: string) => {
+    // Duplicate submission / double-click protection
+    if (isSubmittingRef.current || status === 'loading') {
+      return;
+    }
+
     // Abort previous in-flight request if any
     if (activeAbortControllerRef.current) {
       activeAbortControllerRef.current.abort();
@@ -132,6 +163,7 @@ export function InvestigationWorkspace() {
     const currentReqNum = ++requestCounterRef.current;
     const now = Date.now();
 
+    isSubmittingRef.current = true;
     setSubmittedClaim(claimText);
     setStatus('loading');
     setStartedAt(now);
@@ -150,11 +182,15 @@ export function InvestigationWorkspace() {
         }
       }, CLIENT_TIMEOUT_MS);
 
+      const effectiveKey = (
+        overrideKey !== undefined ? overrideKey : demoAccessKeyRef.current || demoAccessKey
+      ).trim();
+
       const requestHeaders: Record<string, string> = {
         'Content-Type': 'application/json',
       };
-      if (demoAccessKey && demoAccessKey.trim()) {
-        requestHeaders['x-demo-access-key'] = demoAccessKey.trim();
+      if (effectiveKey) {
+        requestHeaders['x-demo-access-key'] = effectiveKey;
       }
 
       const res = await fetch('/api/investigations', {
@@ -179,6 +215,7 @@ export function InvestigationWorkspace() {
       if (!res.ok) {
         const errorData = (json as Partial<InvestigationErrorResponse>) || {};
         if (res.status === 401 && errorData.error === 'DEMO_ACCESS_REQUIRED') {
+          setIsKeyVerifiedByServer(false);
           setIsRequiredDemoNotice(true);
           setIsDemoModalOpen(true);
         }
@@ -192,6 +229,11 @@ export function InvestigationWorkspace() {
         });
         setStatus('error');
         return;
+      }
+
+      // Mark key verified by server upon HTTP 200 OK
+      if (effectiveKey) {
+        setIsKeyVerifiedByServer(true);
       }
 
       // Validate response against contract schema
@@ -266,6 +308,7 @@ export function InvestigationWorkspace() {
         setStatus('error');
       }
     } finally {
+      isSubmittingRef.current = false;
       if (clientTimer) clearTimeout(clientTimer);
       if (currentReqNum === requestCounterRef.current) {
         activeAbortControllerRef.current = null;
@@ -324,14 +367,24 @@ export function InvestigationWorkspace() {
             setIsRequiredDemoNotice(false);
             setIsDemoModalOpen(true);
           }}
-          className={`demo-key-toggle-btn ${demoAccessKey ? 'has-key' : ''}`}
+          className={`demo-key-toggle-btn ${
+            demoAccessKey
+              ? isKeyVerifiedByServer
+                ? 'has-key key-verified'
+                : 'has-key key-unverified'
+              : ''
+          }`}
           title="Configure Demonstration Access Key"
         >
           <span className="key-icon" aria-hidden="true">
             🔑
           </span>
           <span className="key-label">
-            {demoAccessKey ? 'Demo Key Configured' : 'Set Demo Key'}
+            {!demoAccessKey
+              ? 'Set Demo Key'
+              : isKeyVerifiedByServer
+                ? 'Demo Key Accepted'
+                : 'Demo Key Saved'}
           </span>
         </button>
       </div>
@@ -345,6 +398,7 @@ export function InvestigationWorkspace() {
           setIsRequiredDemoNotice(false);
         }}
         isRequiredNotice={isRequiredDemoNotice}
+        hasPendingClaim={Boolean(submittedClaim.trim())}
       />
 
       {status === 'idle' && (
@@ -372,6 +426,10 @@ export function InvestigationWorkspace() {
           isAborted={errorInfo.isAborted}
           onRetry={handleRetry}
           onReset={handleReset}
+          onConfigureKey={() => {
+            setIsRequiredDemoNotice(true);
+            setIsDemoModalOpen(true);
+          }}
         />
       )}
 

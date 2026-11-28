@@ -5,9 +5,10 @@ import React, { useState, useEffect } from 'react';
 export interface DemoAccessModalProps {
   isOpen: boolean;
   currentKey: string;
-  onSave: (key: string) => void;
+  onSave: (key: string, retryAfterSave?: boolean) => void;
   onClose: () => void;
   isRequiredNotice?: boolean;
+  hasPendingClaim?: boolean;
 }
 
 export function DemoAccessModal({
@@ -16,6 +17,7 @@ export function DemoAccessModal({
   onSave,
   onClose,
   isRequiredNotice = false,
+  hasPendingClaim = false,
 }: DemoAccessModalProps) {
   const [keyInput, setKeyInput] = useState(currentKey);
 
@@ -25,15 +27,17 @@ export function DemoAccessModal({
 
   if (!isOpen) return null;
 
+  const shouldOfferSaveAndRetry = Boolean(isRequiredNotice || hasPendingClaim);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSave(keyInput.trim());
+    onSave(keyInput.trim(), shouldOfferSaveAndRetry);
     onClose();
   };
 
   const handleClear = () => {
     setKeyInput('');
-    onSave('');
+    onSave('', false);
     onClose();
   };
 
@@ -99,7 +103,7 @@ export function DemoAccessModal({
               Cancel
             </button>
             <button type="submit" className="btn-primary">
-              Save &amp; Continue
+              {shouldOfferSaveAndRetry ? 'Save & Retry' : 'Save Key'}
             </button>
           </div>
         </form>

@@ -236,7 +236,7 @@ export const ERROR_CODE_META: Record<
     title: 'Demo Access Key Required',
     explanation:
       'This preview deployment requires an authorized demo access key to execute live investigations.',
-    retryable: false,
+    retryable: true,
   },
   PROVIDER_RATE_LIMIT: {
     title: 'Upstream Rate Limit Reached',

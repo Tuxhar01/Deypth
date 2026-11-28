@@ -12,6 +12,7 @@ export interface InvestigationErrorProps {
   isAborted?: boolean;
   onRetry?: () => void;
   onReset: () => void;
+  onConfigureKey?: () => void;
 }
 
 export function InvestigationError({
@@ -23,6 +24,7 @@ export function InvestigationError({
   isAborted,
   onRetry,
   onReset,
+  onConfigureKey,
 }: InvestigationErrorProps) {
   const meta = ERROR_CODE_META[error];
 
@@ -85,11 +87,21 @@ export function InvestigationError({
       )}
 
       <div className="error-actions">
+        {error === 'DEMO_ACCESS_REQUIRED' && onConfigureKey && (
+          <button
+            type="button"
+            onClick={onConfigureKey}
+            className="btn btn-primary btn-update-key"
+            aria-label="Update demonstration access key"
+          >
+            Update Demo Key
+          </button>
+        )}
         {isRetryable && onRetry && (
           <button
             type="button"
             onClick={onRetry}
-            className="btn btn-primary btn-retry"
+            className={`btn ${error === 'DEMO_ACCESS_REQUIRED' && onConfigureKey ? 'btn-secondary' : 'btn-primary'} btn-retry`}
             aria-label="Retry this investigation"
           >
             Retry Investigation
