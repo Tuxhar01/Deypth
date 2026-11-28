@@ -68,7 +68,7 @@ Save this key. It will be configured as `DEMO_ACCESS_KEY` in the Render dashboar
    - **Branch**: `master`
    - **Root Directory**: (Leave blank — repository root).
    - **Runtime**: `Node`
-   - **Build Command**: `corepack enable && pnpm install --frozen-lockfile && pnpm --filter @ghostwriter/web build`
+   - **Build Command**: `corepack disable && npm install -g pnpm@12.21.0 && pnpm install --frozen-lockfile --prod=false && pnpm --filter @ghostwriter/web build`
    - **Start Command**: `pnpm --filter @ghostwriter/web start -- -p $PORT`
    - **Instance Type**: **Free** (512 MB RAM, 0.1 CPU, $0/month).
 
