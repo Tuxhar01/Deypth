@@ -35,7 +35,20 @@ export class ReportReconstructionStage implements IReportGenerator {
     if (input.claims.length === 0) {
       executiveSummary = 'No claims were extracted for this investigation.';
     } else if (!input.hasSufficientEvidence) {
-      executiveSummary = `Investigation evaluated ${input.claims.length} claim(s). Insufficient corroborating evidence was found; ${unverifiableClaimCount} claim(s) remain unverifiable.`;
+      if (input.sources.length === 0) {
+        executiveSummary = `Investigation extracted ${input.claims.length} claim(s), but no accessible evidence sources could be discovered. ${unverifiableClaimCount} claim(s) remain unverifiable.`;
+      } else if (
+        input.evidenceCoverage &&
+        input.evidenceCoverage.evaluatedSources === 0 &&
+        input.sources.length > 0
+      ) {
+        executiveSummary = `Investigation identified ${input.claims.length} claim(s) across ${input.sources.length} retrieved source(s), but evidence evaluation could not be completed within the allocated provider budget. Claims remain unverified.`;
+      } else {
+        const evaluatedCount = input.evidenceCoverage
+          ? input.evidenceCoverage.evaluatedSources
+          : input.sources.length;
+        executiveSummary = `Investigation evaluated evidence for ${evaluatedCount} source(s) across ${input.claims.length} claim(s). Insufficient corroborating evidence was found; ${unverifiableClaimCount} claim(s) remain unverifiable.`;
+      }
     } else {
       const breakdown = [
         `${accurateClaimCount} confirmed accurate`,

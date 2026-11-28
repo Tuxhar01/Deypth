@@ -72,9 +72,10 @@ export function InvestigationProgress({ startedAt, onAbort }: InvestigationProgr
 
       <div className="progress-notice-box">
         <p className="notice-text">
-          <strong>Typical Latency:</strong> Real multi-source verification typically requires 20–45
-          seconds due to external network lookups and upstream model comparison. Progress stages
-          above represent actual architectural pipeline phases, not a live polling timer.
+          <strong>Investigation Execution:</strong> Verification duration varies depending on the
+          number of atomic claims, external source response times, and model analysis pacing.
+          Progress stages above represent actual architectural pipeline phases, not an artificial
+          timer.
         </p>
 
         {isNearingDeadline && (

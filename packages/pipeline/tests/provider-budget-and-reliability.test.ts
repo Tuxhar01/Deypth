@@ -287,8 +287,9 @@ describe('Phase 2F.2: Provider Budget and Reliability Regression Suite', () => {
 
   // Scenario 10: Framing reservation active in CLI and web configuration
   it('10. DEFAULT_PRODUCTION_BUDGET_CONFIG defines active quotas and reservation', () => {
-    expect(DEFAULT_PRODUCTION_BUDGET_CONFIG.maxTotalBudget).toBe(15);
-    expect(DEFAULT_PRODUCTION_BUDGET_CONFIG.reservedForFraming).toBe(2);
+    expect(DEFAULT_PRODUCTION_BUDGET_CONFIG.maxTotalBudget).toBe(19);
+    expect(DEFAULT_PRODUCTION_BUDGET_CONFIG.protectedComparisonBudget).toBe(8);
+    expect(DEFAULT_PRODUCTION_BUDGET_CONFIG.reservedForFraming).toBe(3);
     expect(DEFAULT_PRODUCTION_BUDGET_CONFIG.maxRequestsPerWindow).toBe(12);
     expect(DEFAULT_PRODUCTION_BUDGET_CONFIG.rollingWindowMs).toBe(60000);
     expect(DEFAULT_PRODUCTION_BUDGET_CONFIG.maxConcurrency).toBe(2);

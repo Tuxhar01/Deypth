@@ -58,6 +58,7 @@ export interface InvestigationPipelineOptions {
   requestPacingMs?: number;
   maxRetries?: number;
   maxTotalBudget?: number;
+  protectedComparisonBudget?: number;
   reservedForFraming?: number;
   maxRequestsPerWindow?: number;
   rollingWindowMs?: number;
@@ -127,6 +128,9 @@ export class InvestigationPipeline {
             : isMock
               ? undefined
               : DEFAULT_PRODUCTION_BUDGET_CONFIG.maxTotalBudget,
+        protectedComparisonBudget:
+          options.protectedComparisonBudget ??
+          DEFAULT_PRODUCTION_BUDGET_CONFIG.protectedComparisonBudget,
         reservedForFraming:
           options.reservedForFraming ?? DEFAULT_PRODUCTION_BUDGET_CONFIG.reservedForFraming,
         maxRequestsPerWindow:
@@ -253,6 +257,9 @@ export class InvestigationPipeline {
     );
 
     // Stage 2: Claim Extraction
+    if (this.llmProvider instanceof CoordinatedLLMProvider) {
+      this.llmProvider.setPriority('PRELIMINARY');
+    }
     const claimStage = new ClaimExtractionStage(this.llmProvider);
     const { claims } = await recordStage('CLAIM_EXTRACTION', async () =>
       claimStage.executeStage({
@@ -305,6 +312,9 @@ export class InvestigationPipeline {
     );
 
     // Stage 7: Claim-Source Comparison
+    if (this.llmProvider instanceof CoordinatedLLMProvider) {
+      this.llmProvider.setPriority('COMPARISON');
+    }
     const comparisonStage = new ClaimSourceComparisonStage(
       this.llmProvider,
       collectionStage.snapshotsBySourceId,
@@ -398,11 +408,22 @@ export class InvestigationPipeline {
     const hasSufficientEvidence =
       verificationResult.citations.length > 0 && hasResolvableVerdict && !allClaimsUnverifiable;
 
+    // Strictly deduplicated unique sources that had at least one completed comparison
+    const evaluatedSourceIds = new Set(comparisons.map((c) => c.sourceId));
+    // Atomic sources evaluated for claim comparisons (excluding contextual-only sources)
+    const atomicSources = sources.filter(
+      (s) => !s.isContextual || (s.discoveredForClaimIds && s.discoveredForClaimIds.length > 0),
+    );
+
     const uncertaintyList: string[] = [];
     if (!hasSufficientEvidence) {
       if (sources.length === 0) {
         uncertaintyList.push(
           'No accessible, relevant evidence sources could be discovered or retrieved.',
+        );
+      } else if (evaluatedSourceIds.size === 0 || comparisons.length === 0) {
+        uncertaintyList.push(
+          'Evidence evaluation could not be completed within the allocated provider budget. Claims remain unverified.',
         );
       } else if (verificationResult.citations.length === 0) {
         uncertaintyList.push(
@@ -443,110 +464,128 @@ export class InvestigationPipeline {
 
     // Stage 9b: Statement Framing Synthesis with fault isolation
     let statementFraming: StatementFramingAssessment;
-    try {
-      if (this.llmProvider instanceof CoordinatedLLMProvider) {
-        this.llmProvider.setPriority('CRITICAL');
-      }
-      const framingStage = new StatementFramingStage(
-        this.llmProvider,
-        collectionStage.snapshotsBySourceId,
-      );
-      const stageOutput = await recordStage('STATEMENT_FRAMING_SYNTHESIS', async () =>
-        framingStage.executeStage({
-          statement: input.rawContent,
-          documentId: document.id,
-          claims: verificationResult.updatedClaims,
-          sources,
-          comparisons: verificationResult.enforcedComparisons,
-          verifications: verificationResult.verifications,
-        }),
-      );
-      statementFraming = stageOutput.assessment;
-    } catch (stageErr: unknown) {
-      console.error(
-        JSON.stringify({
-          level: 'ERROR',
-          event: 'STATEMENT_FRAMING_STAGE_FAILURE',
-          error: (stageErr as Error).message,
-          investigationId,
-        }),
-      );
-      const err = stageErr as Error;
-      const errMsg = err?.message || String(stageErr);
-      const isQuotaExceeded =
-        stageErr instanceof GeminiRateLimitError ||
-        stageErr instanceof BudgetReservedError ||
-        stageErr instanceof BudgetExhaustedError ||
-        errMsg.includes('429') ||
-        errMsg.toLowerCase().includes('rate limit') ||
-        errMsg.toLowerCase().includes('quota') ||
-        errMsg.toLowerCase().includes('budget') ||
-        errMsg.includes('RESOURCE_EXHAUSTED');
-      const isTimeout =
-        stageErr instanceof InvestigationTimeoutError ||
-        err?.name === 'InvestigationDeadlineExceededError' ||
-        errMsg.toLowerCase().includes('deadline') ||
-        errMsg.toLowerCase().includes('timeout');
-
-      let evidenceOutcome: StatementFramingAssessment['evidenceOutcome'] = 'UNVERIFIED';
-      let materialImplication = 'Statement framing undetermined due to processing failure.';
-      let uncertaintyNotes = 'Internal stage error during statement framing evaluation.';
-      let explanation = `Statement framing synthesis encountered an unexpected stage failure: ${errMsg}`;
-
-      if (isQuotaExceeded) {
-        evidenceOutcome = 'PROVIDER_QUOTA_EXCEEDED';
-        materialImplication =
-          'Statement framing could not be determined due to AI provider quota limits.';
-        uncertaintyNotes = 'Provider quota exhausted before framing synthesis could complete.';
-        explanation = `Statement framing evaluation omitted due to provider rate limit or quota exhaustion (provider error: ${errMsg}). Atomic claim verdicts remain valid and evidence-grounded.`;
-      } else if (isTimeout) {
-        evidenceOutcome = 'INVESTIGATION_TIMEOUT';
-        materialImplication =
-          'Statement framing could not be determined before the investigation deadline expired.';
-        uncertaintyNotes =
-          'Investigation deadline exceeded before framing synthesis could complete.';
-        explanation =
-          'Statement framing evaluation omitted due to investigation timeout. Atomic claim verdicts remain valid and evidence-grounded.';
-      }
-
+    if (comparisons.length === 0) {
       statementFraming = {
         id: crypto.randomUUID(),
         statement: input.rawContent,
         documentId: document.id,
         proposedFraming: 'UNDETERMINED',
-        materialImplication,
-        evidenceOutcome,
-        supportingSourceIds: Array.from(
-          new Set(
-            verificationResult.enforcedComparisons
-              .filter((c) => c.semanticStance === 'SUPPORTS' || c.comparisonStatus === 'VERIFIED')
-              .map((c) => c.sourceId),
-          ),
-        ),
+        materialImplication:
+          'Statement framing could not be determined because factual evidence evaluation was incomplete.',
+        evidenceOutcome: 'UNVERIFIED',
+        supportingSourceIds: [],
         contextualSourceIds: [],
         verifiedSpans: [],
         framingClassification: 'UNDETERMINED',
-        explanation,
-        uncertaintyNotes,
+        explanation:
+          'Statement framing evaluation omitted because 0 factual source comparisons could be completed within the allocated budget.',
+        uncertaintyNotes:
+          'Evidence evaluation incomplete; statement-level framing cannot be assessed without grounded factual evidence.',
         isVerified: false,
         semanticSupportVerified: false,
         contextualCoverageStatus: 'INSUFFICIENT',
         contextualConflictDetected: false,
       };
-    } finally {
-      if (this.llmProvider instanceof CoordinatedLLMProvider) {
-        this.llmProvider.setPriority('NORMAL');
+    } else {
+      try {
+        if (this.llmProvider instanceof CoordinatedLLMProvider) {
+          this.llmProvider.setPriority('FRAMING');
+        }
+        const framingStage = new StatementFramingStage(
+          this.llmProvider,
+          collectionStage.snapshotsBySourceId,
+        );
+        const stageOutput = await recordStage('STATEMENT_FRAMING_SYNTHESIS', async () =>
+          framingStage.executeStage({
+            statement: input.rawContent,
+            documentId: document.id,
+            claims: verificationResult.updatedClaims,
+            sources,
+            comparisons: verificationResult.enforcedComparisons,
+            verifications: verificationResult.verifications,
+          }),
+        );
+        statementFraming = stageOutput.assessment;
+      } catch (stageErr: unknown) {
+        console.error(
+          JSON.stringify({
+            level: 'ERROR',
+            event: 'STATEMENT_FRAMING_STAGE_FAILURE',
+            error: (stageErr as Error).message,
+            investigationId,
+          }),
+        );
+        const err = stageErr as Error;
+        const errMsg = err?.message || String(stageErr);
+        const isQuotaExceeded =
+          stageErr instanceof GeminiRateLimitError ||
+          stageErr instanceof BudgetReservedError ||
+          stageErr instanceof BudgetExhaustedError ||
+          errMsg.includes('429') ||
+          errMsg.toLowerCase().includes('rate limit') ||
+          errMsg.toLowerCase().includes('quota') ||
+          errMsg.toLowerCase().includes('budget') ||
+          errMsg.includes('RESOURCE_EXHAUSTED');
+        const isTimeout =
+          stageErr instanceof InvestigationTimeoutError ||
+          err?.name === 'InvestigationDeadlineExceededError' ||
+          errMsg.toLowerCase().includes('deadline') ||
+          errMsg.toLowerCase().includes('timeout');
+
+        let evidenceOutcome: StatementFramingAssessment['evidenceOutcome'] = 'UNVERIFIED';
+        let materialImplication = 'Statement framing undetermined due to processing failure.';
+        let uncertaintyNotes = 'Internal stage error during statement framing evaluation.';
+        let explanation = `Statement framing synthesis encountered an unexpected stage failure: ${errMsg}`;
+
+        if (isQuotaExceeded) {
+          evidenceOutcome = 'PROVIDER_QUOTA_EXCEEDED';
+          materialImplication =
+            'Statement framing could not be determined due to AI provider quota limits.';
+          uncertaintyNotes = 'Provider quota exhausted before framing synthesis could complete.';
+          explanation = `Statement framing evaluation omitted due to provider rate limit or quota exhaustion (provider error: ${errMsg}). Atomic claim verdicts remain valid and evidence-grounded.`;
+        } else if (isTimeout) {
+          evidenceOutcome = 'INVESTIGATION_TIMEOUT';
+          materialImplication =
+            'Statement framing could not be determined before the investigation deadline expired.';
+          uncertaintyNotes =
+            'Investigation deadline exceeded before framing synthesis could complete.';
+          explanation =
+            'Statement framing evaluation omitted due to investigation timeout. Atomic claim verdicts remain valid and evidence-grounded.';
+        }
+
+        statementFraming = {
+          id: crypto.randomUUID(),
+          statement: input.rawContent,
+          documentId: document.id,
+          proposedFraming: 'UNDETERMINED',
+          materialImplication,
+          evidenceOutcome,
+          supportingSourceIds: Array.from(
+            new Set(
+              verificationResult.enforcedComparisons
+                .filter((c) => c.semanticStance === 'SUPPORTS' || c.comparisonStatus === 'VERIFIED')
+                .map((c) => c.sourceId),
+            ),
+          ),
+          contextualSourceIds: [],
+          verifiedSpans: [],
+          framingClassification: 'UNDETERMINED',
+          explanation,
+          uncertaintyNotes,
+          isVerified: false,
+          semanticSupportVerified: false,
+          contextualCoverageStatus: 'INSUFFICIENT',
+          contextualConflictDetected: false,
+        };
+      } finally {
+        if (this.llmProvider instanceof CoordinatedLLMProvider) {
+          this.llmProvider.setPriority('NORMAL');
+        }
       }
     }
 
     // Stage 10: Report Reconstruction
     const reportStage = new ReportReconstructionStage();
-    // Strictly deduplicated unique sources that had at least one completed comparison
-    const evaluatedSourceIds = new Set(comparisons.map((c) => c.sourceId));
-    // Atomic sources evaluated for claim comparisons (excluding contextual-only sources)
-    const atomicSources = sources.filter(
-      (s) => !s.isContextual || (s.discoveredForClaimIds && s.discoveredForClaimIds.length > 0),
-    );
 
     const { report } = await recordStage('REPORT_RECONSTRUCTION', async () =>
       reportStage.executeStage({

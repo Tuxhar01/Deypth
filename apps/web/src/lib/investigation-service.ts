@@ -8,6 +8,7 @@ import {
   GeminiLLMProvider,
   GeminiProviderError,
   GeminiRateLimitError,
+  loadValidatedBudgetConfig,
   SafeContentFetchProvider,
   SearchAuthError,
   SharedProviderLimiter,
@@ -91,19 +92,19 @@ export function resetProcessAllowanceForTesting(): void {
   processInvestigationsCount = 0;
 }
 
-export const DEFAULT_SERVICE_DEADLINE_MS = 115000;
-export const DEFAULT_PIPELINE_DEADLINE_MS = 110000;
+export const DEFAULT_SERVICE_DEADLINE_MS = DEFAULT_PRODUCTION_BUDGET_CONFIG.serviceDeadlineMs;
+export const DEFAULT_PIPELINE_DEADLINE_MS = DEFAULT_PRODUCTION_BUDGET_CONFIG.investigationTimeoutMs;
 
 // Shared provider limiter singleton across requests in this Node.js instance
 let sharedProviderLimiterInstance: SharedProviderLimiter | null = null;
 
 export function getSharedProviderLimiter(): SharedProviderLimiter {
   if (!sharedProviderLimiterInstance) {
+    const budgetConfig = loadValidatedBudgetConfig(process.env);
     sharedProviderLimiterInstance = new SharedProviderLimiter({
-      maxRequestsPerWindow:
-        Number(process.env['MAX_RPM']) || DEFAULT_PRODUCTION_BUDGET_CONFIG.maxRequestsPerWindow,
-      rollingWindowMs: DEFAULT_PRODUCTION_BUDGET_CONFIG.rollingWindowMs,
-      minIntervalMs: DEFAULT_PRODUCTION_BUDGET_CONFIG.minIntervalMs,
+      maxRequestsPerWindow: budgetConfig.maxRequestsPerWindow,
+      rollingWindowMs: budgetConfig.rollingWindowMs,
+      minIntervalMs: budgetConfig.minIntervalMs,
     });
   }
   return sharedProviderLimiterInstance;
@@ -376,11 +377,18 @@ export function formatFrontendResponse(params: {
     (result.comparisonMetrics?.failedComparisons ?? 0) > 0 &&
     (result.comparisonMetrics?.successfulComparisons ?? 0) > 0;
 
+  const totalCompletedComparisons =
+    result.comparisonMetrics?.successfulComparisons ??
+    result.report.evidenceCoverage?.evaluatedSources ??
+    0;
+
   let status: InvestigationResponse['status'] = 'COMPLETED';
   if (pipelineRun.hasFailed) {
     status = 'FAILED';
   } else if (hasPartialTechnicalFailure) {
     status = 'PARTIAL_FAILURE';
+  } else if (totalCompletedComparisons === 0 && report.sources.length > 0) {
+    status = 'EVALUATION_INCOMPLETE';
   } else if (!report.hasSufficientEvidence || citations.length === 0) {
     status = 'INSUFFICIENT_EVIDENCE';
   }
@@ -483,24 +491,21 @@ export function createProductionPipeline(options: InvestigationExecutionOptions 
 
   const modelProvenance = geminiProvider.getModelProvenance();
 
+  const budgetConfig = loadValidatedBudgetConfig(process.env);
+
   const pipeline = new InvestigationPipeline({
     llmProvider: geminiProvider,
     searchProvider: createSearchProvider(),
     fetchProvider: new SafeContentFetchProvider({ maxBytes: 1024 * 1024 }),
     maxCandidatesPerClaim: 3,
     fetchTimeoutMs: 10000,
-    maxTotalBudget:
-      Number(process.env['MAX_TOTAL_BUDGET']) || DEFAULT_PRODUCTION_BUDGET_CONFIG.maxTotalBudget,
-    reservedForFraming:
-      Number(process.env['RESERVED_FOR_FRAMING']) ||
-      DEFAULT_PRODUCTION_BUDGET_CONFIG.reservedForFraming,
-    maxRequestsPerWindow:
-      Number(process.env['MAX_RPM']) || DEFAULT_PRODUCTION_BUDGET_CONFIG.maxRequestsPerWindow,
-    rollingWindowMs: DEFAULT_PRODUCTION_BUDGET_CONFIG.rollingWindowMs,
-    comparisonConcurrency:
-      Number(process.env['COMPARISON_CONCURRENCY']) ||
-      DEFAULT_PRODUCTION_BUDGET_CONFIG.maxConcurrency,
-    investigationTimeoutMs: DEFAULT_PIPELINE_DEADLINE_MS,
+    maxTotalBudget: budgetConfig.maxTotalBudget,
+    protectedComparisonBudget: budgetConfig.protectedComparisonBudget,
+    reservedForFraming: budgetConfig.reservedForFraming,
+    maxRequestsPerWindow: budgetConfig.maxRequestsPerWindow,
+    rollingWindowMs: budgetConfig.rollingWindowMs,
+    comparisonConcurrency: budgetConfig.maxConcurrency,
+    investigationTimeoutMs: budgetConfig.investigationTimeoutMs,
     sharedLimiter: getSharedProviderLimiter(),
     dbClient: options.dbClient ?? getDatabaseClient() ?? undefined,
   });
@@ -670,9 +675,8 @@ export async function executeInvestigationRequest(
 
   try {
     const { pipeline, modelProvenance } = createProductionPipeline(options);
-    const deadlineMs =
-      options.deadlineMs ??
-      (Number(process.env['INVESTIGATION_DEADLINE_MS']) || DEFAULT_SERVICE_DEADLINE_MS);
+    const budgetConfig = loadValidatedBudgetConfig(process.env);
+    const deadlineMs = options.deadlineMs ?? budgetConfig.serviceDeadlineMs;
     const abortController = new AbortController();
 
     if (options.signal) {
@@ -803,8 +807,7 @@ export async function executeInvestigationRequest(
         status: 504,
         body: {
           error: 'DEADLINE_EXCEEDED',
-          message:
-            'Investigation exceeded the maximum allocated execution deadline of 50 seconds. Please retry shortly.',
+          message: 'Investigation exceeded the allocated execution deadline. Please retry shortly.',
           requestId,
         },
       };

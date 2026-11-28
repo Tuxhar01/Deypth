@@ -6,19 +6,9 @@ import {
   InvestigationTimeoutError,
   ProviderError,
 } from './errors';
+import { DEFAULT_PRODUCTION_BUDGET_CONFIG, type ProductionBudgetConfig } from './config';
 
-export const DEFAULT_PRODUCTION_BUDGET_CONFIG = {
-  maxConcurrency: 2,
-  minIntervalMs: 250,
-  maxRetries: 3,
-  baseDelayMs: 1000,
-  maxDelayMs: 30000,
-  maxTotalBudget: 15,
-  reservedForFraming: 2,
-  maxRequestsPerWindow: 12,
-  rollingWindowMs: 60000,
-  investigationTimeoutMs: 120000,
-} as const;
+export { DEFAULT_PRODUCTION_BUDGET_CONFIG, type ProductionBudgetConfig };
 
 export interface SharedProviderLimiterOptions {
   /** Maximum physical requests allowed within the rolling window. Optional. */
@@ -166,7 +156,9 @@ export interface ProviderBudgetCoordinatorOptions {
   deadlineMs?: number;
   /** Total maximum model request budget (physical attempts) for the entire investigation. Optional. */
   maxTotalBudget?: number;
-  /** Number of model requests reserved strictly for high-value stages (e.g. statement framing). Default: 2 */
+  /** Number of model requests reserved strictly for factual comparisons. Default: 8 */
+  protectedComparisonBudget?: number;
+  /** Number of model requests reserved strictly for high-value stages (e.g. statement framing). Default: 3 */
   reservedForFraming?: number;
   /** Maximum physical requests allowed within the rolling window. Optional. */
   maxRequestsPerWindow?: number;
@@ -201,7 +193,7 @@ export interface ProviderBudgetTelemetry {
   retriedRequests: number;
 }
 
-export type RequestPriority = 'CRITICAL' | 'NORMAL';
+export type RequestPriority = 'CRITICAL' | 'FRAMING' | 'COMPARISON' | 'PRELIMINARY' | 'NORMAL';
 
 export interface ExecuteOptions {
   signal?: AbortSignal;
@@ -220,6 +212,7 @@ export class ProviderBudgetCoordinator {
   readonly maxDelayMs: number;
   readonly deadlineMs?: number;
   readonly maxTotalBudget?: number;
+  readonly protectedComparisonBudget: number;
   readonly reservedForFraming: number;
   readonly maxRequestsPerWindow?: number;
   readonly rollingWindowMs: number;
@@ -262,7 +255,15 @@ export class ProviderBudgetCoordinator {
     this.maxDelayMs = Math.max(0, options.maxDelayMs ?? 30000);
     this.deadlineMs = options.deadlineMs;
     this.maxTotalBudget = options.maxTotalBudget;
-    this.reservedForFraming = Math.max(0, options.reservedForFraming ?? 2);
+    this.protectedComparisonBudget = Math.max(
+      0,
+      options.protectedComparisonBudget ??
+        DEFAULT_PRODUCTION_BUDGET_CONFIG.protectedComparisonBudget,
+    );
+    this.reservedForFraming = Math.max(
+      0,
+      options.reservedForFraming ?? DEFAULT_PRODUCTION_BUDGET_CONFIG.reservedForFraming,
+    );
     this.maxRequestsPerWindow = options.maxRequestsPerWindow;
     this.rollingWindowMs = Math.max(1000, options.rollingWindowMs ?? 60000);
     this.sharedLimiter = options.sharedLimiter;
@@ -283,13 +284,39 @@ export class ProviderBudgetCoordinator {
   }
 
   /**
+   * Returns whether a preliminary request (e.g. claim extraction, query gen)
+   * can be afforded without encroaching on protected comparisons and framing.
+   */
+  canAffordPreliminary(): boolean {
+    if (this.maxTotalBudget === undefined) return true;
+    const remaining = this.maxTotalBudget - this.telemetry.physicalAttempts;
+    return remaining > this.protectedComparisonBudget + this.reservedForFraming;
+  }
+
+  /**
+   * Returns whether a factual comparison request can be afforded
+   * without depleting the budget reserved for statement framing.
+   */
+  canAffordComparison(): boolean {
+    if (this.maxTotalBudget === undefined) return true;
+    const remaining = this.maxTotalBudget - this.telemetry.physicalAttempts;
+    return remaining > this.reservedForFraming;
+  }
+
+  /**
    * Returns whether a non-critical request (e.g. additional atomic comparison)
    * can be afforded without depleting the budget reserved for high-value stages.
    */
   canAffordNonCritical(): boolean {
-    if (this.maxTotalBudget === undefined) return true;
-    const remaining = this.maxTotalBudget - this.telemetry.physicalAttempts;
-    return remaining > this.reservedForFraming;
+    return this.canAffordComparison();
+  }
+
+  /**
+   * Returns remaining physical request budget if configured.
+   */
+  getRemainingBudget(): number | undefined {
+    if (this.maxTotalBudget === undefined) return undefined;
+    return Math.max(0, this.maxTotalBudget - this.telemetry.physicalAttempts);
   }
 
   private async sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
@@ -451,8 +478,20 @@ export class ProviderBudgetCoordinator {
       );
     }
 
-    // 2. Budget reservation enforcement for non-critical requests
-    if (priority === 'NORMAL' && this.maxTotalBudget !== undefined) {
+    // 2. Budget reservation enforcement based on priority
+    if (priority === 'PRELIMINARY' && this.maxTotalBudget !== undefined) {
+      if (!this.canAffordPreliminary()) {
+        const remaining = this.maxTotalBudget - this.telemetry.physicalAttempts;
+        this.telemetry.budgetExclusions++;
+        this.telemetry.blockedRequests++;
+        throw new BudgetReservedError(
+          `Preliminary request skipped: remaining provider budget (${remaining}) is reserved to protect factual comparisons (${this.protectedComparisonBudget}) and framing synthesis (${this.reservedForFraming}).`,
+        );
+      }
+    } else if (
+      (priority === 'NORMAL' || priority === 'COMPARISON') &&
+      this.maxTotalBudget !== undefined
+    ) {
       const remaining = this.maxTotalBudget - this.telemetry.physicalAttempts;
       if (remaining <= this.reservedForFraming) {
         this.telemetry.budgetExclusions++;
@@ -611,6 +650,20 @@ export class ProviderBudgetCoordinator {
             throw new BudgetExhaustedError(
               `Retry aborted: total request budget of ${this.maxTotalBudget} physical attempts reached.`,
             );
+          }
+
+          // Check if preliminary retry would encroach on protected comparison budget
+          if (priority === 'PRELIMINARY' && this.maxTotalBudget !== undefined) {
+            const remaining = this.maxTotalBudget - this.telemetry.physicalAttempts;
+            if (remaining <= this.protectedComparisonBudget + this.reservedForFraming) {
+              this.telemetry.budgetExclusions++;
+              this.telemetry.blockedRequests++;
+              this.telemetry.failedOperations++;
+              this.telemetry.failedRequests = this.telemetry.failedOperations;
+              throw new BudgetReservedError(
+                `Preliminary retry aborted: remaining provider budget (${remaining}) is reserved for protected comparisons (${this.protectedComparisonBudget}) and framing (${this.reservedForFraming}).`,
+              );
+            }
           }
 
           // Determine backoff delay respecting RetryInfo / Retry-After if provided

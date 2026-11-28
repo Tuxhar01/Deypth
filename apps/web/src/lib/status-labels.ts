@@ -122,7 +122,8 @@ export const VERIFICATION_STATUS_META: Record<
 > = {
   EXACT_MATCH_VERIFIED: {
     label: 'Exact Match Verified',
-    description: 'Byte-for-byte exact character match against the preserved source snapshot.',
+    description:
+      'Character-exact text-span match aligned to UTF-16 code-unit offsets within the preserved source snapshot.',
     isVerified: true,
   },
   NORMALIZED_MATCH_VERIFIED: {
@@ -172,7 +173,7 @@ export const VERIFICATION_STATUS_META: Record<
  * Human-readable mapping for investigation outcome status.
  */
 export const INVESTIGATION_STATUS_META: Record<
-  'COMPLETED' | 'INSUFFICIENT_EVIDENCE' | 'PARTIAL_FAILURE' | 'FAILED',
+  'COMPLETED' | 'INSUFFICIENT_EVIDENCE' | 'EVALUATION_INCOMPLETE' | 'PARTIAL_FAILURE' | 'FAILED',
   { label: string; description: string; variant: 'success' | 'warning' | 'info' | 'danger' }
 > = {
   COMPLETED: {
@@ -190,8 +191,14 @@ export const INVESTIGATION_STATUS_META: Record<
   INSUFFICIENT_EVIDENCE: {
     label: 'Insufficient Verifiable Evidence',
     description:
-      'Searches executed, but independent sources did not yield corroborating or refuting quotations.',
+      'Evidence sources were retrieved and evaluated, but independent quotations did not confirm or refute the claim.',
     variant: 'info',
+  },
+  EVALUATION_INCOMPLETE: {
+    label: 'Evaluation Incomplete (Provider Budget Cap)',
+    description:
+      'Claims and sources were discovered, but evidence comparisons could not be completed within the allocated provider quota.',
+    variant: 'warning',
   },
   FAILED: {
     label: 'Investigation Failed',

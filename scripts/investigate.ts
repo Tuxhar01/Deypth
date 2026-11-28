@@ -5,8 +5,8 @@ import { Pool } from 'pg';
 import { InvestigationPipeline, type InvestigationPipelineOptions } from '@ghostwriter/pipeline';
 import {
   createSearchProvider,
-  DEFAULT_PRODUCTION_BUDGET_CONFIG,
   GeminiLLMProvider,
+  loadValidatedBudgetConfig,
   MockContentFetchProvider,
   MockLLMProvider,
   MockSearchProvider,
@@ -118,25 +118,15 @@ EXAMPLES:
     }
   }
 
+  const budgetConfig = loadValidatedBudgetConfig(process.env);
   const pipelineOptions: InvestigationPipelineOptions = {
     dbClient,
-    maxTotalBudget: process.env['MAX_TOTAL_BUDGET']
-      ? Number(process.env['MAX_TOTAL_BUDGET'])
-      : useMock
-        ? undefined
-        : DEFAULT_PRODUCTION_BUDGET_CONFIG.maxTotalBudget,
-    reservedForFraming: process.env['RESERVED_FOR_FRAMING']
-      ? Number(process.env['RESERVED_FOR_FRAMING'])
-      : DEFAULT_PRODUCTION_BUDGET_CONFIG.reservedForFraming,
-    maxRequestsPerWindow: process.env['MAX_RPM']
-      ? Number(process.env['MAX_RPM'])
-      : useMock
-        ? undefined
-        : DEFAULT_PRODUCTION_BUDGET_CONFIG.maxRequestsPerWindow,
-    rollingWindowMs: DEFAULT_PRODUCTION_BUDGET_CONFIG.rollingWindowMs,
-    investigationTimeoutMs: process.env['INVESTIGATION_TIMEOUT_MS']
-      ? Number(process.env['INVESTIGATION_TIMEOUT_MS'])
-      : DEFAULT_PRODUCTION_BUDGET_CONFIG.investigationTimeoutMs,
+    maxTotalBudget: useMock ? undefined : budgetConfig.maxTotalBudget,
+    protectedComparisonBudget: useMock ? undefined : budgetConfig.protectedComparisonBudget,
+    reservedForFraming: budgetConfig.reservedForFraming,
+    maxRequestsPerWindow: useMock ? undefined : budgetConfig.maxRequestsPerWindow,
+    rollingWindowMs: budgetConfig.rollingWindowMs,
+    investigationTimeoutMs: budgetConfig.investigationTimeoutMs,
   };
 
   if (useMock) {
@@ -151,7 +141,16 @@ EXAMPLES:
           };
         }
         if (prompt.includes('targeted, neutral web search queries')) {
-          return { queries: ['Eiffel Tower location history Paris'] };
+          const claimIdMatches = Array.from(prompt.matchAll(/ID:\s*([a-f0-9-]+)/gi)).map(
+            (m) => m[1]!,
+          );
+          return {
+            queries: ['Eiffel Tower location history Paris'],
+            claims: claimIdMatches.map((id) => ({
+              claimId: id,
+              queries: ['Eiffel Tower location history Paris'],
+            })),
+          };
         }
         if (prompt.includes('forensic evidence comparison agent')) {
           const isTokyoMove =

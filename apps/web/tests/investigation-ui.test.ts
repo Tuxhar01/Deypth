@@ -218,8 +218,8 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
     expect(html).toContain('3. HTTPS Snapshots');
     expect(html).toContain('4. AI Comparison');
     expect(html).toContain('5. Deterministic Verification');
-    expect(html).toContain('Typical Latency:');
-    expect(html).toContain('20–45 seconds');
+    expect(html).toContain('Investigation Execution:');
+    expect(html).toContain('Verification duration varies depending on the number of atomic claims');
     expect(html).toContain('deadline-warning');
     expect(html).toContain('Cancel Waiting');
     expect(html).toContain('aborts waiting in this browser session');
@@ -271,7 +271,7 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
     expect(html).toContain(mockCitation.spanHashSha256);
     expect(html).toContain('Deterministic Verification:');
     expect(html).toContain(
-      'Byte-for-byte exact character match against the preserved source snapshot.',
+      'Character-exact text-span match aligned to UTF-16 code-unit offsets within the preserved source snapshot.',
     );
   });
 

@@ -36,14 +36,13 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
       const textToCopy = [
         `DEYPTH INVESTIGATION REPORT`,
         `Generated: ${response.generatedAt}`,
-        `Submitted Claim: "${response.submittedText}"`,
+        `Submitted Statement: "${response.submittedText}"`,
         `Status: ${response.status}`,
-        `Factual Assessment: ${factualMeta?.label ?? primaryClaim?.factualStatus ?? 'N/A'} (${primaryClaim?.factualStatus ?? 'N/A'})`,
-        `Framing Assessment: ${framingMeta?.label ?? primaryClaim?.framingStatus ?? 'N/A'} (${primaryClaim?.framingStatus ?? 'N/A'})`,
+        `Extracted Claims: ${response.claims.length}`,
         `Sources Retrieved: ${response.sources.length}`,
-        response.evidenceCoverage?.isBudgetExhausted
-          ? `Evidence Coverage: Partial (${response.evidenceCoverage.evaluatedSources}/${response.evidenceCoverage.totalDiscoveredSources} evaluated, ${response.evidenceCoverage.skippedComparisons} omitted)`
-          : 'Evidence Coverage: 100% Complete',
+        response.evidenceCoverage
+          ? `Evidence Coverage: ${response.evidenceCoverage.evaluatedSources}/${response.evidenceCoverage.totalDiscoveredSources} sources evaluated (${response.evidenceCoverage.skippedComparisons} comparisons omitted)`
+          : `Evidence Coverage: ${response.sources.length}/${response.sources.length} sources evaluated`,
         `Verified Citations: ${response.citations.length}`,
         `Evidence Sufficient: ${response.hasSufficientEvidence ? 'Yes' : 'No'}`,
         `Duration: ${durationSec}s`,
@@ -119,6 +118,15 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
           </div>
         )}
 
+        {response.status === 'EVALUATION_INCOMPLETE' && (
+          <div className="budget-coverage-warning-box" role="alert">
+            <p className="warning-title">Evaluation Incomplete Notice:</p>
+            <p className="warning-text">
+              {`The investigation discovered ${response.claims.length} claim(s) and retrieved ${response.sources.length} independent source(s), but evidence comparison could not be completed within the allocated provider quota. Claims remain unverified. No ungrounded conclusions were synthesized.`}
+            </p>
+          </div>
+        )}
+
         {response.evidenceCoverage?.isBudgetExhausted && (
           <div className="budget-coverage-warning-box" role="status">
             <p className="warning-title">Partial Evidence Coverage (Budget Limit):</p>
@@ -141,34 +149,36 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
             </div>
 
             {/* Assessment Hierarchy Highlights */}
-            {primaryClaim && (
-              <div className="assessment-hierarchy-strip">
-                <div className="hierarchy-claim-preview">
-                  <span className="hierarchy-label">Investigated Claim:</span>
-                  <p className="hierarchy-claim-text">&ldquo;{primaryClaim.claimText}&rdquo;</p>
+            <div className="assessment-hierarchy-strip">
+              <div className="hierarchy-claim-preview">
+                <span className="hierarchy-label">Investigated Statement:</span>
+                <p className="hierarchy-claim-text">&ldquo;{response.submittedText}&rdquo;</p>
+              </div>
+              <div className="hierarchy-verdict-badges">
+                <div className="hierarchy-badge-item">
+                  <span className="hierarchy-sublabel">Extracted Claims:</span>
+                  <span className="badge-status badge-info">
+                    {`${response.claims.length} Claim${response.claims.length === 1 ? '' : 's'}`}
+                  </span>
                 </div>
-                <div className="hierarchy-verdict-badges">
+                {primaryClaim && (
                   <div className="hierarchy-badge-item">
-                    <span className="hierarchy-sublabel">Factual Accuracy:</span>
+                    <span className="hierarchy-sublabel">Primary Claim Status:</span>
                     <span className={`badge-status badge-${factualMeta?.variant ?? 'neutral'}`}>
                       {factualMeta?.label ?? primaryClaim.factualStatus}
                     </span>
                   </div>
-                  <div className="hierarchy-badge-item">
-                    <span className="hierarchy-sublabel">Context &amp; Framing:</span>
-                    <span className={`badge-status badge-${framingMeta?.variant ?? 'neutral'}`}>
-                      {framingMeta?.label ?? primaryClaim.framingStatus}
-                    </span>
-                  </div>
-                  <div className="hierarchy-badge-item">
-                    <span className="hierarchy-sublabel">Evidence Verified:</span>
-                    <span className="badge-status badge-info">
-                      {`${response.citations.length} Citation${response.citations.length === 1 ? '' : 's'} / ${response.sources.length} Source${response.sources.length === 1 ? '' : 's'}`}
-                    </span>
-                  </div>
+                )}
+                <div className="hierarchy-badge-item">
+                  <span className="hierarchy-sublabel">Evidence Verified:</span>
+                  <span className="badge-status badge-info">
+                    {response.evidenceCoverage
+                      ? `${response.citations.length} Citations / ${response.evidenceCoverage.evaluatedSources} of ${response.evidenceCoverage.totalDiscoveredSources} Sources Evaluated`
+                      : `${response.citations.length} Citations / ${response.sources.length} Sources`}
+                  </span>
                 </div>
               </div>
-            )}
+            </div>
 
             <p className="summary-paragraph">{response.summary}</p>
           </div>
@@ -305,8 +315,8 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
                 {`Verified Evidence Citations (${response.citations.length})`}
               </h3>
               <p className="section-subtitle">
-                Every quotation below is deterministically verified byte-by-byte against its
-                preserved snapshot:
+                Every quotation below is deterministically verified character-by-character against
+                its preserved source snapshot:
               </p>
             </div>
 
@@ -325,9 +335,10 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
               <div className="no-citations-card">
                 <p className="no-citations-title">Zero Verified Citations</p>
                 <p className="no-citations-text">
-                  No exact or normalized quotation spans could be deterministically verified for
-                  this claim from the retrieved sources. Deypth never fabricates citations when
-                  corroboration is missing.
+                  {response.status === 'EVALUATION_INCOMPLETE' ||
+                  (response.evidenceCoverage && response.evidenceCoverage.evaluatedSources === 0)
+                    ? 'Evidence comparison was omitted or incomplete due to provider budget constraints. Retrieved sources were not evaluated for quotations.'
+                    : 'No exact or normalized quotation spans could be deterministically verified for this claim from the retrieved sources. Deypth never fabricates citations when corroboration is missing.'}
                 </p>
               </div>
             )}
