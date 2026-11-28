@@ -1,158 +1,200 @@
-# Deypth — Production Deployment Guide & Operations Manual
+# Deypth — Zero-Cost Production Deployment Guide & Operations Manual
 
-## 1. Overview & Architecture
+## 1. Overview & Zero-Cost Architecture
 
-Deypth is an epistemic verification engine deployed as a single-instance Node.js web application built on Next.js 15 (standalone-compatible), React 19, and PostgreSQL 16. It operates either in persistent mode (when PostgreSQL is connected) or in transient non-persisted mode (using memory-backed execution).
+Deypth is an epistemic verification engine deployed as a single-instance Node.js web application built on Next.js 15, React 19, and TypeScript.
 
----
+### Mandatory Deployment Constraint: Strictly ₹0 / $0
 
-## 2. Environment Variables Configuration
+The application is certified for deployment without purchasing hosting, custom domains, managed databases, or paid API subscriptions:
 
-| Variable                     | Required | Default                 | Description                                                                                                           |
-| ---------------------------- | -------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `NODE_ENV`                   | Yes      | `production`            | Node.js execution environment (`production` / `development` / `test`).                                                |
-| `PORT`                       | Optional | `3000`                  | HTTP port on which the web server binds.                                                                              |
-| `GEMINI_API_KEY`             | Optional | None                    | Google Gemini API key (e.g. Gemini 3.1 Flash-Lite). Required for live investigations.                                 |
-| `GEMINI_MODEL`               | Optional | `gemini-3.1-flash-lite` | Gemini model identifier used for extraction, comparison, and framing.                                                 |
-| `SEARCH_PROVIDER`            | Optional | `auto`                  | Search backend: `tavily`, `brave`, `serper`, or `mock`.                                                               |
-| `TAVILY_API_KEY`             | Optional | None                    | Tavily search API key (preferred web search provider).                                                                |
-| `BRAVE_SEARCH_API_KEY`       | Optional | None                    | Brave Search API key (alternative web search provider).                                                               |
-| `SERPER_API_KEY`             | Optional | None                    | Google Serper API key (alternative web search provider).                                                              |
-| `DATABASE_URL`               | Optional | None                    | PostgreSQL connection string (`postgresql://user:pass@host:5432/dbname`). If omitted, app operates in transient mode. |
-| `DB_MAX_CONNECTIONS`         | Optional | `5`                     | Maximum active pool connections allocated to PostgreSQL.                                                              |
-| `DB_SSL`                     | Optional | `false`                 | Set to `true` to enable TLS connection with `rejectUnauthorized: false`.                                              |
-| `DEMO_ACCESS_KEY`            | Optional | None                    | When set, restricts POST investigation access to requests providing this access key.                                  |
-| `MAX_PROCESS_INVESTIGATIONS` | Optional | `25`                    | Maximum investigation allowance per process lifecycle to guard provider quotas.                                       |
-| `TRUST_PROXY_HOPS`           | Optional | `0`                     | Number of trusted reverse-proxy hops for client IP extraction (`x-forwarded-for`).                                    |
+- **Primary Hosting**: **Render Free Web Service** (Permanent $0/mo, no credit card required).
+- **Fallback Hosting**: **Railway Free Trial** (30-day $5 trial credit, no credit card required).
+- **Public Ingress**: Platform-provided HTTPS subdomain (`*.onrender.com` or `*.up.railway.app`).
+- **Persistence**: **Transient In-Memory Mode** (`DATABASE_URL` unset). Full evidence extraction, snapshot hashing, and UTF-16 span verification execute entirely in memory.
+- **AI & Search Providers**: Free-tier Google Gemini (`gemini-3.1-flash-lite`, 15 RPM / 1,500 RPD) and free-tier Google Serper (2,500 free queries) or Tavily (1,000 free searches/mo).
+- **Single-Concurrency Rule**: Maximum **1 active live investigation** per instance to protect free compute and memory ceilings.
 
 ---
 
-## 3. Database Setup & Migrations
+## 2. Complete Environment Variables Specification
 
-Deypth requires PostgreSQL 14+ (PostgreSQL 16 recommended).
+| Variable                        | Required         | Default                      | Description                                                                                                                                 |
+| :------------------------------ | :--------------- | :--------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------ |
+| `NODE_ENV`                      | **Yes**          | `production`                 | Node.js execution environment (`production` / `development` / `test`).                                                                      |
+| `PORT`                          | Optional         | `3000` (or platform `$PORT`) | Port on which the HTTP server binds (e.g. 10000 on Render).                                                                                 |
+| `NEXT_PUBLIC_APP_URL`           | Optional         | `http://localhost:3000`      | Canonical public base URL (e.g. `https://deypth-web.onrender.com`).                                                                         |
+| `DEMO_ACCESS_KEY`               | **Yes (Prod)**   | None                         | **Mandatory in production**. Passkey protecting `POST /api/investigations`. Callers provide `x-demo-access-key` header or use the UI modal. |
+| `GEMINI_API_KEY`                | **Yes (Live)**   | None                         | Google Gemini API key (Google AI Studio free tier).                                                                                         |
+| `GEMINI_MODEL`                  | Optional         | `gemini-3.1-flash-lite`      | Gemini model identifier used for extraction, comparison, and framing.                                                                       |
+| `SERPER_API_KEY`                | **Yes (Search)** | None                         | Google Serper API key (primary recommended free search provider: 2,500 free searches).                                                      |
+| `TAVILY_API_KEY`                | Optional         | None                         | Tavily search API key (alternative free provider: 1,000 free searches/mo).                                                                  |
+| `BRAVE_SEARCH_API_KEY`          | Optional         | None                         | Brave search API key (alternative web search provider).                                                                                     |
+| `MAX_CONCURRENT_INVESTIGATIONS` | Optional         | `1`                          | Maximum simultaneous live investigations admitted per container (Default: `1` for free tier).                                               |
+| `MAX_PROCESS_INVESTIGATIONS`    | Optional         | `25`                         | Maximum total investigations allowed for the lifetime of a single container process. Guards upstream provider quota.                        |
+| `INVESTIGATION_DEADLINE_MS`     | Optional         | `110000`                     | Pipeline execution deadline in milliseconds (110s). Service deadline is 115s; Next.js route maxDuration is 120s.                            |
+| `MAX_TOTAL_BUDGET`              | Optional         | `19`                         | Maximum physical HTTP attempts allocated to a single investigation (Default: 19).                                                           |
+| `PROTECTED_COMPARISON_BUDGET`   | Optional         | `8`                          | Physical HTTP attempts strictly protected for factual evidence comparisons (Default: 8).                                                    |
+| `RESERVED_FOR_FRAMING`          | Optional         | `3`                          | Physical HTTP attempts reserved for document-level framing synthesis (Default: 3).                                                          |
+| `MAX_RPM`                       | Optional         | `4`                          | Coordinated rolling-window request rate limiter pacing Gemini calls.                                                                        |
+| `COMPARISON_CONCURRENCY`        | Optional         | `2`                          | Maximum concurrent comparison calls to Gemini.                                                                                              |
+| `MAX_COMPARISONS_PER_CLAIM`     | Optional         | `4`                          | Maximum source comparisons evaluated per atomic claim.                                                                                      |
+| `TRUST_PROXY`                   | Optional         | `false`                      | Set to `true` ONLY behind a verified stripping proxy. Default: `false`.                                                                     |
+| `TRUSTED_PROXY_HOPS`            | Optional         | `1`                          | Number of trusted reverse-proxy hops for client IP extraction (`x-forwarded-for`).                                                          |
+| `DATABASE_URL`                  | Optional         | None                         | PostgreSQL connection string. **Leave unset** for initial zero-cost transient release.                                                      |
 
-### A. Dedicated Test / Production Database Provisioning
+---
 
-Run the following SQL commands as a PostgreSQL superuser (`postgres`):
+## 3. Step-by-Step Render Free Web Service Deployment
 
-```sql
--- 1. Create a dedicated database for Deypth
-CREATE DATABASE deypth_db;
+### Step 1: Generate a Cryptographically Secure Demo Access Key
 
--- 2. Create a restricted application user
-CREATE USER deypth_app WITH PASSWORD 'replace_with_strong_password_here';
-
--- 3. Grant schema ownership and privileges
-GRANT ALL PRIVILEGES ON DATABASE deypth_db TO deypth_app;
-\c deypth_db
-GRANT ALL ON SCHEMA public TO deypth_app;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO deypth_app;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO deypth_app;
-```
-
-### B. Migration Execution
-
-Run migrations using the root CLI runner:
+Run locally in your terminal:
 
 ```bash
-# Set database connection string in your environment
-export DATABASE_URL="postgresql://deypth_app:replace_with_strong_password_here@localhost:5432/deypth_db"
-
-# Execute idempotent forward migrations (001, 002, 003)
-pnpm migrate
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
+Save this key. It will be configured as `DEMO_ACCESS_KEY` in the Render dashboard.
+
+### Step 2: Create Web Service on Render
+
+1. Log into [Render Dashboard](https://dashboard.render.com/) (sign up with GitHub; **no credit card required**).
+2. Click **New +** $\rightarrow$ **Web Service**.
+3. Select **Build and deploy from a Git repository** and connect your Deypth repository.
+4. Configure service settings:
+   - **Name**: `deypth-web`
+   - **Region**: `Oregon (US West)` or nearest region.
+   - **Branch**: `master`
+   - **Root Directory**: (Leave blank — repository root).
+   - **Runtime**: `Node`
+   - **Build Command**: `pnpm install --frozen-lockfile && pnpm --filter @ghostwriter/web build`
+   - **Start Command**: `pnpm --filter @ghostwriter/web start -H 0.0.0.0 -p $PORT`
+   - **Instance Type**: **Free** (512 MB RAM, 0.1 CPU, $0/month).
+
+### Step 3: Configure Environment Variables
+
+Under the **Environment Variables** section, add:
+
+- `NODE_ENV`: `production`
+- `DEMO_ACCESS_KEY`: _(paste the 64-character hex key generated in Step 1)_
+- `GEMINI_API_KEY`: _(paste your Google AI Studio API key)_
+- `GEMINI_MODEL`: `gemini-3.1-flash-lite`
+- `SERPER_API_KEY`: _(paste your Serper API key)_
+- `MAX_CONCURRENT_INVESTIGATIONS`: `1`
+- `MAX_PROCESS_INVESTIGATIONS`: `25`
+- `INVESTIGATION_DEADLINE_MS`: `110000`
+- `TRUST_PROXY`: `false`
+
+_(Note: Do NOT set `DATABASE_URL`; leave it omitted to enable zero-cost transient mode)._
+
+### Step 4: Deploy and Verify
+
+Click **Create Web Service**. Render's build pipeline (providing 8 GB RAM) will install dependencies and compile Next.js.
+
 ---
 
-## 4. Single-Instance Hosting Requirements
+## 4. Post-Deployment Verification & Smoke Tests
 
-1. **In-Memory Concurrency & Rate Limiting:**
-   - Deypth implements in-process token-bucket rate limiting (`SharedProviderLimiter` / `ProviderBudgetCoordinator`) and an in-memory active investigation concurrency ceiling (maximum 2 simultaneous live pipelines per process).
-   - In a multi-instance (horizontally scaled) deployment without Redis, independent instances would each consume provider quota and could exceed upstream Gemini RPM limits (15 RPM / 4 RPM effective safe pacing).
-   - Therefore, Deypth is designed and certified for **single-instance container deployment** (e.g. Railway, Render, Fly.io, or dedicated VPS).
+Once Render marks the service **Live** at `https://<service-name>.onrender.com`:
 
-2. **Process Lifecycle Quota:**
-   - To guard against accidental quota exhaustion under free/tier-1 provider keys, `DEFAULT_MAX_PROCESS_INVESTIGATIONS = 25`.
-   - The limit is derived from provider allowances: under Gemini free tier (1,500 requests/day, 15 RPM), each investigation dispatches up to 19 coordinated model requests (with 3 attempts reserved for framing). A single container running up to 25 investigations consumes at most ~475 requests, comfortably within free tier and daily quotas.
-   - When 25 investigations have run, the server returns HTTP 429 `GLOBAL_ALLOWANCE_EXHAUSTED` (without a misleading `Retry-After` header, since the quota is process-local and resets only upon process restart).
-   - This quota resets upon container/process restart.
+### 1. Health Endpoint Smoke Check
 
----
-
-## 5. Trusted Proxy Configuration & Client IP Identification
-
-Deypth inspects client IP addresses for local rate limiting (maximum 10 requests per 5 minutes per client IP).
-
-### Proxy Policies:
-
-1. **Direct Connection / No Proxy (`TRUST_PROXY_HOPS=0`):**
-   - The server inspects the socket remote address directly.
-   - Client-provided headers (`X-Forwarded-For`, `X-Real-IP`) are strictly ignored to prevent client IP spoofing.
-2. **Reverse Proxy Deployment (`TRUST_PROXY_HOPS=1`):**
-   - When deployed behind Cloudflare, Nginx, Railway, or AWS ALB, set `TRUST_PROXY_HOPS=1`.
-   - The server strips the rightmost proxy hop and uses the verified client IP.
-
----
-
-## 6. Cascading Deadlines & HTTP Timeout Requirements
-
-Investigation involves multi-stage web search, HTTPS snapshot retrieval, verbatim span extraction, and document-level framing synthesis. Because network retrieval and LLM reasoning take time, Deypth enforces a strict cascading deadline architecture:
-
+```bash
+curl -i https://<service-name>.onrender.com/api/health
 ```
-Browser Client Timeout:          125 seconds
-  └─ Route Handler (maxDuration): 120 seconds
-       └─ Service Deadline:       115 seconds
-            └─ Core Pipeline:     110 seconds
-                 └─ Coordinator:  110 seconds
+
+**Expected Response**:
+
+- HTTP `200 OK`
+- Body: `{"status":"healthy","service":"deypth-web","version":"0.1.0","uptimeSeconds":...,"database":"transient"}`
+
+### 2. Unauthorized Investigation Rejection Test
+
+```bash
+curl -i -X POST https://<service-name>.onrender.com/api/investigations \
+  -H "Content-Type: application/json" \
+  -d '{"text":"The Apollo 11 mission landed humans on the Moon in July 1969."}'
 ```
 
-### Reverse Proxy & Ingress Requirements:
+**Expected Response**:
 
-- Any upstream reverse proxy (Cloudflare, Nginx, Caddy, AWS ALB) MUST have its request read timeout set to **at least 130 seconds** (`proxy_read_timeout 130s;`).
-- Deployments on Vercel Hobby tier (10-second limit) will fail with 504 Gateway Timeout. A long-running Node.js host (Railway, Render, Fly.io, Docker) is required.
+- HTTP `401 Unauthorized`
+- Body: `{"error":"DEMO_ACCESS_REQUIRED","message":"A valid demo access key is required to use this service.","requestId":"..."}`
+- **Security Guarantee**: Verifies that unauthorized requests are blocked before consuming any Gemini or search quota.
+
+### 3. Authorized Investigation Smoke Check
+
+```bash
+curl -i -X POST https://<service-name>.onrender.com/api/investigations \
+  -H "Content-Type: application/json" \
+  -H "x-demo-access-key: YOUR_DEMO_ACCESS_KEY" \
+  -d '{"text":"The Apollo 11 mission landed humans on the Moon in July 1969."}'
+```
+
+**Expected Response**:
+
+- HTTP `200 OK`
+- Body contains verified claims, exact-match citations with SHA-256 snapshot hashes, and factual status.
 
 ---
 
-## 7. Health Endpoint Behavior
+## 5. Free-Tier Operational Policies & Behaviors
 
-`GET /api/health` provides public liveness and readiness monitoring:
+### A. Inactivity Spin-Down & Cold Starts
 
-- Returns HTTP 200 with minimal telemetry:
-  ```json
-  {
-    "status": "healthy",
-    "service": "deypth-web",
-    "version": "0.1.0",
-    "timestamp": "2026-11-27T17:40:00.000Z",
-    "uptimeSeconds": 1420,
-    "database": "connected"
-  }
+- Render Free instances **sleep after 15 minutes of inactivity**.
+- The first visitor after sleep will experience a **30–50 second cold start** while Render spins up the container.
+- Once the page loads in the browser, the container is active. Live investigations submitted from the active tab execute immediately without cold-start latency.
+
+### B. In-Memory Quota & Counter Reset
+
+- Process allowances (`MAX_PROCESS_INVESTIGATIONS=25`) and IP rate limits (`10 reqs / 5 min`) are stored in container memory.
+- When Render restarts or spins down the container due to inactivity, these in-memory counters reset.
+- This is a defense-in-depth safety ceiling to guard upstream free keys, not a persistent billing system.
+
+### C. Monthly Free Quota Monitoring
+
+- Google Gemini Free: 15 RPM, 1,500 requests/day.
+- Google Serper Free: 2,500 total queries.
+- Render Free Bandwidth: 100 GB/month.
+- To prevent unexpected service suspension, monitor usage in your respective provider dashboards.
+- **Strictly ₹0 Prohibition**: Under no circumstances should automatic paid upgrades or billing credit cards be added to hosting or provider accounts.
+
+---
+
+## 6. Fallback Environment: Railway Free Trial
+
+If Render Free is unavailable, deploy to Railway Free Trial:
+
+1. Log into [Railway.app](https://railway.app/) (**no credit card required** for initial 30-day $5 credit).
+2. Click **New Project** $\rightarrow$ **Deploy from GitHub repo**.
+3. Railway automatically detects `pnpm` and Next.js via Nixpacks.
+4. Set the exact same environment variables in the Railway dashboard.
+5. Railway provisions an automatic `*.up.railway.app` HTTPS domain.
+6. _Limitation_: Railway trial credits expire after 30 days.
+
+---
+
+## 7. Rollback & Troubleshooting Procedures
+
+### A. Deployment Rollback
+
+- In Render Dashboard: navigate to **Deploys** tab $\rightarrow$ select the previous successful build $\rightarrow$ click **Rollback to this deploy**.
+- In Git: revert changes on `master` and push to trigger automated redeployment:
+  ```bash
+  git revert HEAD
+  git push origin master
   ```
-- `database` field accurately reflects verified PostgreSQL connectivity (`connected`, `transient`, or `error`).
-- Internal capacity metrics, active concurrency counters, process quotas, and stage deadlines are strictly excluded from public responses to prevent telemetry leakage.
-- Responses carry `Cache-Control: no-store, no-cache, must-revalidate`.
 
----
+### B. Troubleshooting Common Issues
 
-## 8. Private Report Access & Secret Handling
-
-1. **Report Access Tokens:**
-   - Every live investigation generates a 64-character cryptographically random access token (`reportAccessToken`).
-   - The SHA-256 hash (`accessTokenHash`) is stored in the database `metadata` JSONB column. Plaintext tokens are never stored in the database.
-   - Authorized creators receive the token in the initial POST response.
-   - Subsequent retrieval via `GET /api/investigations/[id]` requires either `x-report-access-token: <token>` or `Authorization: Bearer <token>`.
-   - Requests without a valid token receive HTTP 401 `UNAUTHORIZED` or HTTP 403 `FORBIDDEN`.
-   - Private responses carry `Cache-Control: private, no-store, no-cache, must-revalidate`.
-2. **Demonstration Gallery Access:**
-   - Curated demonstration reports (`d0000001-...` through `d0000004-...`) are public offline fixtures and bypass token checks.
-   - They carry `Cache-Control: public, max-age=3600, stale-while-revalidate=86400`.
-3. **Demo Access Key:**
-   - Stored in browser `sessionStorage` (cleared on tab close). Never logged or rendered in public bundles.
-
----
-
-## 9. Known Limitations
-
-1. **Process-Local Quotas:** Process allowances and rolling-window rate limits do not persist across server restarts.
-2. **Experimental Framing:** Statement-level contextual framing synthesis is labeled experimental and requires authoritative source excerpts within exposure windows.
-3. **Transient Mode:** If `DATABASE_URL` is omitted, Deypth operates in transient mode where completed investigations are returned in the response but not persisted to a database.
+1. **HTTP 503 `CONFIGURATION_ERROR`**:
+   - Cause: `DEMO_ACCESS_KEY`, `GEMINI_API_KEY`, or search key is missing in the Render dashboard.
+   - Solution: Verify that all required environment variables are set in Render Dashboard $\rightarrow$ Environment.
+2. **HTTP 503 `SERVER_BUSY`**:
+   - Cause: Another live investigation is currently running (`MAX_CONCURRENT_INVESTIGATIONS=1`).
+   - Solution: Wait 15–30 seconds and retry.
+3. **HTTP 429 `GLOBAL_ALLOWANCE_EXHAUSTED`**:
+   - Cause: The container has reached 25 total investigations.
+   - Solution: In Render Dashboard, click **Manual Deploy** $\rightarrow$ **Restart Service** to reset the allowance.

@@ -1,0 +1,40 @@
+services:
+  - type: web
+    name: deypth-web
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: pnpm install --frozen-lockfile && pnpm --filter @ghostwriter/web build
+    startCommand: pnpm --filter @ghostwriter/web start -H 0.0.0.0 -p $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MAX_CONCURRENT_INVESTIGATIONS
+        value: '1'
+      - key: MAX_PROCESS_INVESTIGATIONS
+        value: '25'
+      - key: DEMO_ACCESS_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.1-flash-lite
+      - key: SERPER_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: TRUST_PROXY
+        value: 'false'
+      - key: TRUSTED_PROXY_HOPS
+        value: '1'
+      - key: MAX_TOTAL_BUDGET
+        value: '19'
+      - key: PROTECTED_COMPARISON_BUDGET
+        value: '8'
+      - key: RESERVED_FOR_FRAMING
+        value: '3'
+      - key: MAX_RPM
+        value: '4'
+      - key: INVESTIGATION_DEADLINE_MS
+        value: '110000'

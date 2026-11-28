@@ -178,15 +178,39 @@ export function checkClientThrottle(ip: string): { allowed: boolean; retryAfterS
   return { allowed: true };
 }
 
-export function validateDemoAccess(demoKey?: string): boolean {
-  const configuredKey = process.env['DEMO_ACCESS_KEY'];
-  if (!configuredKey || configuredKey.trim() === '') {
-    return true; // No key configured in environment, open access
-  }
-  if (!demoKey) {
+export function timingSafeKeyCompare(provided: string, expected: string): boolean {
+  const bufA = Buffer.from(provided);
+  const bufB = Buffer.from(expected);
+  if (bufA.length !== bufB.length) {
+    // Perform dummy comparison of identical buffers to mitigate timing delta
+    crypto.timingSafeEqual(bufB, bufB);
     return false;
   }
-  return demoKey === configuredKey;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+export interface DemoAccessValidationResult {
+  allowed: boolean;
+  reason: 'ALLOWED' | 'UNCONFIGURED_IN_PRODUCTION' | 'KEY_REQUIRED' | 'KEY_INVALID';
+}
+
+export function validateDemoAccess(demoKey?: string): DemoAccessValidationResult {
+  const isProduction = process.env['NODE_ENV'] === 'production';
+  const configuredKey = process.env['DEMO_ACCESS_KEY'];
+
+  if (!configuredKey || configuredKey.trim() === '') {
+    if (isProduction) {
+      return { allowed: false, reason: 'UNCONFIGURED_IN_PRODUCTION' };
+    }
+    return { allowed: true, reason: 'ALLOWED' };
+  }
+
+  if (!demoKey || demoKey.trim() === '') {
+    return { allowed: false, reason: 'KEY_REQUIRED' };
+  }
+
+  const isMatch = timingSafeKeyCompare(demoKey.trim(), configuredKey.trim());
+  return { allowed: isMatch, reason: isMatch ? 'ALLOWED' : 'KEY_INVALID' };
 }
 
 export class InvestigationDeadlineExceededError extends Error {
@@ -583,8 +607,20 @@ export async function executeInvestigationRequest(
 
   const { text } = validation.data;
 
-  // 4a. Demo Access Key verification (if DEMO_ACCESS_KEY is configured)
-  if (!validateDemoAccess(options.demoAccessKey)) {
+  // 4a. Demo Access Key verification (timing-safe check; required in production)
+  const demoCheck = validateDemoAccess(options.demoAccessKey);
+  if (!demoCheck.allowed) {
+    if (demoCheck.reason === 'UNCONFIGURED_IN_PRODUCTION') {
+      return {
+        status: 503,
+        body: {
+          error: 'CONFIGURATION_ERROR',
+          message:
+            'Server DEMO_ACCESS_KEY must be explicitly configured in production to guard live investigations.',
+          requestId,
+        },
+      };
+    }
     return {
       status: 401,
       body: {

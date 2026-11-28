@@ -92,7 +92,7 @@ export const SOURCE_TRUST_TIER_META: Record<SourceTrustTier, { label: string; ba
     badge: 'Official',
   },
   PEER_REVIEWED_ACADEMIC: {
-    label: 'Peer-Reviewed Academic',
+    label: 'Academic / Institutional Source',
     badge: 'Academic',
   },
   REPUTABLE_NEWS_AGENCY: {
@@ -306,7 +306,7 @@ export const STATEMENT_FRAMING_OUTCOME_META: Record<
   NO_OMISSION_OBSERVED: {
     label: 'No Omission Observed',
     description:
-      'Available contextual evidence confirms statement framing is balanced without material omissions.',
+      'No material omission or framing distortion was observed within the evaluated sample of contextual evidence.',
   },
   SOURCE_UNREACHABLE: {
     label: 'Source Unreachable',

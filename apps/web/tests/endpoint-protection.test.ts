@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { InvestigationPipeline } from '@ghostwriter/pipeline';
 import {
   executeInvestigationRequest,
+  getProcessAllowanceState,
   resetClientThrottleForTesting,
   resetConcurrencyForTesting,
+  timingSafeKeyCompare,
 } from '../src/lib/investigation-service';
 
 describe('Phase 3B: Web Service Endpoint Protection & Concurrency Suite', () => {
@@ -196,16 +198,77 @@ describe('Phase 3B: Web Service Endpoint Protection & Concurrency Suite', () => 
       expect(resValidKey.status).toBe(200);
     });
 
-    it('allows open access when DEMO_ACCESS_KEY is not set', async () => {
+    it('allows open access when DEMO_ACCESS_KEY is not set in non-production mode', async () => {
+      const originalEnv = process.env['NODE_ENV'];
+      (process.env as Record<string, string | undefined>)['NODE_ENV'] = 'test';
       delete process.env['DEMO_ACCESS_KEY'];
 
-      const res = await executeInvestigationRequest(
+      try {
+        const res = await executeInvestigationRequest(
+          JSON.stringify({ text: sampleClaim }),
+          'application/json',
+          'req-open-access',
+          { pipeline: fastPipeline },
+        );
+        expect(res.status).toBe(200);
+      } finally {
+        (process.env as Record<string, string | undefined>)['NODE_ENV'] = originalEnv;
+      }
+    });
+
+    it('rejects with HTTP 503 CONFIGURATION_ERROR in production when DEMO_ACCESS_KEY is unconfigured', async () => {
+      const originalEnv = process.env['NODE_ENV'];
+      (process.env as Record<string, string | undefined>)['NODE_ENV'] = 'production';
+      delete process.env['DEMO_ACCESS_KEY'];
+
+      try {
+        const res = await executeInvestigationRequest(
+          JSON.stringify({ text: sampleClaim }),
+          'application/json',
+          'req-prod-unconfigured',
+          { pipeline: fastPipeline },
+        );
+        expect(res.status).toBe(503);
+        expect((res.body as { error: string }).error).toBe('CONFIGURATION_ERROR');
+        expect((res.body as { message: string }).message).toContain(
+          'DEMO_ACCESS_KEY must be explicitly configured in production',
+        );
+      } finally {
+        (process.env as Record<string, string | undefined>)['NODE_ENV'] = originalEnv;
+      }
+    });
+
+    it('timingSafeKeyCompare correctly validates identical strings and rejects mismatches', () => {
+      expect(timingSafeKeyCompare('correct-pass-key-12345', 'correct-pass-key-12345')).toBe(true);
+      expect(timingSafeKeyCompare('wrong-pass-key-12345', 'correct-pass-key-12345')).toBe(false);
+      expect(timingSafeKeyCompare('short', 'much-longer-key-value')).toBe(false);
+      expect(timingSafeKeyCompare('', 'some-key')).toBe(false);
+    });
+
+    it('does NOT consume process allowance or concurrency quota on unauthorized or invalid requests', async () => {
+      process.env['DEMO_ACCESS_KEY'] = 'secure-key-999';
+      const initialAllowance = getProcessAllowanceState().current;
+
+      // Rejected unauthorized request
+      const res401 = await executeInvestigationRequest(
         JSON.stringify({ text: sampleClaim }),
         'application/json',
-        'req-open-access',
-        { pipeline: fastPipeline },
+        'req-unauthorized-allowance',
+        { pipeline: fastPipeline, demoAccessKey: 'wrong-key' },
       );
-      expect(res.status).toBe(200);
+      expect(res401.status).toBe(401);
+
+      // Rejected validation error request (empty text triggers 400 VALIDATION_ERROR)
+      const res400 = await executeInvestigationRequest(
+        JSON.stringify({ text: '' }),
+        'application/json',
+        'req-invalid-allowance',
+        { pipeline: fastPipeline, demoAccessKey: 'secure-key-999' },
+      );
+      expect(res400.status).toBe(400);
+
+      // Allowance must NOT have incremented
+      expect(getProcessAllowanceState().current).toBe(initialAllowance);
     });
   });
 });

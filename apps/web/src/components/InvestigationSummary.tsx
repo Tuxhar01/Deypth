@@ -48,6 +48,13 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
         `Duration: ${durationSec}s`,
         `Model: ${response.modelProvenance.actualModel}`,
         `Summary: ${response.summary}`,
+        response.statementFraming
+          ? `Statement Framing: ${response.statementFraming.proposedFraming} (Evidence Outcome: ${response.statementFraming.evidenceOutcome} — ${
+              response.statementFraming.evidenceOutcome === 'NO_OMISSION_OBSERVED'
+                ? 'No material omission or framing distortion was observed within the evaluated sample of contextual evidence'
+                : response.statementFraming.explanation
+            })`
+          : '',
         response.uncertaintyNotes ? `Uncertainty Notes: ${response.uncertaintyNotes}` : '',
       ]
         .filter(Boolean)
