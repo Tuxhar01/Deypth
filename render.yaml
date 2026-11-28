@@ -5,7 +5,7 @@ services:
     plan: free
     region: oregon
     buildCommand: corepack disable && npm install -g pnpm@12.21.0 && pnpm install --frozen-lockfile --prod=false && pnpm --filter @ghostwriter/web build
-    startCommand: pnpm --filter @ghostwriter/web start -- -p $PORT
+    startCommand: pnpm --filter @ghostwriter/web start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
