@@ -382,6 +382,7 @@ export class InvestigationPipeline {
         comparisons,
         claims,
         sources,
+        statement: document.rawContent,
       }),
     );
 

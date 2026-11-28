@@ -1,6 +1,9 @@
 import {
   checkStatementNumericalIntegrity,
   extractFramingMetadata,
+  DECREASE_REGEX,
+  INCREASE_REGEX,
+  type DirectionalAssertion,
   type AtomicClaim,
   type CitationRecord,
   type ClaimSourceComparison,
@@ -23,6 +26,7 @@ export interface ExtendedVerificationInput extends DeterministicVerificationInpu
   claims: AtomicClaim[];
   sources: EvidenceSource[];
   comparisonMetrics?: ClaimSourceComparisonMetrics;
+  statement?: string;
 }
 
 export interface ExtendedVerificationOutput extends DeterministicVerificationOutput {
@@ -165,6 +169,19 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
     // 4. Update claim factual and framing status based on enforced comparisons and source tiers
     const stageUncertaintyNotes: string[] = [];
 
+    // Check statement-level numerical integrity if statement is provided
+    let statementDirectionalAssertion: DirectionalAssertion | undefined;
+    if (input.statement) {
+      const stmtNumCheck = checkStatementNumericalIntegrity(input.statement);
+      if (
+        !stmtNumCheck.isInternallyConsistent &&
+        stmtNumCheck.directionalAssertion &&
+        !stmtNumCheck.directionalAssertion.isConsistent
+      ) {
+        statementDirectionalAssertion = stmtNumCheck.directionalAssertion;
+      }
+    }
+
     for (const claim of input.claims) {
       // Always initialize confidence with UNCALIBRATED status; never invent empirical calibration
       claim.confidence = {
@@ -179,16 +196,25 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
         claim.contextNotes?.toLowerCase().includes('subjective'),
       );
 
-      // Check for internal numerical contradiction in claim text
+      // Check for internal numerical contradiction in claim text or overall statement
       const claimNumCheck = checkStatementNumericalIntegrity(claim.claimText);
-      if (
+      const isClaimDirectlyContradictory =
         !claimNumCheck.isInternallyConsistent &&
         claimNumCheck.directionalAssertion &&
-        !claimNumCheck.directionalAssertion.isConsistent
-      ) {
+        !claimNumCheck.directionalAssertion.isConsistent;
+
+      const isStatementDirectionalConclusion =
+        Boolean(statementDirectionalAssertion) &&
+        (DECREASE_REGEX.test(claim.claimText) || INCREASE_REGEX.test(claim.claimText)) &&
+        !claimNumCheck.directionalAssertion;
+
+      if (isClaimDirectlyContradictory || isStatementDirectionalConclusion) {
         claim.factualStatus = 'FACTUALLY_INACCURATE';
         claim.framingStatus = 'UNDETERMINED';
-        const numErrMsg = `Internal numerical contradiction: ${claimNumCheck.directionalAssertion.inconsistencyExplanation}`;
+        const explanation =
+          claimNumCheck.directionalAssertion?.inconsistencyExplanation ||
+          statementDirectionalAssertion?.inconsistencyExplanation;
+        const numErrMsg = `Internal numerical contradiction: ${explanation}`;
         claim.contextNotes = claim.contextNotes ? `${claim.contextNotes}; ${numErrMsg}` : numErrMsg;
         stageUncertaintyNotes.push(numErrMsg);
         continue;

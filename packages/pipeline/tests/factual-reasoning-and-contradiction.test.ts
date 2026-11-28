@@ -585,4 +585,179 @@ describe('Phase 4B.7: Factual Reasoning, Contradiction Detection, and Evidence A
     expect(output.assessment.evidenceOutcome).toBe('QUOTE_NOT_IN_SNAPSHOT');
     expect(output.assessment.isVerified).toBe(false);
   });
+
+  // =========================================================================
+  // Phase 4B.7.1: Targeted Numerical Integrity & Adversarial Scenarios
+  // =========================================================================
+
+  // Adversarial 1: A hospital with 500 beds, 1,200 employees and 40,000 annual patients
+  it('Adversarial 1: rejects inferring an accommodation ratio from unrelated hospital quantities (beds, employees, annual patients)', () => {
+    const evidenceText =
+      'The regional medical center operates 500 beds, employs 1,200 staff members, and treats 40,000 annual patients.';
+    const narrative =
+      'The facility accommodated approximately one-third of its annual intake in primary beds.';
+    const { sanitizedNarrative, ratioFindings } = reconcileNarrativeRatios(narrative, [
+      evidenceText,
+    ]);
+    // Narrative must NOT be rewritten with arbitrary pairs like 500 / 1200 (~41.7%)
+    expect(sanitizedNarrative).toBe(narrative);
+    // Findings note that no compatible numerical ratio can be established from verified evidence
+    expect(ratioFindings.length).toBeGreaterThan(0);
+    expect(ratioFindings[0]).toContain('does not establish a compatible numerical ratio');
+  });
+
+  // Adversarial 2: Evidence containing actual passengers aboard and maximum vessel capacity
+  it('Adversarial 2: binds ratio to actual occupancy aboard rather than maximum vessel capacity', () => {
+    const evidenceText =
+      'The ocean liner had a certified maximum passenger capacity of 3,500 people. On its maiden voyage, there were 2,240 passengers and crew aboard, and the lifeboats provided space for 1,178 persons.';
+    const narrative =
+      'The lifeboats provided capacity for approximately one-third of those aboard.';
+    const { sanitizedNarrative, ratioFindings } = reconcileNarrativeRatios(narrative, [
+      evidenceText,
+    ]);
+    // 1,178 / 2,240 = 52.6% (~ half), NOT 1,178 / 3,500 = 33.6% (one-third)
+    expect(sanitizedNarrative).toContain('approximately half (~50%)');
+    expect(sanitizedNarrative).not.toContain('one-third');
+    expect(ratioFindings[0]).toContain('1,178 / 2,240 is actually 52.6%');
+    expect(ratioFindings[0]).not.toContain('3,500');
+  });
+
+  // Adversarial 3: A valid ratio of 1,178 available places to 2,240 people yielding ~52.6%
+  it('Adversarial 3: calculates valid ratio of 1,178 available places for 2,240 people yielding approximately 52.6%', () => {
+    const result = validateRatioAgainstNarrative(
+      1178,
+      2240,
+      'The lifeboats accommodated approximately one-third of the population.',
+    );
+    expect(result.computedRatio).toBeCloseTo(0.52589, 4);
+    expect(result.computedPercentage).toBeCloseTo(52.59, 1);
+    expect(result.isConsistent).toBe(false);
+    expect(result.correctedNarrativeFraction).toBe('approximately half (~50%)');
+  });
+
+  // Adversarial 4: A valid numerical ratio accompanied by unrelated larger numbers
+  it('Adversarial 4: binds valid numerical ratio while ignoring unrelated larger figures (capitalization, cargo)', () => {
+    const evidenceText =
+      'The corporation held $50,000,000 in capitalization and carried 100,000 cargo mailbags, while providing capacity of 1,178 places for the 2,240 people aboard.';
+    const narrative = 'Lifeboat capacity was approximately one-third of the people aboard.';
+    const { sanitizedNarrative, ratioFindings } = reconcileNarrativeRatios(narrative, [
+      evidenceText,
+    ]);
+    expect(sanitizedNarrative).toContain('approximately half (~50%)');
+    expect(ratioFindings[0]).toContain('1,178 / 2,240');
+    expect(ratioFindings[0]).not.toContain('50,000,000');
+    expect(ratioFindings[0]).not.toContain('100,000');
+  });
+
+  // Adversarial 5: A distance increasing from 20 m to 30 m (metres vs millions)
+  it('Adversarial 5: interprets metres (20 m to 30 m) as distance rather than millions', () => {
+    const assertion = analyzeDirectionalAssertion(
+      'The clearance distance increased from 20 m to 30 m.',
+    );
+    expect(assertion).not.toBeNull();
+    expect(assertion?.assertedDirection).toBe('INCREASE');
+    expect(assertion?.actualDirection).toBe('INCREASE');
+    expect(assertion?.isConsistent).toBe(true);
+    expect(assertion?.startQuantity?.canonicalValue).toBe(20);
+    expect(assertion?.endQuantity?.canonicalValue).toBe(30);
+    expect(assertion?.startQuantity?.canonicalValue).not.toBe(20000000);
+    expect(assertion?.endQuantity?.canonicalValue).not.toBe(30000000);
+  });
+
+  // Adversarial 6: Approximate quantities whose uncertainty prevents a definitive conclusion
+  it('Adversarial 6: abstains from declaring definitive contradiction when approximate quantities overlap within margin of error', () => {
+    const assertion = analyzeDirectionalAssertion(
+      'The estimated population decreased from approximately 1,000 to about 1,010.',
+    );
+    expect(assertion).not.toBeNull();
+    expect(assertion?.actualDirection).toBe('AMBIGUOUS');
+    expect(assertion?.isConsistent).toBe(true);
+  });
+
+  // Adversarial 7: A negated assertion: "The population did not decrease from 100 to 120"
+  it('Adversarial 7: handles negated directional assertion ("did not decrease from 100 to 120") consistently', () => {
+    const assertion = analyzeDirectionalAssertion(
+      'The population did not decrease from 100 to 120.',
+    );
+    expect(assertion).not.toBeNull();
+    expect(assertion?.isNegated).toBe(true);
+    expect(assertion?.actualDirection).toBe('INCREASE');
+    expect(assertion?.isConsistent).toBe(true);
+    expect(assertion?.inconsistencyExplanation).toBeUndefined();
+  });
+
+  // Adversarial 8: Internally contradictory figures without external evidence
+  it('Adversarial 8: classifies internally contradictory figures as FACTUALLY_INACCURATE with zero citations and no external evidence claimed', async () => {
+    const stage = new DeterministicVerificationStage();
+    const claimId = crypto.randomUUID();
+    const claim: AtomicClaim = {
+      id: claimId,
+      documentId: crypto.randomUUID(),
+      claimText:
+        'The organization budget decreased from $10 million in 2020 to $15 million in 2022.',
+      factualStatus: 'UNVERIFIABLE',
+      framingStatus: 'UNDETERMINED',
+      origin: 'USER_INPUT',
+    };
+    const output = await stage.executeExtendedStage({
+      claims: [claim],
+      sources: [],
+      spans: [],
+      comparisons: [],
+      snapshotsBySourceId: {},
+    });
+    expect(claim.factualStatus).toBe('FACTUALLY_INACCURATE');
+    expect(claim.framingStatus).toBe('UNDETERMINED');
+    expect(claim.contextNotes).toContain('Internal numerical contradiction');
+    expect(output.citations).toHaveLength(0);
+  });
+
+  // Adversarial 9: Full pipeline investigation where atomic extraction separates numerical premises and directional conclusions
+  it('Adversarial 9: correctly attributes contradiction to directional claim while preserving uncertainty of unverified numerical premises', async () => {
+    const stage = new DeterministicVerificationStage();
+    const statement =
+      'The company revenue decreased from $10 million in 2020 to $15 million in 2022.';
+    const premise1: AtomicClaim = {
+      id: 'c1',
+      documentId: 'doc-1',
+      claimText: 'Company revenue was $10 million in 2020.',
+      factualStatus: 'UNVERIFIABLE',
+      framingStatus: 'UNDETERMINED',
+      origin: 'USER_INPUT',
+    };
+    const premise2: AtomicClaim = {
+      id: 'c2',
+      documentId: 'doc-1',
+      claimText: 'Company revenue was $15 million in 2022.',
+      factualStatus: 'UNVERIFIABLE',
+      framingStatus: 'UNDETERMINED',
+      origin: 'USER_INPUT',
+    };
+    const directionalClaim: AtomicClaim = {
+      id: 'c3',
+      documentId: 'doc-1',
+      claimText: 'Company revenue decreased between 2020 and 2022.',
+      factualStatus: 'UNVERIFIABLE',
+      framingStatus: 'UNDETERMINED',
+      origin: 'USER_INPUT',
+    };
+
+    const output = await stage.executeExtendedStage({
+      claims: [premise1, premise2, directionalClaim],
+      sources: [],
+      spans: [],
+      comparisons: [],
+      snapshotsBySourceId: {},
+      statement,
+    });
+
+    // Premise claims preserve their unverified status
+    expect(premise1.factualStatus).toBe('UNVERIFIABLE');
+    expect(premise2.factualStatus).toBe('UNVERIFIABLE');
+
+    // Directional claim is classified as FACTUALLY_INACCURATE due to internal contradiction
+    expect(directionalClaim.factualStatus).toBe('FACTUALLY_INACCURATE');
+    expect(directionalClaim.contextNotes).toContain('Internal numerical contradiction');
+    expect(output.citations).toHaveLength(0);
+  });
 });

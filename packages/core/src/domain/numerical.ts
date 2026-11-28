@@ -35,6 +35,8 @@ export const DirectionalAssertionSchema = z.object({
   percentageChange: z.number().optional(),
   isConsistent: z.boolean(),
   inconsistencyExplanation: z.string().optional(),
+  isNegated: z.boolean().optional(),
+  incompatibleUnits: z.boolean().optional(),
 });
 
 export type DirectionalAssertion = z.infer<typeof DirectionalAssertionSchema>;
@@ -57,6 +59,21 @@ export const RatioValidationResultSchema = z.object({
 export type RatioValidationResult = z.infer<typeof RatioValidationResultSchema>;
 
 /**
+ * Semantically verified ratio pair with explicit roles and units.
+ */
+export const SemanticRatioPairSchema = z.object({
+  numerator: z.number(),
+  denominator: z.number(),
+  numeratorRole: z.string(),
+  denominatorRole: z.string(),
+  sourceText: z.string(),
+  computedRatio: z.number(),
+  computedPercentage: z.number(),
+});
+
+export type SemanticRatioPair = z.infer<typeof SemanticRatioPairSchema>;
+
+/**
  * Overall numerical integrity evaluation of a claim or statement.
  */
 export const NumericalIntegrityResultSchema = z.object({
@@ -70,25 +87,22 @@ export const NumericalIntegrityResultSchema = z.object({
 
 export type NumericalIntegrityResult = z.infer<typeof NumericalIntegrityResultSchema>;
 
-// Scale multipliers
-const SCALE_MULTIPLIERS: Record<string, number> = {
+// Explicit word scales
+const WORD_SCALE_MULTIPLIERS: Record<string, number> = {
   trillion: 1e12,
   trillions: 1e12,
   billion: 1e9,
   billions: 1e9,
-  b: 1e9,
   million: 1e6,
   millions: 1e6,
-  m: 1e6,
   thousand: 1e3,
   thousands: 1e3,
-  k: 1e3,
   hundred: 100,
   hundreds: 100,
 };
 
 // Common fractional phrases and their approximate values
-const FRACTION_TERMS: Array<{ name: string; pattern: RegExp; value: number }> = [
+export const FRACTION_TERMS: Array<{ name: string; pattern: RegExp; value: number }> = [
   { name: 'one-tenth', pattern: /\b(one[- ]tenth|tenth|1\/10|10%)\b/i, value: 0.1 },
   { name: 'one-fifth', pattern: /\b(one[- ]fifth|fifth|1\/5|20%)\b/i, value: 0.2 },
   {
@@ -106,46 +120,108 @@ const FRACTION_TERMS: Array<{ name: string; pattern: RegExp; value: number }> = 
   },
 ];
 
-const INCREASE_REGEX =
+export const INCREASE_REGEX =
   /\b(increased|increases|increasing|increase|grew|growing|growth|rose|rising|rise|climbed|surged)\b/i;
-const DECREASE_REGEX =
+export const DECREASE_REGEX =
   /\b(decreased|decreases|decreasing|decrease|declined|declining|decline|dropped|dropping|drop|fell|falling|fall|shrank|shrinking)\b/i;
-const APPROX_REGEX =
+export const APPROX_REGEX =
   /\b(approximately|approx\.?|about|around|roughly|nearly|estimated|close to|~)\b/i;
+export const NEGATION_REGEX =
+  /\b(did not|does not|didn't|doesn't|not|never|no)\s+(?:significantly\s+|meaningfully\s+)?(decreased?|decreases|decreasing|increased?|increases|increasing|grew|grow|growing|rose|rising|rise|climbed|fell|falling|fall|dropped?|dropping|declined?|declining|decline|shrank|shrinking)\b/i;
 
 /**
- * Extract numerical quantities with scales (e.g. "1.21 billion", "1,178", "2,224 people", "14%").
+ * Extract numerical quantities with conservative scale and unit parsing.
+ * Distinguishes meters (m) from millions, kelvin (K) from thousands, tonnes (t) from trillions.
  */
 export function extractQuantities(text: string): NormalizedQuantity[] {
   const quantities: NormalizedQuantity[] = [];
-  // Regex to match numbers with optional currency, commas/decimals and scale suffix
+  if (!text || text.trim().length === 0) return quantities;
+
   const numRegex =
-    /(?:(?:approximately|approx\.?|about|around|roughly|nearly|estimated|close to|~)\s+)?[$€£¥]?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(trillion|billions?|millions?|thousands?|hundreds?|%|\b[bmk]\b)?(?:\s+([a-zA-Z]+))?/gi;
+    /(?:(approximately|approx\.?|about|around|roughly|nearly|estimated|close to|~)\s+)?([$€£¥])?\s*([-−–])?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?:\s*(trillions?|billions?|millions?|thousands?|hundreds?|%|[BMK]\b|b\b|m\b|k\b))?(?:\s+([a-zA-Z]+(?:\s+[a-zA-Z]+)?))?/gi;
 
   let match: RegExpExecArray | null;
   while ((match = numRegex.exec(text)) !== null) {
     const fullMatch = match[0].trim();
-    const rawNumberStr = match[1]!.replace(/,/g, '');
-    const num = parseFloat(rawNumberStr);
+    const approxPrefix = match[1];
+    const currency = match[2];
+    const negSign = match[3];
+    const rawNumberStr = match[4]!.replace(/,/g, '');
+    let num = parseFloat(rawNumberStr);
     if (isNaN(num)) continue;
+    if (negSign) num = -num;
 
-    const scaleStr = match[2]?.toLowerCase();
-    const trailingUnit = match[3]?.trim();
-
-    // Check if the preceding text or match indicates approximation
-    const isApproximate = APPROX_REGEX.test(fullMatch);
+    const scaleStr = match[5]?.toLowerCase();
+    const unitWord = match[6]?.trim().toLowerCase();
 
     let scaleMultiplier = 1;
-    let unit: string | undefined = trailingUnit;
+    let unit: string | undefined;
 
-    if (scaleStr) {
+    if (currency) {
+      unit =
+        currency === '$'
+          ? 'USD'
+          : currency === '€'
+            ? 'EUR'
+            : currency === '£'
+              ? 'GBP'
+              : currency === '¥'
+                ? 'JPY'
+                : currency;
+      if (scaleStr) {
+        if (scaleStr === 'b' || scaleStr.startsWith('billion')) scaleMultiplier = 1e9;
+        else if (scaleStr === 'm' || scaleStr.startsWith('million')) scaleMultiplier = 1e6;
+        else if (scaleStr === 'k' || scaleStr.startsWith('thousand')) scaleMultiplier = 1e3;
+        else if (scaleStr.startsWith('trillion')) scaleMultiplier = 1e12;
+      }
+    } else if (scaleStr) {
       if (scaleStr === '%') {
         scaleMultiplier = 0.01;
         unit = 'percent';
-      } else if (SCALE_MULTIPLIERS[scaleStr]) {
-        scaleMultiplier = SCALE_MULTIPLIERS[scaleStr]!;
+      } else if (WORD_SCALE_MULTIPLIERS[scaleStr]) {
+        scaleMultiplier = WORD_SCALE_MULTIPLIERS[scaleStr]!;
+      } else if (scaleStr === 'b') {
+        scaleMultiplier = 1e9;
+      } else if (scaleStr === 'm') {
+        const matchedPortion = match[0];
+        const numPart = match[4]!;
+        const numIndex = matchedPortion.indexOf(numPart);
+        const afterNum = matchedPortion.slice(numIndex + numPart.length);
+        if (/^\s+m\b/i.test(afterNum)) {
+          // Whitespace before 'm' without currency -> metres!
+          scaleMultiplier = 1;
+          unit = 'meters';
+        } else {
+          // Attached e.g. 20m or 20M
+          scaleMultiplier = 1e6;
+        }
+      } else if (scaleStr === 'k') {
+        const matchedPortion = match[0];
+        const numPart = match[4]!;
+        const numIndex = matchedPortion.indexOf(numPart);
+        const afterNum = matchedPortion.slice(numIndex + numPart.length);
+        if (/^\s+k\b/i.test(afterNum)) {
+          // Whitespace before 'K' without currency -> kelvin
+          scaleMultiplier = 1;
+          unit = 'kelvin';
+        } else {
+          scaleMultiplier = 1e3;
+        }
       }
     }
+
+    if (!unit && unitWord) {
+      if (/^(meters?|metres?|m)\b/i.test(unitWord)) unit = 'meters';
+      else if (/^(tonnes?|tons?|t)\b/i.test(unitWord)) unit = 'tonnes';
+      else if (/^(kelvin|k)\b/i.test(unitWord)) unit = 'kelvin';
+      else if (/^(people|persons|passengers|crew|individuals)\b/i.test(unitWord)) unit = 'people';
+      else if (/^(beds?)\b/i.test(unitWord)) unit = 'beds';
+      else if (/^(employees?|staff|workers?)\b/i.test(unitWord)) unit = 'employees';
+      else if (/^(patients?)\b/i.test(unitWord)) unit = 'patients';
+      else unit = unitWord;
+    }
+
+    const isApproximate = Boolean(approxPrefix) || APPROX_REGEX.test(fullMatch);
 
     // Try to detect year context (e.g. "in 2011" or "in 2023")
     const matchIndex = match.index;
@@ -160,13 +236,13 @@ export function extractQuantities(text: string): NormalizedQuantity[] {
 
     // Filter out historical years and era dates (e.g. 1177 BCE, 2011, 2023)
     if (
-      (num >= 1000 && num <= 2100 && scaleMultiplier === 1) ||
+      (num >= 1000 && num <= 2100 && scaleMultiplier === 1 && !currency) ||
       /\b(bce|bc|ce|ad)\b/i.test(surrounding) ||
-      (trailingUnit && /\b(bce|bc|ce|ad)\b/i.test(trailingUnit))
+      (unitWord && /\b(bce|bc|ce|ad)\b/i.test(unitWord))
     ) {
       if (
         /\b(in|during|year|since|until|by|bce|bc|ce|ad)\b/i.test(surrounding) ||
-        (trailingUnit && /\b(bce|bc|ce|ad)\b/i.test(trailingUnit))
+        (unitWord && /\b(bce|bc|ce|ad)\b/i.test(unitWord))
       ) {
         continue;
       }
@@ -188,8 +264,11 @@ export function extractQuantities(text: string): NormalizedQuantity[] {
 
 /**
  * Analyzes directional assertions (e.g. "$X decreased from $A to $B" or "$X increased from $A to $B").
+ * Handles negations ("did not decrease"), unit compatibility, approximation uncertainty, and negative numbers.
  */
 export function analyzeDirectionalAssertion(text: string): DirectionalAssertion | null {
+  if (!text || text.trim().length === 0) return null;
+
   const hasIncrease = INCREASE_REGEX.test(text);
   const hasDecrease = DECREASE_REGEX.test(text);
 
@@ -197,14 +276,16 @@ export function analyzeDirectionalAssertion(text: string): DirectionalAssertion 
     return null;
   }
 
-  const assertedDirection: DirectionalType =
+  const isNegated = NEGATION_REGEX.test(text);
+
+  const rawAssertedDirection: DirectionalType =
     hasDecrease && !hasIncrease
       ? 'DECREASE'
       : hasIncrease && !hasDecrease
         ? 'INCREASE'
         : 'AMBIGUOUS';
 
-  if (assertedDirection === 'AMBIGUOUS') {
+  if (rawAssertedDirection === 'AMBIGUOUS') {
     return {
       hasDirectionalAssertion: true,
       assertedDirection: 'AMBIGUOUS',
@@ -216,51 +297,188 @@ export function analyzeDirectionalAssertion(text: string): DirectionalAssertion 
 
   // Look for patterns like "from [quantity] to [quantity]"
   const fromToRegex =
-    /\bfrom\s+(?:(?:approximately|approx\.?|about|around|roughly|nearly|estimated|close to|~)\s+)?[$€£¥]?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(trillion|billions?|millions?|thousands?|hundreds?|%|\b[bmk]\b)?(?:\s+(?:in|during|of|by)?\s+\d{4})?\s+to\s+(?:(?:approximately|approx\.?|about|around|roughly|nearly|estimated|close to|~)\s+)?[$€£¥]?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(trillion|billions?|millions?|thousands?|hundreds?|%|\b[bmk]\b)?/i;
+    /\bfrom\s+(?:(approximately|approx\.?|about|around|roughly|nearly|estimated|close to|~)\s+)?([$€£¥])?\s*([-−–])?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(trillions?|billions?|millions?|thousands?|hundreds?|%|[BMK]\b|b\b|m\b|k\b)?(?:\s+([a-zA-Z]+))?(?:\s+(?:in|during|of|by)?\s+\d{4})?\s+to\s+(?:(approximately|approx\.?|about|around|roughly|nearly|estimated|close to|~)\s+)?([$€£¥])?\s*([-−–])?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(trillions?|billions?|millions?|thousands?|hundreds?|%|[BMK]\b|b\b|m\b|k\b)?(?:\s+([a-zA-Z]+))?/i;
 
   const match = text.match(fromToRegex);
   if (!match) {
     return null;
   }
 
-  // Extract from regex match
-  const rawNum1 = match[1]!.replace(/,/g, '');
-  const scale1 = match[2]?.toLowerCase();
-  const num1 = parseFloat(rawNum1) * (scale1 ? (SCALE_MULTIPLIERS[scale1] ?? 1) : 1);
+  const approx1 = Boolean(match[1]) || APPROX_REGEX.test(match[0]);
+  const curr1 = match[2];
+  const sign1 = match[3] ? -1 : 1;
+  const rawNum1 = match[4]!.replace(/,/g, '');
+  let scaleStr1 = match[5]?.toLowerCase();
+  let unit1 = match[6]?.trim().toLowerCase();
 
-  const rawNum2 = match[3]!.replace(/,/g, '');
-  const scale2 = match[4]?.toLowerCase() || scale1; // inherit scale if omitted on first
-  const num2 = parseFloat(rawNum2) * (scale2 ? (SCALE_MULTIPLIERS[scale2] ?? 1) : 1);
+  const approx2 = Boolean(match[7]) || APPROX_REGEX.test(match[0]);
+  const curr2 = match[8];
+  const sign2 = match[9] ? -1 : 1;
+  const rawNum2 = match[10]!.replace(/,/g, '');
+  let scaleStr2 = match[11]?.toLowerCase() || (curr1 && !match[11] ? scaleStr1 : undefined);
+  let unit2 = match[12]?.trim().toLowerCase() || unit1;
+
+  // Single-letter scale safety: lowercase 'm' or 'k' preceded by whitespace without currency is unit, not multiplier!
+  if (!curr1 && scaleStr1 === 'm') {
+    scaleStr1 = undefined;
+    if (!unit1) unit1 = 'meters';
+  }
+  if (!curr1 && scaleStr1 === 'k') {
+    scaleStr1 = undefined;
+    if (!unit1) unit1 = 'kelvin';
+  }
+  if (!curr2 && scaleStr2 === 'm') {
+    scaleStr2 = undefined;
+    if (!unit2) unit2 = 'meters';
+  }
+  if (!curr2 && scaleStr2 === 'k') {
+    scaleStr2 = undefined;
+    if (!unit2) unit2 = 'kelvin';
+  }
+
+  const baseNum1 = parseFloat(rawNum1) * sign1;
+  const baseNum2 = parseFloat(rawNum2) * sign2;
+  if (isNaN(baseNum1) || isNaN(baseNum2)) return null;
+
+  // Calendar year check: ONLY if neither is approximate, neither has comma, and both are 4-digit years with no units
+  if (
+    !approx1 &&
+    !approx2 &&
+    !match[4]!.includes(',') &&
+    !match[10]!.includes(',') &&
+    !curr1 &&
+    !curr2 &&
+    !scaleStr1 &&
+    !scaleStr2 &&
+    !unit1 &&
+    !unit2
+  ) {
+    if (baseNum1 >= 1000 && baseNum1 <= 2100 && baseNum2 >= 1000 && baseNum2 <= 2100) {
+      // Date range like "from 2011 to 2023", not a quantity transition!
+      return null;
+    }
+  }
+
+  // Currency compatibility check:
+  if (curr1 && curr2 && curr1 !== curr2) {
+    return {
+      hasDirectionalAssertion: true,
+      assertedDirection: rawAssertedDirection,
+      actualDirection: 'AMBIGUOUS',
+      isConsistent: true,
+      incompatibleUnits: true,
+      inconsistencyExplanation: `Cannot compare across incompatible currencies (${curr1} vs ${curr2}).`,
+    };
+  }
+
+  // Unit compatibility check:
+  if (unit1 && unit2 && unit1 !== unit2) {
+    const isBothDistance =
+      /^(meters?|metres?|m)$/.test(unit1) && /^(meters?|metres?|m)$/.test(unit2);
+    if (!isBothDistance) {
+      return {
+        hasDirectionalAssertion: true,
+        assertedDirection: rawAssertedDirection,
+        actualDirection: 'AMBIGUOUS',
+        isConsistent: true,
+        incompatibleUnits: true,
+        inconsistencyExplanation: `Cannot compare across incompatible units (${unit1} vs ${unit2}).`,
+      };
+    }
+  }
+
+  const resolveScale = (scale?: string, curr?: string, unit?: string) => {
+    if (!scale) return 1;
+    if (scale === '%') return 0.01;
+    if (WORD_SCALE_MULTIPLIERS[scale]) return WORD_SCALE_MULTIPLIERS[scale]!;
+    if (scale === 'b') return 1e9;
+    if (scale === 'm') {
+      if (!curr && (unit === 'meters' || unit === 'm' || unit === 'metres')) return 1;
+      return 1e6;
+    }
+    if (scale === 'k') {
+      if (!curr && (unit === 'kelvin' || unit === 'k')) return 1;
+      return 1e3;
+    }
+    return 1;
+  };
+
+  const scale1 = resolveScale(scaleStr1, curr1, unit1);
+  const scale2 = resolveScale(scaleStr2, curr2, unit2);
+
+  const num1 = baseNum1 * scale1;
+  const num2 = baseNum2 * scale2;
 
   const diff = num2 - num1;
-  const actualDirection: DirectionalType =
-    diff > 0 ? 'INCREASE' : diff < 0 ? 'DECREASE' : 'UNCHANGED';
 
-  const pctChange = num1 !== 0 ? (diff / num1) * 100 : undefined;
-  const isConsistent = assertedDirection === actualDirection;
+  // Approximate tolerance check:
+  const isBothApprox = approx1 && approx2;
+  const isSmallDiff = num1 !== 0 && Math.abs(diff / num1) <= 0.02;
 
-  let explanation: string | undefined;
-  if (!isConsistent) {
-    explanation = `Asserted ${assertedDirection} contradicts calculated ${actualDirection}: Statement asserts a ${assertedDirection.toLowerCase()}, but numbers change from ${formatNumber(num1)} to ${formatNumber(num2)}, representing an actual ${actualDirection.toLowerCase()} of ${formatNumber(Math.abs(diff))}${pctChange !== undefined ? ` (${pctChange > 0 ? '+' : ''}${pctChange.toFixed(2)}%)` : ''}.`;
+  let actualDirection: DirectionalType;
+  if (isBothApprox && isSmallDiff) {
+    actualDirection = 'AMBIGUOUS';
+  } else {
+    actualDirection = diff > 0 ? 'INCREASE' : diff < 0 ? 'DECREASE' : 'UNCHANGED';
   }
+
+  let isConsistent: boolean;
+  let explanation: string | undefined;
+
+  if (isNegated) {
+    if (rawAssertedDirection === 'DECREASE') {
+      isConsistent =
+        actualDirection === 'INCREASE' ||
+        actualDirection === 'UNCHANGED' ||
+        actualDirection === 'AMBIGUOUS';
+      if (!isConsistent) {
+        explanation = `Asserted non-decrease contradicts calculated DECREASE: Statement asserts quantity did not decrease, but values fell from ${formatNumber(num1)} to ${formatNumber(num2)}.`;
+      }
+    } else if (rawAssertedDirection === 'INCREASE') {
+      isConsistent =
+        actualDirection === 'DECREASE' ||
+        actualDirection === 'UNCHANGED' ||
+        actualDirection === 'AMBIGUOUS';
+      if (!isConsistent) {
+        explanation = `Asserted non-increase contradicts calculated INCREASE: Statement asserts quantity did not increase, but values rose from ${formatNumber(num1)} to ${formatNumber(num2)}.`;
+      }
+    } else {
+      isConsistent = true;
+    }
+  } else {
+    if (actualDirection === 'AMBIGUOUS') {
+      isConsistent = true;
+    } else {
+      isConsistent = rawAssertedDirection === actualDirection;
+      if (!isConsistent) {
+        const pctChange = num1 !== 0 ? (diff / Math.abs(num1)) * 100 : undefined;
+        explanation = `Asserted ${rawAssertedDirection} contradicts calculated ${actualDirection}: Statement asserts a ${rawAssertedDirection.toLowerCase()}, but numbers change from ${formatNumber(num1)} to ${formatNumber(num2)}, representing an actual ${actualDirection.toLowerCase()} of ${formatNumber(Math.abs(diff))}${pctChange !== undefined ? ` (${pctChange > 0 ? '+' : ''}${pctChange.toFixed(2)}%)` : ''}.`;
+      }
+    }
+  }
+
+  const pctChange = num1 !== 0 ? (diff / Math.abs(num1)) * 100 : undefined;
 
   return {
     hasDirectionalAssertion: true,
-    assertedDirection,
+    assertedDirection: rawAssertedDirection,
     actualDirection,
+    isNegated,
     startQuantity: {
-      rawValue: match[1]! + (scale1 ? ' ' + scale1 : ''),
-      numericValue: parseFloat(rawNum1),
-      scaleMultiplier: scale1 ? (SCALE_MULTIPLIERS[scale1] ?? 1) : 1,
+      rawValue: match[4]! + (scaleStr1 ? ' ' + scaleStr1 : '') + (unit1 ? ' ' + unit1 : ''),
+      numericValue: baseNum1,
+      scaleMultiplier: scale1,
       canonicalValue: num1,
-      isApproximate: APPROX_REGEX.test(match[0]),
+      unit: unit1 || (curr1 ? (curr1 === '$' ? 'USD' : curr1) : undefined),
+      isApproximate: approx1,
     },
     endQuantity: {
-      rawValue: match[3]! + (scale2 ? ' ' + scale2 : ''),
-      numericValue: parseFloat(rawNum2),
-      scaleMultiplier: scale2 ? (SCALE_MULTIPLIERS[scale2] ?? 1) : 1,
+      rawValue: match[10]! + (scaleStr2 ? ' ' + scaleStr2 : '') + (unit2 ? ' ' + unit2 : ''),
+      numericValue: baseNum2,
+      scaleMultiplier: scale2,
       canonicalValue: num2,
-      isApproximate: APPROX_REGEX.test(match[0]),
+      unit: unit2 || (curr2 ? (curr2 === '$' ? 'USD' : curr2) : undefined),
+      isApproximate: approx2,
     },
     absoluteDifference: diff,
     percentageChange: pctChange,
@@ -311,9 +529,9 @@ export function validateRatioAgainstNarrative(
     };
   }
 
-  // Allow a +/- 5% margin of tolerance for approximate language
+  // Allow a +/- 8% margin of tolerance for approximate natural language
   const delta = Math.abs(computedRatio - detectedFraction.value);
-  const isConsistent = delta <= 0.08; // 8% tolerance (e.g. 52.6% vs 50% is accepted, but 52.6% vs 33.3% is rejected)
+  const isConsistent = delta <= 0.08;
 
   let discrepancy: string | undefined;
   let correctedNarrativeFraction: string | undefined;
@@ -323,7 +541,7 @@ export function validateRatioAgainstNarrative(
     const actualPct = computedPercentage.toFixed(1);
     discrepancy = `Narrative asserts "${detectedFraction.name}" (~${fractionPct}%), but evidence ratio ${numerator.toLocaleString()} / ${denominator.toLocaleString()} is actually ${actualPct}%.`;
 
-    // Suggest closest fraction
+    // Suggest closest natural language fraction
     if (computedRatio >= 0.45 && computedRatio <= 0.55) {
       correctedNarrativeFraction = 'approximately half (~50%)';
     } else if (computedRatio >= 0.6 && computedRatio <= 0.7) {
@@ -346,6 +564,187 @@ export function validateRatioAgainstNarrative(
     discrepancy,
     correctedNarrativeFraction,
   };
+}
+
+/**
+ * Extracts semantically valid part-to-whole ratio pairs from evidence texts.
+ * Enforces:
+ * - Explicit numerator and denominator roles (e.g. provision/capacity vs population aboard).
+ * - Compatible entities and units (people/places vs persons aboard).
+ * - Disambiguation between voyage occupancy vs theoretical vessel maximum capacity.
+ * - Rejection of unrelated quantities (e.g. beds vs employees vs patients).
+ */
+export function extractSemanticRatioPairs(evidenceTexts: string[]): SemanticRatioPair[] {
+  const pairs: SemanticRatioPair[] = [];
+
+  for (const text of evidenceTexts) {
+    if (!text || text.trim().length === 0) continue;
+
+    // Pattern 1: Explicit capacity / places for population aboard:
+    // e.g. "capacity of 1,178 people for the 2,224 persons aboard"
+    // e.g. "capacity of 1,178 places for the 2,240 people aboard"
+    const capacityRegex =
+      /\b(?:capacity|places?|seats?|berths?|provision|accommodations?|space)\s+(?:of|for)?\s*([0-9,]+)\s*(?:people|persons|passengers|passengers and crew|places|seats|berths)?\s+(?:for|among|out of)\s+(?:the\s+)?([0-9,]+)\s*(?:people|persons|passengers|passengers and crew|individuals|souls|aboard|on board|onboard)/gi;
+
+    let match: RegExpExecArray | null;
+    while ((match = capacityRegex.exec(text)) !== null) {
+      const num = parseFloat(match[1]!.replace(/,/g, ''));
+      const den = parseFloat(match[2]!.replace(/,/g, ''));
+      if (den > 0 && num > 0 && num <= den) {
+        pairs.push({
+          numerator: num,
+          denominator: den,
+          numeratorRole: 'available capacity / provision',
+          denominatorRole: 'actual population aboard',
+          sourceText: match[0],
+          computedRatio: num / den,
+          computedPercentage: (num / den) * 100,
+        });
+      }
+    }
+
+    // Pattern 2: Explicit part-to-whole prepositional binding:
+    // e.g. "1,178 out of 2,240 passengers"
+    // e.g. "1,178 of the 2,224 persons aboard"
+    const partToWholeRegex =
+      /\b([0-9,]+)\s+(?:out of|of the)\s+([0-9,]+)\s*(people|persons|passengers|crew|individuals|beds|seats|places)?(?:\s+(?:aboard|on board|onboard))?\b/gi;
+
+    while ((match = partToWholeRegex.exec(text)) !== null) {
+      const num = parseFloat(match[1]!.replace(/,/g, ''));
+      const den = parseFloat(match[2]!.replace(/,/g, ''));
+      const unit = match[3] || 'units';
+      if (den > 0 && num > 0 && num <= den) {
+        pairs.push({
+          numerator: num,
+          denominator: den,
+          numeratorRole: `subset of ${unit}`,
+          denominatorRole: `total ${unit}`,
+          sourceText: match[0],
+          computedRatio: num / den,
+          computedPercentage: (num / den) * 100,
+        });
+      }
+    }
+
+    // Pattern 3: Sentence mentions lifeboat provision and people aboard in clauses:
+    // If a sentence specifically mentions BOTH lifeboat/capacity AND passengers/people aboard,
+    // ensure actual occupancy (people aboard) is bound rather than maximum vessel capacity.
+    if (pairs.length === 0) {
+      const hasLifeboatCapacity = /\b(?:lifeboats?|capacity|places?|space)\b/i.test(text);
+      const hasPeopleAboard =
+        /\b(?:aboard|on board|passengers and crew|persons aboard|people aboard)\b/i.test(text);
+
+      if (hasLifeboatCapacity && hasPeopleAboard) {
+        const quantities = extractQuantities(text);
+        const maxCapMatch = text.match(
+          /\b(?:maximum|certified|rated|ship)\s+(?:passenger\s+)?capacity\s+(?:of\s+)?([0-9,]+)/i,
+        );
+        const maxCapNum = maxCapMatch ? parseFloat(maxCapMatch[1]!.replace(/,/g, '')) : null;
+
+        // Filter out maximum vessel capacity and require people/places units
+        const eligibleQuantities = quantities.filter(
+          (q) =>
+            (maxCapNum === null || q.canonicalValue !== maxCapNum) &&
+            q.canonicalValue >= 50 &&
+            (q.unit === 'people' ||
+              q.unit === 'persons' ||
+              q.unit === 'passengers' ||
+              q.unit === 'places' ||
+              q.unit === 'seats' ||
+              !q.unit),
+        );
+
+        const numbers = Array.from(new Set(eligibleQuantities.map((q) => q.canonicalValue))).sort(
+          (a, b) => a - b,
+        );
+
+        if (numbers.length >= 2) {
+          const num = numbers[0]!;
+          const den = numbers[numbers.length - 1]!;
+          if (num < den && den > 0 && num / den >= 0.08) {
+            pairs.push({
+              numerator: num,
+              denominator: den,
+              numeratorRole: 'lifeboat provision',
+              denominatorRole: 'actual occupancy aboard',
+              sourceText: text,
+              computedRatio: num / den,
+              computedPercentage: (num / den) * 100,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  return pairs;
+}
+
+/**
+ * Reconciles textual narrative explanations with verified numerical evidence.
+ * Conservatively verifies:
+ * - Compatible entities and explicit roles before calculating any ratio.
+ * - Rejects arbitrary pairing of unrelated quantities (e.g. beds vs employees vs patients).
+ * - Avoids replacing maximum vessel capacity for actual occupancy.
+ * - If no compatible pair exists in verified evidence, abstains from rewriting narrative.
+ */
+export function reconcileNarrativeRatios(
+  narrativeText: string,
+  evidenceTexts: string[],
+): { sanitizedNarrative: string; ratioFindings: string[] } {
+  if (!narrativeText || narrativeText.trim().length === 0) {
+    return { sanitizedNarrative: narrativeText, ratioFindings: [] };
+  }
+
+  const validPairs = extractSemanticRatioPairs(evidenceTexts);
+
+  if (validPairs.length === 0) {
+    let detectedFractionName: string | undefined;
+    for (const term of FRACTION_TERMS) {
+      if (term.pattern.test(narrativeText)) {
+        detectedFractionName = term.name;
+        break;
+      }
+    }
+
+    const ratioFindings: string[] = [];
+    if (detectedFractionName) {
+      ratioFindings.push(
+        `Narrative asserts "${detectedFractionName}", but verified evidence does not establish a compatible numerical ratio (operands require compatible entities, explicit roles, and verified evidence spans).`,
+      );
+    }
+    return { sanitizedNarrative: narrativeText, ratioFindings };
+  }
+
+  const bestPair = validPairs[0]!;
+  const ratioResult = validateRatioAgainstNarrative(
+    bestPair.numerator,
+    bestPair.denominator,
+    narrativeText,
+  );
+
+  const ratioFindings: string[] = [];
+  let sanitizedNarrative = narrativeText;
+
+  if (ratioResult.detectedFractionName && !ratioResult.isConsistent && ratioResult.discrepancy) {
+    ratioFindings.push(ratioResult.discrepancy);
+    if (ratioResult.correctedNarrativeFraction) {
+      const escapedFraction = ratioResult.detectedFractionName.replace(
+        /[-/\\^$*+?.()|[\]{}]/g,
+        '\\$&',
+      );
+      const errRegex = new RegExp(
+        `\\b(approximately|approx\\.?|about|around|roughly|nearly)?\\s*(${escapedFraction}|1\\/3|33%|one[- ]third)\\b`,
+        'gi',
+      );
+      sanitizedNarrative = sanitizedNarrative.replace(
+        errRegex,
+        ratioResult.correctedNarrativeFraction,
+      );
+    }
+  }
+
+  return { sanitizedNarrative, ratioFindings };
 }
 
 /**
@@ -374,80 +773,7 @@ export function checkStatementNumericalIntegrity(statement: string): NumericalIn
   };
 }
 
-/**
- * Reconciles textual narrative explanations with verified numerical evidence.
- * If the narrative asserts a discordant fraction (e.g. "one-third" when actual evidence ratio is 1,178 / 2,240 = ~53%),
- * it corrects the narrative or notes the discrepancy so the explanation does not mislead the user.
- */
-export function reconcileNarrativeRatios(
-  narrativeText: string,
-  evidenceTexts: string[],
-): { sanitizedNarrative: string; ratioFindings: string[] } {
-  if (!narrativeText || narrativeText.trim().length === 0) {
-    return { sanitizedNarrative: narrativeText, ratioFindings: [] };
-  }
-
-  // Extract all quantities from evidence and narrative
-  const evidenceQuantities: NormalizedQuantity[] = [];
-  for (const ev of evidenceTexts) {
-    if (ev) {
-      evidenceQuantities.push(...extractQuantities(ev));
-    }
-  }
-
-  const narrativeQuantities = extractQuantities(narrativeText);
-  const allQuantities = [...evidenceQuantities, ...narrativeQuantities];
-
-  // Look for positive non-zero quantities with scaleMultiplier 1 or matching scales
-  const rawNumbers = allQuantities
-    .filter((q) => q.canonicalValue > 0 && q.scaleMultiplier === 1)
-    .map((q) => q.canonicalValue);
-
-  const uniqueNumbers = Array.from(new Set(rawNumbers)).sort((a, b) => a - b);
-
-  // Look for pairs where numerator < denominator and ratio is in a sensible fraction range (>= 0.08)
-  // Sort pairs by denominator descending so the primary population denominator takes precedence
-  const candidatePairs: Array<{ num: number; den: number }> = [];
-  for (let i = 0; i < uniqueNumbers.length; i++) {
-    for (let j = i + 1; j < uniqueNumbers.length; j++) {
-      const num = uniqueNumbers[i]!;
-      const den = uniqueNumbers[j]!;
-      if (den > 0 && num / den >= 0.08 && num / den <= 1.0) {
-        candidatePairs.push({ num, den });
-      }
-    }
-  }
-
-  candidatePairs.sort((a, b) => b.den - a.den);
-
-  const ratioFindings: string[] = [];
-  let sanitizedNarrative = narrativeText;
-
-  for (const pair of candidatePairs) {
-    const ratioResult = validateRatioAgainstNarrative(pair.num, pair.den, sanitizedNarrative);
-    if (ratioResult.detectedFractionName && !ratioResult.isConsistent && ratioResult.discrepancy) {
-      ratioFindings.push(ratioResult.discrepancy);
-      if (ratioResult.correctedNarrativeFraction) {
-        const escapedFraction = ratioResult.detectedFractionName.replace(
-          /[-/\\^$*+?.()|[\]{}]/g,
-          '\\$&',
-        );
-        const errRegex = new RegExp(
-          `\\b(approximately|approx\\.?|about|around|roughly|nearly)?\\s*(${escapedFraction}|1\\/3|33%|one[- ]third)\\b`,
-          'gi',
-        );
-        sanitizedNarrative = sanitizedNarrative.replace(
-          errRegex,
-          ratioResult.correctedNarrativeFraction,
-        );
-      }
-    }
-  }
-
-  return { sanitizedNarrative, ratioFindings: Array.from(new Set(ratioFindings)) };
-}
-
-function formatNumber(num: number): string {
+export function formatNumber(num: number): string {
   if (Math.abs(num) >= 1e9) {
     return `${(num / 1e9).toFixed(2).replace(/\.00$/, '')} billion`;
   }
