@@ -434,6 +434,8 @@ export function formatFrontendResponse(params: {
     evidenceCoverage: report.evidenceCoverage
       ? {
           totalDiscoveredSources: report.evidenceCoverage.totalDiscoveredSources,
+          atomicSourcesCount: report.evidenceCoverage.atomicSourcesCount,
+          contextualSourcesCount: report.evidenceCoverage.contextualSourcesCount,
           evaluatedSources: report.evidenceCoverage.evaluatedSources,
           skippedComparisons: report.evidenceCoverage.skippedComparisons,
           isBudgetExhausted: report.evidenceCoverage.isBudgetExhausted,

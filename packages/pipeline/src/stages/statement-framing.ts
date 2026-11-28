@@ -41,6 +41,12 @@ interface FramingLLMResponse {
   uncertaintyNotes?: string | null;
 }
 
+export const ELIGIBLE_FRAMING_TIERS = new Set([
+  'PRIMARY_OFFICIAL',
+  'PEER_REVIEWED_ACADEMIC',
+  'REPUTABLE_NEWS_AGENCY',
+]);
+
 export function computeSha256(content: string): string {
   return createHash('sha256').update(content, 'utf8').digest('hex');
 }
@@ -562,6 +568,20 @@ export class StatementFramingStage {
 
     // 4. Multi-Source Evidence Synthesis: build context for LLM with relevance-based windowing
     const claimTexts = input.claims.map((c) => c.claimText);
+    const unverifiableClaims = input.claims.filter((c) => c.factualStatus === 'UNVERIFIABLE');
+    const qualifyExplanationForUnverifiable = (expl: string): string => {
+      if (unverifiableClaims.length === 0 || !expl) return expl;
+      const unverifiedList = unverifiableClaims.map((c) => `"${c.claimText}"`).join(', ');
+      let sanitized = expl.replace(
+        /\b(all\s+(?:factual\s+)?(?:claims|subclaims|facts)\s+(?:are|were)\s+(?:fully\s+)?(?:supported|confirmed|verified|corroborated))\b/gi,
+        `verified atomic claims are supported (while ${unverifiedList} remained unverifiable)`,
+      );
+      if (!sanitized.includes('unverifiable') && !sanitized.includes('unverified')) {
+        sanitized += ` (Note: Subclaim(s) ${unverifiedList} remained unverifiable due to limited corroborating evidence.)`;
+      }
+      return sanitized;
+    };
+
     const claimsSummary = input.claims
       .map((c, i) => {
         const comps = input.comparisons.filter((comp) => comp.claimId === c.id);
@@ -579,21 +599,83 @@ export class StatementFramingStage {
       Array<{ startOffset: number; endOffset: number }>
     >();
 
-    const sourcesSummary = input.sources
-      .map((s, i) => {
+    // Prioritize eligible sources (PRIMARY_OFFICIAL, PEER_REVIEWED_ACADEMIC, REPUTABLE_NEWS_AGENCY)
+    // so the model sees the most authoritative evidence first.
+    const sortedSources = [...input.sources].sort((a, b) => {
+      const aEligible = ELIGIBLE_FRAMING_TIERS.has(a.trustTier ?? '');
+      const bEligible = ELIGIBLE_FRAMING_TIERS.has(b.trustTier ?? '');
+      if (aEligible && !bEligible) return -1;
+      if (!aEligible && bEligible) return 1;
+      return 0;
+    });
+
+    // Reuse existing verified atomic citations as prioritized candidate passages
+    const verifiedCandidatesBySourceId = new Map<string, ContextualExcerptCandidate[]>();
+    let vIdx = 1;
+    for (const comp of input.comparisons) {
+      if (comp.comparisonStatus === 'VERIFIED') {
+        for (const span of comp.matchedSpans) {
+          const source = input.sources.find((s) => s.id === span.sourceId);
+          if (!source) continue;
+          const snap = this.snapshotsBySourceId.get(span.sourceId) ?? '';
+          const snapHash = computeSha256(snap);
+          // Check that span actually matches snapshot
+          if (
+            span.startOffset >= 0 &&
+            span.endOffset <= snap.length &&
+            snap.slice(span.startOffset, span.endOffset) === span.exactText
+          ) {
+            const cand: ContextualExcerptCandidate = {
+              candidateId: `V${vIdx++}`,
+              sourceId: span.sourceId,
+              snapshotHashSha256: snapHash,
+              startOffset: span.startOffset,
+              endOffset: span.endOffset,
+              exactText: span.exactText,
+            };
+            allCandidates.push(cand);
+            if (!verifiedCandidatesBySourceId.has(span.sourceId)) {
+              verifiedCandidatesBySourceId.set(span.sourceId, []);
+            }
+            verifiedCandidatesBySourceId.get(span.sourceId)!.push(cand);
+          }
+        }
+      }
+    }
+
+    const sourcesSummary = sortedSources
+      .map((s) => {
+        const origIdx = input.sources.findIndex((src) => src.id === s.id);
         const text = this.snapshotsBySourceId.get(s.id) ?? '';
         const excerptRes = extractContextualExcerptsWithCandidates(
           text,
           input.statement,
           claimTexts,
           s.id,
-          `C${i + 1}_`,
+          `C${origIdx + 1}_`,
           20000,
         );
         allCandidates.push(...excerptRes.candidates);
         exposedRangesBySourceId.set(s.id, excerptRes.exposedRanges);
 
-        return `[Source ${i + 1}] ID: ${s.id}\nURL: ${s.url}\nTitle: ${s.title}\nTrust Tier: ${s.trustTier ?? 'UNKNOWN_UNVERIFIED'}\nContextual: ${s.isContextual ? 'YES' : 'NO'}\nContent:\n${excerptRes.formattedText}`;
+        const verifiedCands = verifiedCandidatesBySourceId.get(s.id) ?? [];
+        const verifiedSection =
+          verifiedCands.length > 0
+            ? `PREVIOUSLY VERIFIED ATOMIC EVIDENCE PASSAGES:\n${verifiedCands
+                .map((vc) => `  [Passage ${vc.candidateId}]: "${vc.exactText}"`)
+                .join('\n')}\n\n`
+            : '';
+
+        const isEligible = ELIGIBLE_FRAMING_TIERS.has(s.trustTier ?? '');
+        const tierLabel = `${s.trustTier ?? 'UNKNOWN_UNVERIFIED'} [${
+          isEligible
+            ? 'ELIGIBLE FOR FRAMING CITATION'
+            : 'INELIGIBLE TO OVERTURN FRAMING (Informational only)'
+        }]`;
+
+        return `[Source ${origIdx + 1}] ID: ${s.id}\nURL: ${s.url}\nTitle: ${s.title}\nTrust Tier: ${tierLabel}\nContextual: ${
+          s.isContextual ? 'YES' : 'NO'
+        }\nContent:\n${verifiedSection}${excerptRes.formattedText}`;
       })
       .join('\n\n---\n\n');
 
@@ -619,9 +701,10 @@ INSTRUCTIONS:
 2. Note on Ordinary Brevity: Statements are necessarily concise. Do NOT classify ordinary brevity or omission of non-material trivia as MISLEADING_OMISSION. An omission is material ONLY if knowing the omitted context would lead a reasonable reader to draw a substantially different conclusion about the subject.
 3. If there is a material omission or distortion:
    - Grounded Passage Citation:
-     * In "citations", cite the specific evidence passage from the CANDIDATE EVIDENCE PASSAGES section for that source that substantiates the missing context (e.g. the total denominator, the actual capacity, or the omitted qualifiers).
-     * "candidateId" is REQUIRED and MUST match the ID of one of the candidate passages listed under that source (e.g. "C1_1").
+     * In "citations", cite the specific evidence passage from the CANDIDATE EVIDENCE PASSAGES or PREVIOUSLY VERIFIED ATOMIC EVIDENCE PASSAGES section for that source that substantiates the missing context (e.g. the total denominator, the actual capacity, or the omitted qualifiers).
+     * "candidateId" is REQUIRED and MUST match the ID of one of the candidate passages listed under that source (e.g. "C1_1" or "V1").
      * Do NOT attempt to generate or type free-form quotations. The application code will deterministically reconstruct the exact quotation from the candidate passage.
+     * CREDIBILITY REQUIREMENT: To substantiate a material omission, you MUST cite candidate passage(s) from an ELIGIBLE source (Trust Tier: PRIMARY_OFFICIAL, PEER_REVIEWED_ACADEMIC, or REPUTABLE_NEWS_AGENCY). Citations from INELIGIBLE or UNKNOWN_UNVERIFIED sources will be rejected by the deterministic safety engine.
    - You MUST assess whether the cited quote actually substantiates the alleged missing context (quoteSupportsMissingContext).
    - You MUST assess whether the omitted context is truly material to the statement (isMaterialToStatement).
    - You MUST provide semantic reasoning explaining why.
@@ -631,6 +714,7 @@ INSTRUCTIONS:
    - If an atomic claim has Factual Status "UNVERIFIABLE":
      * If your proposed framing conclusion essentially requires assuming that disputed claim is true or false, and that claim cannot be verified, set proposedFraming to "UNDETERMINED" and explain that the framing conclusion relies on an unverified/disputed premise.
      * However, if the framing analysis rests on independently verified premises (for example, a verified claim of regulatory compliance omitting total passenger capacity or life safety shortfall), you may proceed to evaluate the framing based on those verified facts and contextual evidence.
+     * ACCURACY CONSTRAINT: You MUST NOT claim or imply in your explanation that all facts/claims are confirmed or supported when one or more subclaims are UNVERIFIABLE.
 7. If the evidence is contradictory or insufficient to draw a firm conclusion, set proposedFraming to "UNDETERMINED".`;
 
     const schemaDescription = `{
@@ -846,9 +930,12 @@ INSTRUCTIONS:
         contextualSourceIds: contextualSources.map((s) => s.id),
         verifiedSpans: [],
         framingClassification: 'ACCURATELY_FRAMED',
-        explanation:
-          llmRes.explanation ||
-          'Evidence confirms the statement is accurately and completely framed without material omission.',
+        explanation: qualifyExplanationForUnverifiable(
+          llmRes.explanation?.toLowerCase().includes('evaluated') ||
+            llmRes.explanation?.toLowerCase().includes('sample')
+            ? llmRes.explanation
+            : `${llmRes.explanation || 'Evidence confirms the statement is accurately and completely framed without material omission'} (within evaluated sample of contextual evidence).`,
+        ),
         uncertaintyNotes: llmRes.uncertaintyNotes ?? undefined,
         isVerified: false,
         semanticSupportVerified: false,
@@ -902,7 +989,7 @@ INSTRUCTIONS:
       contextualSourceIds: [],
       verifiedSpans: [],
       framingClassification: 'UNDETERMINED',
-      explanation: explanationText,
+      explanation: qualifyExplanationForUnverifiable(explanationText),
       uncertaintyNotes: uncertaintyText ?? llmRes.uncertaintyNotes ?? undefined,
       isVerified: false,
       semanticSupportVerified: false,
@@ -910,11 +997,11 @@ INSTRUCTIONS:
       contextualConflictDetected: false,
     });
 
-    const verifiedSpans: StatementContextualSpanRef[] = [];
+    let verifiedSpans: StatementContextualSpanRef[] = [];
 
     // Rigorously verify each citation against immutable source snapshot
     for (const cit of citations) {
-      const source = input.sources.find((s) => s.id === cit.sourceId);
+      let source = input.sources.find((s) => s.id === cit.sourceId);
       if (!source) {
         return {
           assessment: buildUndetermined(
@@ -924,7 +1011,7 @@ INSTRUCTIONS:
         };
       }
 
-      const snapshotText = this.snapshotsBySourceId.get(source.id);
+      let snapshotText = this.snapshotsBySourceId.get(source.id);
       if (!snapshotText) {
         return {
           assessment: buildUndetermined(
@@ -935,7 +1022,7 @@ INSTRUCTIONS:
       }
 
       // Check cryptographic hash of snapshot
-      const actualHash = computeSha256(snapshotText);
+      let actualHash = computeSha256(snapshotText);
       if (actualHash.toLowerCase() !== source.snapshotHashSha256.toLowerCase()) {
         return {
           assessment: buildUndetermined(
@@ -1105,6 +1192,37 @@ INSTRUCTIONS:
         };
       }
 
+      // Alternative eligible evidence search:
+      // If the currently resolved source is ineligible (e.g. UNKNOWN_UNVERIFIED or blog),
+      // check if any candidate in allCandidates from an ELIGIBLE source has matching text.
+      if (!ELIGIBLE_FRAMING_TIERS.has(source.trustTier ?? '')) {
+        const eligibleCand = allCandidates.find((c) => {
+          const s = input.sources.find((src) => src.id === c.sourceId);
+          if (!s || !ELIGIBLE_FRAMING_TIERS.has(s.trustTier ?? '')) return false;
+          return c.exactText === matchedText || c.exactText.includes(matchedText);
+        });
+
+        if (eligibleCand) {
+          const altSource = input.sources.find((s) => s.id === eligibleCand.sourceId);
+          const altSnap = altSource ? this.snapshotsBySourceId.get(altSource.id) : undefined;
+          if (altSource && altSnap) {
+            const altHash = computeSha256(altSnap);
+            if (altHash.toLowerCase() === altSource.snapshotHashSha256.toLowerCase()) {
+              const altMatches = findAllExactOccurrences(altSnap, matchedText);
+              if (altMatches.length > 0) {
+                const altBest = selectBestOccurrence(altSnap, altMatches, cit.surroundingContext);
+                source = altSource;
+                snapshotText = altSnap;
+                actualHash = altHash;
+                matchedStart = altBest.startOffset;
+                matchedEnd = altBest.endOffset;
+                matchedText = altBest.extractedSlice;
+              }
+            }
+          }
+        }
+      }
+
       // Invariant check: snapshotText.slice(matchedStart, matchedEnd) === matchedText
       if (snapshotText.slice(matchedStart, matchedEnd) !== matchedText) {
         return {
@@ -1128,25 +1246,28 @@ INSTRUCTIONS:
     }
 
     // Enforce source eligibility policy on sources cited for definitive framing
-    const ELIGIBLE_FRAMING_TIERS = new Set([
-      'PRIMARY_OFFICIAL',
-      'PEER_REVIEWED_ACADEMIC',
-      'REPUTABLE_NEWS_AGENCY',
-    ]);
+    const eligibleVerifiedSpans = verifiedSpans.filter((span) => {
+      const s = input.sources.find((src) => src.id === span.sourceId);
+      return s && ELIGIBLE_FRAMING_TIERS.has(s.trustTier ?? '');
+    });
 
-    for (const cit of citations) {
-      const source = input.sources.find((s) => s.id === cit.sourceId)!;
-      const trustTier = source.trustTier ?? 'UNKNOWN_UNVERIFIED';
-      if (!ELIGIBLE_FRAMING_TIERS.has(trustTier)) {
-        return {
-          assessment: buildUndetermined(
-            'LOW_CREDIBILITY_SOURCE',
-            `Source "${source.title}" (${trustTier}) does not meet institutional editorial credibility standards required to substantiate a material framing omission.`,
-            `Source trust tier "${trustTier}" is ineligible to overturn framing.`,
-          ),
-        };
-      }
+    if (eligibleVerifiedSpans.length === 0) {
+      const ineligibles = citations
+        .map((c) => input.sources.find((s) => s.id === c.sourceId))
+        .filter(Boolean)
+        .map((s) => `"${s!.title}" (${s!.trustTier ?? 'UNKNOWN_UNVERIFIED'})`)
+        .join(', ');
+
+      return {
+        assessment: buildUndetermined(
+          'LOW_CREDIBILITY_SOURCE',
+          `Source(s) [${ineligibles || 'UNKNOWN'}] do not meet institutional editorial credibility standards required to substantiate a material framing omission, and no corroborating evidence was found in eligible institutional sources.`,
+          `Source trust tier is ineligible to overturn framing.`,
+        ),
+      };
     }
+
+    verifiedSpans = eligibleVerifiedSpans;
 
     // Check semantic evidence-support and materiality
     const semanticSupportVerified =
@@ -1182,7 +1303,7 @@ INSTRUCTIONS:
       contextualSourceIds,
       verifiedSpans,
       framingClassification: targetClassification,
-      explanation: llmRes.explanation,
+      explanation: qualifyExplanationForUnverifiable(llmRes.explanation),
       uncertaintyNotes: llmRes.uncertaintyNotes ?? undefined,
       isVerified: true,
       semanticSupportVerified: true,

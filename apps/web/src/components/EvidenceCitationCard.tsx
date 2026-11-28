@@ -91,7 +91,7 @@ export function EvidenceCitationCard({
         <summary className="provenance-summary">Cryptographic Provenance &amp; Offsets</summary>
         <div className="provenance-content">
           <div className="provenance-row">
-            <span className="provenance-label">Byte / Char Offsets:</span>
+            <span className="provenance-label">Character Offsets (UTF-16):</span>
             <code className="provenance-code">
               {`[${citation.offsets.startOffset.toLocaleString()} – ${citation.offsets.endOffset.toLocaleString()}]`}
             </code>

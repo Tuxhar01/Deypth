@@ -450,10 +450,10 @@ export class InvestigationPipeline {
     }
     if (
       comparisonStage.metrics.isBudgetExhausted &&
-      comparisonStage.metrics.unevaluatedCandidateCount > 0
+      comparisonStage.metrics.skippedComparisons > 0
     ) {
       uncertaintyList.push(
-        `Coverage notice: ${comparisonStage.metrics.unevaluatedCandidateCount} candidate comparison(s) were omitted due to budget constraints (${comparisonStage.metrics.attemptedComparisons} comparisons performed, max ${comparisonStage.maxComparisons} per claim).`,
+        `Coverage notice: ${comparisonStage.metrics.skippedComparisons} candidate comparison(s) were omitted due to budget constraints (${comparisonStage.metrics.attemptedComparisons} comparisons performed, max ${comparisonStage.maxComparisons} per claim).`,
       );
     }
     if (verificationResult.uncertaintyNotes && verificationResult.uncertaintyNotes.length > 0) {
@@ -603,7 +603,9 @@ export class InvestigationPipeline {
         uncertaintyNotes,
         statementFraming,
         evidenceCoverage: {
-          totalDiscoveredSources: atomicSources.length,
+          totalDiscoveredSources: sources.length,
+          atomicSourcesCount: atomicSources.length,
+          contextualSourcesCount: sources.length - atomicSources.length,
           evaluatedSources: evaluatedSourceIds.size,
           skippedComparisons: comparisonStage.metrics.skippedComparisons,
           isBudgetExhausted: comparisonStage.metrics.isBudgetExhausted,

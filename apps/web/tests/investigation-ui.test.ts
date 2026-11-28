@@ -833,6 +833,7 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
           'While the ship technically exceeded outdated 1894 regulations, carrying only 1,178 lifeboat seats for over 2,200 people created a catastrophic 50% capacity deficit.',
         uncertaintyNotes: 'Board of Trade regulations were updated in 1914 following the inquiry.',
         isVerified: true,
+        semanticSupportVerified: true,
       },
     };
 
@@ -847,13 +848,13 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
     expect(html).toContain('DOCUMENT-LEVEL FRAMING SYNTHESIS');
     expect(html).toContain('badge-framing-misleading_omission');
     expect(html).toContain('MISLEADING OMISSION');
-    expect(html).toContain('CRYPTOGRAPHICALLY VERIFIED');
+    expect(html).toContain('Cryptographically Verified');
     expect(html).toContain('Quotation verified against captured source');
     expect(html).toContain(
       'Implies lifeboats were sufficient for all passengers and crew on board.',
     );
     expect(html).toContain('catastrophic 50% capacity deficit');
-    expect(html).toContain('Material Missing Context / Baseline:');
+    expect(html).toContain('Substantiated Missing Context / Baseline:');
     expect(html).toContain('The 20 lifeboats only accommodated 1,178');
     expect(html).toContain('total lifeboat capacity of 1,178 for 2,224 persons aboard');
     expect(html).toContain('Board of Trade regulations were updated in 1914');

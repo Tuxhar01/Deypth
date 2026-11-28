@@ -1599,6 +1599,26 @@ a {
   gap: 0.35rem;
 }
 
+.statement-framing-omission-box.unverified {
+  background: rgba(245, 158, 11, 0.08);
+  border-left: 3px solid var(--status-amber);
+}
+
+.statement-framing-omission-box.unverified .omission-box-label {
+  color: var(--status-amber-bright);
+}
+
+.statement-framing-omission-box.unverified .omission-box-text {
+  color: var(--text-secondary);
+}
+
+.omission-unverified-notice {
+  font-size: 0.78rem;
+  font-style: italic;
+  color: var(--text-muted);
+  margin-top: 0.35rem;
+}
+
 .omission-box-label {
   font-size: 0.75rem;
   font-weight: 700;

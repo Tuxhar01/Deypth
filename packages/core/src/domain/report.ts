@@ -30,6 +30,8 @@ export const EvidenceCoverageSchema = z.object({
   evaluatedSources: z.number().int().nonnegative(),
   skippedComparisons: z.number().int().nonnegative(),
   isBudgetExhausted: z.boolean(),
+  atomicSourcesCount: z.number().int().nonnegative().optional(),
+  contextualSourcesCount: z.number().int().nonnegative().optional(),
   perClaimMetrics: z.record(z.string().uuid(), PerClaimComparisonMetricsSchema).optional(),
 });
 export type EvidenceCoverage = z.infer<typeof EvidenceCoverageSchema>;

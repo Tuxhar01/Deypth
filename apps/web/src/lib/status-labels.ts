@@ -332,6 +332,31 @@ export const STATEMENT_FRAMING_OUTCOME_META: Record<
     label: 'Execution Timeout',
     description: 'Investigation deadline reached before framing synthesis completed.',
   },
+  LOW_CREDIBILITY_SOURCE: {
+    label: 'Low Credibility Source',
+    description:
+      'Proposed evidence source did not meet institutional editorial credibility standards required to substantiate a material framing omission.',
+  },
+  CRYPTOGRAPHICALLY_VERIFIED: {
+    label: 'Cryptographically Verified',
+    description:
+      'Contextual evidence quotation was verified character-by-character against immutable snapshot SHA-256 hash.',
+  },
+  PREMISE_INACCURATE: {
+    label: 'Premise Inaccurate',
+    description:
+      'One or more underlying factual subclaims are refuted by evidence; factual inaccuracy takes precedence.',
+  },
+  SEMANTIC_SUPPORT_UNVERIFIED: {
+    label: 'Semantic Support Unverified',
+    description:
+      'Cited evidence does not substantiate the alleged missing context or represents ordinary brevity.',
+  },
+  INSUFFICIENT_CONTEXTUAL_COVERAGE: {
+    label: 'Insufficient Contextual Coverage',
+    description:
+      'Zero contextual sources were retrieved to check for omitted denominators or historical context.',
+  },
   UNVERIFIED: {
     label: 'Unverified',
     description: 'Framing assessment could not be deterministically verified.',

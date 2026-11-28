@@ -29,7 +29,13 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
   const durationSec = (response.durationMs / 1000).toFixed(1);
   const primaryClaim = response.claims[0];
   const factualMeta = primaryClaim ? FACTUAL_STATUS_META[primaryClaim.factualStatus] : undefined;
-  const framingMeta = primaryClaim ? FRAMING_STATUS_META[primaryClaim.framingStatus] : undefined;
+  // Canonical statement-level framing takes precedence over individual atomic claim framing
+  const canonicalFraming = response.statementFraming
+    ? response.statementFraming.framingClassification
+    : primaryClaim?.framingStatus;
+  const canonicalFramingMeta = canonicalFraming
+    ? FRAMING_STATUS_META[canonicalFraming as keyof typeof FRAMING_STATUS_META]
+    : undefined;
 
   const handleCopySummary = async () => {
     try {
@@ -41,19 +47,31 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
         `Extracted Claims: ${response.claims.length}`,
         `Sources Retrieved: ${response.sources.length}`,
         response.evidenceCoverage
-          ? `Evidence Coverage: ${response.evidenceCoverage.evaluatedSources}/${response.evidenceCoverage.totalDiscoveredSources} sources evaluated (${response.evidenceCoverage.skippedComparisons} comparisons omitted)`
+          ? `Evidence Coverage: ${response.evidenceCoverage.evaluatedSources}/${response.evidenceCoverage.atomicSourcesCount ?? response.evidenceCoverage.totalDiscoveredSources} atomic sources evaluated (${response.evidenceCoverage.skippedComparisons} comparisons omitted; ${response.sources.length} total retrieved)`
           : `Evidence Coverage: ${response.sources.length}/${response.sources.length} sources evaluated`,
         `Verified Citations: ${response.citations.length}`,
-        `Evidence Sufficient: ${response.hasSufficientEvidence ? 'Yes' : 'No'}`,
+        `Evidence Sufficient: ${response.hasSufficientEvidence ? (response.evidenceCoverage?.isBudgetExhausted ? 'Yes (Partial Coverage — Budget Capped)' : 'Yes') : 'No'}`,
         `Duration: ${durationSec}s`,
         `Model: ${response.modelProvenance.actualModel}`,
         `Summary: ${response.summary}`,
         response.statementFraming
-          ? `Statement Framing: ${response.statementFraming.proposedFraming} (Evidence Outcome: ${response.statementFraming.evidenceOutcome} — ${
+          ? `Statement Framing: ${response.statementFraming.framingClassification} (Evidence Outcome: ${response.statementFraming.evidenceOutcome} — ${
               response.statementFraming.evidenceOutcome === 'NO_OMISSION_OBSERVED'
                 ? 'No material omission or framing distortion was observed within the evaluated sample of contextual evidence'
                 : response.statementFraming.explanation
-            })`
+            })${
+              response.statementFraming.proposedFraming !==
+              response.statementFraming.framingClassification
+                ? ` [Proposed Category: ${response.statementFraming.proposedFraming} — unconfirmed]`
+                : ''
+            }`
+          : '',
+        response.statementFraming?.missingContext
+          ? response.statementFraming.isVerified &&
+            response.statementFraming.semanticSupportVerified &&
+            response.statementFraming.framingClassification !== 'UNDETERMINED'
+            ? `Substantiated Missing Context: ${response.statementFraming.missingContext}`
+            : `Proposed Missing Context (Unsubstantiated): ${response.statementFraming.missingContext} [Not substantiated by eligible evidence]`
           : '',
         response.uncertaintyNotes ? `Uncertainty Notes: ${response.uncertaintyNotes}` : '',
       ]
@@ -109,7 +127,7 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
             <p className="warning-text">
               One or more external candidate sources could not be processed due to transient
               upstream AI provider errors (e.g. temporary service demand spikes). The report below
-              reflects verified evidence successfully recovered from remaining independent sources.
+              reflects verified evidence successfully recovered from remaining verified sources.
             </p>
           </div>
         )}
@@ -118,7 +136,7 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
           <div className="insufficient-evidence-box">
             <p className="insufficient-title">Evidence Notice:</p>
             <p className="insufficient-text">
-              The search and retrieval pipeline did not identify independent quotations with
+              The search and retrieval pipeline did not identify verifiable quotations with
               sufficient certainty to corroborate or refute the claim. <strong>Note:</strong> Lack
               of evidence is not proof that the statement is false.
             </p>
@@ -129,7 +147,7 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
           <div className="budget-coverage-warning-box" role="alert">
             <p className="warning-title">Evaluation Incomplete Notice:</p>
             <p className="warning-text">
-              {`The investigation discovered ${response.claims.length} claim(s) and retrieved ${response.sources.length} independent source(s), but evidence comparison could not be completed within the allocated provider quota. Claims remain unverified. No ungrounded conclusions were synthesized.`}
+              {`The investigation discovered ${response.claims.length} claim(s) and retrieved ${response.sources.length} source(s), but evidence comparison could not be completed within the allocated provider quota. Claims remain unverified. No ungrounded conclusions were synthesized.`}
             </p>
           </div>
         )}
@@ -260,9 +278,31 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
                 </div>
 
                 {response.statementFraming.missingContext && (
-                  <div className="statement-framing-omission-box">
-                    <span className="omission-box-label">Material Missing Context / Baseline:</span>
+                  <div
+                    className={`statement-framing-omission-box ${
+                      response.statementFraming.isVerified &&
+                      response.statementFraming.semanticSupportVerified &&
+                      response.statementFraming.framingClassification !== 'UNDETERMINED'
+                        ? 'substantiated'
+                        : 'unverified'
+                    }`}
+                  >
+                    <span className="omission-box-label">
+                      {response.statementFraming.isVerified &&
+                      response.statementFraming.semanticSupportVerified &&
+                      response.statementFraming.framingClassification !== 'UNDETERMINED'
+                        ? 'Substantiated Missing Context / Baseline:'
+                        : 'Proposed Missing Context (Unsubstantiated / Unverified):'}
+                    </span>
                     <p className="omission-box-text">{response.statementFraming.missingContext}</p>
+                    {(!response.statementFraming.isVerified ||
+                      !response.statementFraming.semanticSupportVerified ||
+                      response.statementFraming.framingClassification === 'UNDETERMINED') && (
+                      <p className="omission-unverified-notice">
+                        Notice: This omission was hypothesized during preliminary analysis but
+                        lacked verified, eligible evidence. It is not an established finding.
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -377,12 +417,14 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
               <div className="metric-card">
                 <span className="metric-label">Framing Status</span>
                 <span className="metric-value-text">
-                  {framingMeta?.label ?? primaryClaim?.framingStatus ?? 'N/A'}
+                  {canonicalFramingMeta?.label ?? canonicalFraming?.replace(/_/g, ' ') ?? 'N/A'}
                 </span>
                 <span className="metric-caption">
-                  {primaryClaim?.framingStatus
-                    ? `Code: ${primaryClaim.framingStatus}`
-                    : 'Context & omission check'}
+                  {response.statementFraming
+                    ? `Statement: ${canonicalFraming}`
+                    : primaryClaim?.framingStatus
+                      ? `Atomic subclaim: ${primaryClaim.framingStatus}`
+                      : 'Context & omission check'}
                 </span>
               </div>
 
@@ -395,14 +437,14 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
               <div className="metric-card">
                 <span className="metric-label">Sources Retrieved</span>
                 <span className="metric-value-number">{response.sources.length}</span>
-                <span className="metric-caption">Independent HTTPS snapshots</span>
+                <span className="metric-caption">Captured HTTPS snapshots</span>
               </div>
 
               <div className="metric-card">
                 <span className="metric-label">Evidence Coverage</span>
                 <span className="metric-value-text">
                   {response.evidenceCoverage
-                    ? `${response.evidenceCoverage.evaluatedSources}/${response.evidenceCoverage.totalDiscoveredSources}`
+                    ? `${response.evidenceCoverage.evaluatedSources}/${response.evidenceCoverage.atomicSourcesCount ?? response.evidenceCoverage.totalDiscoveredSources}`
                     : `${response.sources.length}/${response.sources.length}`}
                 </span>
                 <span className="metric-caption">
@@ -461,7 +503,7 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
               </div>
             ) : (
               <div className="no-sources-card">
-                <p className="no-sources-text">No independent public sources were retrieved.</p>
+                <p className="no-sources-text">No public sources were retrieved.</p>
               </div>
             )}
           </div>

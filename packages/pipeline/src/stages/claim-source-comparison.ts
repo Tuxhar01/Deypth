@@ -964,6 +964,7 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
         // 3a. Budget preservation check for Statement Framing
         if (this.budgetCoordinator && !this.budgetCoordinator.canAffordNonCritical()) {
           this.metrics.skippedComparisons++;
+          this.metrics.unevaluatedCandidateCount++;
           this.metrics.budgetReservedCount = (this.metrics.budgetReservedCount ?? 0) + 1;
           this.metrics.isBudgetExhausted = true;
           if (this.metrics.perClaimMetrics?.[claim.id]) {
@@ -1108,6 +1109,7 @@ Instructions:
           }
           if (err instanceof BudgetReservedError) {
             this.metrics.skippedComparisons++;
+            this.metrics.unevaluatedCandidateCount++;
             this.metrics.budgetReservedCount = (this.metrics.budgetReservedCount ?? 0) + 1;
             this.metrics.isBudgetExhausted = true;
             if (this.metrics.perClaimMetrics?.[claim.id]) {
