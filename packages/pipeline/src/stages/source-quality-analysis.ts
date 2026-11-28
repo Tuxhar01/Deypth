@@ -67,6 +67,33 @@ export const INSTITUTIONAL_AUTHORITY_REGISTRY: Record<string, InstitutionalAutho
     description:
       'Official statutory repository of legislation published by the Office of the Attorney General of Ireland.',
   },
+  'ourworldindata.org': {
+    hostname: 'ourworldindata.org',
+    name: 'Our World in Data (University of Oxford / Global Change Data Lab)',
+    jurisdiction: 'UK/Global',
+    trustTier: 'ESTABLISHED_RESEARCH_ORGANIZATION',
+    domainVerification: 'VERIFIED_OUTLET',
+    description:
+      'Global research publication based at the University of Oxford providing empirical data and research on world problems.',
+  },
+  'pewresearch.org': {
+    hostname: 'pewresearch.org',
+    name: 'Pew Research Center',
+    jurisdiction: 'US',
+    trustTier: 'ESTABLISHED_RESEARCH_ORGANIZATION',
+    domainVerification: 'VERIFIED_OUTLET',
+    description:
+      'Nonpartisan American think tank that provides information on social issues, public opinion, and demographic trends.',
+  },
+  'toureiffel.paris': {
+    hostname: 'toureiffel.paris',
+    name: 'Société d’Exploitation de la Tour Eiffel (SETE / City of Paris)',
+    jurisdiction: 'FR',
+    trustTier: 'PRIMARY_OFFICIAL',
+    domainVerification: 'OFFICIAL_DOMAIN',
+    description:
+      'Official operating and management authority of the Eiffel Tower under public concession from the City of Paris.',
+  },
 };
 
 export class SourceQualityAnalysisStage implements ISourceQualityAnalyzer {
@@ -88,7 +115,21 @@ export class SourceQualityAnalysisStage implements ISourceQualityAnalyzer {
           matchesDomain(host, entry.hostname),
         );
 
-        if (instMatch) {
+        // Explicitly guard against third-party census aggregators/scrapers claiming official status
+        const isThirdPartyCensusAggregator =
+          matchesDomain(host, 'census2011.co.in') ||
+          matchesDomain(host, 'indiacensus.net') ||
+          (host.includes('census') &&
+            !host.endsWith('.gov') &&
+            !matchesDomain(host, 'gov.in') &&
+            !matchesDomain(host, 'nic.in') &&
+            !matchesDomain(host, 'gov.uk'));
+
+        if (isThirdPartyCensusAggregator) {
+          trustTier = 'UNKNOWN_UNVERIFIED';
+          domainVerification = 'UNVERIFIED_THIRD_PARTY';
+          hasEditorialProcess = false;
+        } else if (instMatch) {
           trustTier = instMatch.trustTier;
           domainVerification = instMatch.domainVerification;
           hasEditorialProcess = true;
@@ -101,6 +142,9 @@ export class SourceQualityAnalysisStage implements ISourceQualityAnalyzer {
           host.endsWith('.int') ||
           matchesDomain(host, 'gov.uk') ||
           matchesDomain(host, 'gov.ie') ||
+          matchesDomain(host, 'gov.in') ||
+          matchesDomain(host, 'nic.in') ||
+          matchesDomain(host, 'gouv.fr') ||
           matchesDomain(host, 'nhs.uk') ||
           matchesDomain(host, 'un.org')
         ) {
@@ -109,6 +153,13 @@ export class SourceQualityAnalysisStage implements ISourceQualityAnalyzer {
           hasEditorialProcess = true;
         } else if (host === 'edu' || host.endsWith('.edu') || matchesDomain(host, 'nature.com')) {
           trustTier = 'PEER_REVIEWED_ACADEMIC';
+          domainVerification = 'VERIFIED_OUTLET';
+          hasEditorialProcess = true;
+        } else if (
+          matchesDomain(host, 'ourworldindata.org') ||
+          matchesDomain(host, 'pewresearch.org')
+        ) {
+          trustTier = 'ESTABLISHED_RESEARCH_ORGANIZATION';
           domainVerification = 'VERIFIED_OUTLET';
           hasEditorialProcess = true;
         } else if (matchesDomain(host, 'arxiv.org')) {

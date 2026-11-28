@@ -95,6 +95,10 @@ export const SOURCE_TRUST_TIER_META: Record<SourceTrustTier, { label: string; ba
     label: 'Academic / Institutional Source',
     badge: 'Academic',
   },
+  ESTABLISHED_RESEARCH_ORGANIZATION: {
+    label: 'Established Research Organization',
+    badge: 'Research',
+  },
   REPUTABLE_NEWS_AGENCY: {
     label: 'Reputable News Agency',
     badge: 'News',

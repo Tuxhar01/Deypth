@@ -7,6 +7,7 @@ import { ContentOriginSchema } from './provenance';
 export const SourceTrustTierSchema = z.enum([
   'PRIMARY_OFFICIAL',
   'PEER_REVIEWED_ACADEMIC',
+  'ESTABLISHED_RESEARCH_ORGANIZATION',
   'REPUTABLE_NEWS_AGENCY',
   'SECONDARY_REPORTING',
   'SELF_PUBLISHED_OR_SOCIAL',

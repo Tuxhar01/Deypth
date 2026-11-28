@@ -1,4 +1,5 @@
 import {
+  checkStatementNumericalIntegrity,
   extractFramingMetadata,
   type AtomicClaim,
   type CitationRecord,
@@ -36,6 +37,7 @@ function isAuthoritativeSource(source?: EvidenceSource): boolean {
   if (
     tier === 'PRIMARY_OFFICIAL' ||
     tier === 'PEER_REVIEWED_ACADEMIC' ||
+    tier === 'ESTABLISHED_RESEARCH_ORGANIZATION' ||
     tier === 'REPUTABLE_NEWS_AGENCY'
   ) {
     return true;
@@ -72,14 +74,14 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
 
     for (const claim of input.claims) claimMap.set(claim.id, claim);
     for (const source of input.sources) sourceMap.set(source.id, source);
-    for (const [sId, raw] of Object.entries(input.snapshotsBySourceId)) {
+    for (const [sId, raw] of Object.entries(input.snapshotsBySourceId || {})) {
       snapshotMap.set(sId, raw);
     }
 
     // 1. Deterministically verify all evidence spans against their snapshot
     for (const span of input.spans) {
       spanMap.set(span.id, span);
-      const snapshot = input.snapshotsBySourceId[span.sourceId];
+      const snapshot = input.snapshotsBySourceId?.[span.sourceId];
       if (!snapshot) {
         const failedRec: DeterministicVerificationRecord = {
           id: crypto.randomUUID(),
@@ -176,6 +178,21 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
         claim.contextNotes?.toLowerCase().startsWith('ambiguous claim:') ||
         claim.contextNotes?.toLowerCase().includes('subjective'),
       );
+
+      // Check for internal numerical contradiction in claim text
+      const claimNumCheck = checkStatementNumericalIntegrity(claim.claimText);
+      if (
+        !claimNumCheck.isInternallyConsistent &&
+        claimNumCheck.directionalAssertion &&
+        !claimNumCheck.directionalAssertion.isConsistent
+      ) {
+        claim.factualStatus = 'FACTUALLY_INACCURATE';
+        claim.framingStatus = 'UNDETERMINED';
+        const numErrMsg = `Internal numerical contradiction: ${claimNumCheck.directionalAssertion.inconsistencyExplanation}`;
+        claim.contextNotes = claim.contextNotes ? `${claim.contextNotes}; ${numErrMsg}` : numErrMsg;
+        stageUncertaintyNotes.push(numErrMsg);
+        continue;
+      }
 
       const allClaimComparisons = enforcedComparisons.filter((c) => c.claimId === claim.id);
       const claimComparisons = allClaimComparisons.filter((c) => c.comparisonStatus === 'VERIFIED');

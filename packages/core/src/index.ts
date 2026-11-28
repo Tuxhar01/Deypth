@@ -1,3 +1,4 @@
+export * from './domain/numerical';
 export * from './domain/context-gap';
 export * from './domain/provenance';
 export * from './domain/confidence';

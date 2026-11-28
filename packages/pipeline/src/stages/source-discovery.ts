@@ -37,7 +37,9 @@ export class SourceDiscoveryStage implements ISourceDiscoverer {
 Given the following factual claims extracted from a statement:
 ${input.claims.map((c, i) => `[Claim ${i + 1} - ID: ${c.id}]\n"${c.claimText}"`).join('\n\n')}
 
-For each claim, generate 1 to 2 targeted, neutral web search queries to find official records, primary sources, or factual reporting.
+For each claim, generate 1 to 2 targeted, neutral web search queries to find official records, primary sources, or factual reporting:
+1. Direct Verification Query: A targeted search query verifying the asserted claim.
+2. Neutral / Contradiction-Oriented Entity-Property Query: A neutral inquiry on the subject entity's property (e.g., location, date, figure, or status) without embedding false or unverified claim premises, enabling discovery of authoritative ground truth even if the claim is false (e.g., for "Eiffel Tower is located in Berlin", generate "Eiffel Tower location city" or "where is the Eiffel Tower located").
 Respond with the exact claimId for each claim.`;
 
       const schemaDescription = `{

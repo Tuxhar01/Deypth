@@ -11,6 +11,8 @@ import type {
 import {
   StatementFramingAssessmentSchema,
   StatementFramingClassificationSchema,
+  checkStatementNumericalIntegrity,
+  reconcileNarrativeRatios,
 } from '@ghostwriter/core';
 import type { ILLMProvider } from '@ghostwriter/providers';
 import {
@@ -44,6 +46,7 @@ interface FramingLLMResponse {
 export const ELIGIBLE_FRAMING_TIERS = new Set([
   'PRIMARY_OFFICIAL',
   'PEER_REVIEWED_ACADEMIC',
+  'ESTABLISHED_RESEARCH_ORGANIZATION',
   'REPUTABLE_NEWS_AGENCY',
 ]);
 
@@ -566,6 +569,34 @@ export class StatementFramingStage {
       return { assessment };
     }
 
+    // 3b. Check if the statement contains an internal numerical contradiction
+    const statementNumCheck = checkStatementNumericalIntegrity(input.statement);
+    if (
+      !statementNumCheck.isInternallyConsistent &&
+      statementNumCheck.directionalAssertion &&
+      !statementNumCheck.directionalAssertion.isConsistent
+    ) {
+      const explanation = `Statement contains an internal numerical contradiction: ${statementNumCheck.directionalAssertion.inconsistencyExplanation}; factual inaccuracy takes precedence over framing analysis.`;
+      const assessment: StatementFramingAssessment = {
+        id: assessmentId,
+        statement: input.statement,
+        documentId: input.documentId,
+        proposedFraming: 'UNDETERMINED',
+        materialImplication: `Internal numerical contradiction: ${statementNumCheck.directionalAssertion.inconsistencyExplanation}`,
+        evidenceOutcome: 'PREMISE_INACCURATE',
+        supportingSourceIds,
+        contextualSourceIds: [],
+        verifiedSpans: [],
+        framingClassification: 'UNDETERMINED',
+        explanation,
+        isVerified: false,
+        semanticSupportVerified: false,
+        contextualCoverageStatus: 'NONE',
+        contextualConflictDetected: false,
+      };
+      return { assessment };
+    }
+
     // 4. Multi-Source Evidence Synthesis: build context for LLM with relevance-based windowing
     const claimTexts = input.claims.map((c) => c.claimText);
     const unverifiableClaims = input.claims.filter((c) => c.factualStatus === 'UNVERIFIABLE');
@@ -977,25 +1008,36 @@ INSTRUCTIONS:
       outcome: StatementFramingEvidenceOutcome,
       explanationText: string,
       uncertaintyText?: string,
-    ): StatementFramingAssessment => ({
-      id: assessmentId,
-      statement: input.statement,
-      documentId: input.documentId,
-      proposedFraming: parsedProposedCategory,
-      materialImplication: llmRes.materialImplication,
-      missingContext: llmRes.missingContext ?? undefined,
-      evidenceOutcome: outcome,
-      supportingSourceIds,
-      contextualSourceIds: [],
-      verifiedSpans: [],
-      framingClassification: 'UNDETERMINED',
-      explanation: qualifyExplanationForUnverifiable(explanationText),
-      uncertaintyNotes: uncertaintyText ?? llmRes.uncertaintyNotes ?? undefined,
-      isVerified: false,
-      semanticSupportVerified: false,
-      contextualCoverageStatus: contextualSources.length > 0 ? 'ADEQUATE' : 'NONE',
-      contextualConflictDetected: false,
-    });
+    ): StatementFramingAssessment => {
+      const candidateTexts = allCandidates.map((c) => c.exactText);
+      const { sanitizedNarrative, ratioFindings } = reconcileNarrativeRatios(
+        explanationText,
+        candidateTexts,
+      );
+      const uncertaintyNotesCombined =
+        [uncertaintyText ?? llmRes.uncertaintyNotes, ...ratioFindings].filter(Boolean).join('; ') ||
+        undefined;
+
+      return {
+        id: assessmentId,
+        statement: input.statement,
+        documentId: input.documentId,
+        proposedFraming: parsedProposedCategory,
+        materialImplication: llmRes.materialImplication,
+        missingContext: llmRes.missingContext ?? undefined,
+        evidenceOutcome: outcome,
+        supportingSourceIds,
+        contextualSourceIds: [],
+        verifiedSpans: [],
+        framingClassification: 'UNDETERMINED',
+        explanation: qualifyExplanationForUnverifiable(sanitizedNarrative),
+        uncertaintyNotes: uncertaintyNotesCombined,
+        isVerified: false,
+        semanticSupportVerified: false,
+        contextualCoverageStatus: contextualSources.length > 0 ? 'ADEQUATE' : 'NONE',
+        contextualConflictDetected: false,
+      };
+    };
 
     let verifiedSpans: StatementContextualSpanRef[] = [];
 
@@ -1289,6 +1331,16 @@ INSTRUCTIONS:
     // All citations cryptographically verified!
     const contextualSourceIds = Array.from(new Set(verifiedSpans.map((s) => s.sourceId)));
 
+    // Reconcile narrative ratios with verified evidence numbers
+    const evidenceTexts = verifiedSpans.map((s) => s.exactText);
+    const { sanitizedNarrative, ratioFindings } = reconcileNarrativeRatios(
+      llmRes.explanation,
+      evidenceTexts,
+    );
+
+    const uncertaintyNotesCombined =
+      [llmRes.uncertaintyNotes, ...ratioFindings].filter(Boolean).join('; ') || undefined;
+
     const assessment: StatementFramingAssessment = {
       id: assessmentId,
       statement: input.statement,
@@ -1303,8 +1355,8 @@ INSTRUCTIONS:
       contextualSourceIds,
       verifiedSpans,
       framingClassification: targetClassification,
-      explanation: qualifyExplanationForUnverifiable(llmRes.explanation),
-      uncertaintyNotes: llmRes.uncertaintyNotes ?? undefined,
+      explanation: qualifyExplanationForUnverifiable(sanitizedNarrative),
+      uncertaintyNotes: uncertaintyNotesCombined,
       isVerified: true,
       semanticSupportVerified: true,
       contextualCoverageStatus: 'ADEQUATE',

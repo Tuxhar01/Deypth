@@ -192,6 +192,26 @@ export function evaluateSemanticStance(
   }
 
   if (response.stance === 'SUPPORTS') {
+    // Geographical / Specificity Gating:
+    // If the claim asserts a specific sub-location (e.g. "Kourou, French Guiana"),
+    // evidence mentioning only the broader superset territory without mentioning the specific location
+    // cannot prove the specific location claim.
+    if (claimText && response.proposedQuote) {
+      const quoteLower = response.proposedQuote.toLowerCase();
+      const locationPattern = /\b([A-Z][a-z]+),\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\b/g;
+      let locMatch: RegExpExecArray | null;
+      while ((locMatch = locationPattern.exec(claimText)) !== null) {
+        const specificLoc = locMatch[1]!.toLowerCase();
+        const broaderLoc = locMatch[2]!.toLowerCase();
+        if (quoteLower.includes(broaderLoc) && !quoteLower.includes(specificLoc)) {
+          reasons.push(
+            `Support rejected: evidence mentions broader geographic entity ("${locMatch[2]}") but does not verify the specific asserted location ("${locMatch[1]}"). A broader geographical match (superset) cannot prove a narrower location.`,
+          );
+          return { effectiveStance: 'INSUFFICIENT', reasons };
+        }
+      }
+    }
+
     const isEntityValid =
       response.entityAlignment === 'EXACT_MATCH' ||
       response.entityAlignment === 'SUBSET_OR_SPECIALIZATION';
@@ -395,6 +415,7 @@ export function extractClaimKeywords(text: string): string[] {
 export const TRUST_TIER_SCORES: Record<SourceTrustTier, number> = {
   PRIMARY_OFFICIAL: 50,
   PEER_REVIEWED_ACADEMIC: 40,
+  ESTABLISHED_RESEARCH_ORGANIZATION: 35,
   REPUTABLE_NEWS_AGENCY: 30,
   SECONDARY_REPORTING: 20,
   UNKNOWN_UNVERIFIED: 10,
@@ -700,15 +721,6 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
     // 1. Identify sources with missing snapshots and record diagnostics
     const eligibleSources: EvidenceSource[] = [];
     for (const source of input.sources) {
-      // Contextual-only sources are evaluated exclusively in Stage 9B (Statement Framing)
-      // and must not distort atomic claim comparison budgets or diagnostics.
-      const isContextualOnly =
-        source.isContextual === true &&
-        (!source.discoveredForClaimIds || source.discoveredForClaimIds.length === 0);
-      if (isContextualOnly) {
-        continue;
-      }
-
       if (!this.snapshotsBySourceId.has(source.id)) {
         console.warn(
           JSON.stringify({
@@ -1031,13 +1043,13 @@ Instructions:
    - "entityAlignment":
      * "EXACT_MATCH": Exact same subject/entity as in the claim (e.g., "Humans / crewed mission" vs "Humans", "Neil Armstrong" vs "Neil Armstrong").
      * "SUBSET_OR_SPECIALIZATION": Specific instance of claim category (e.g. claim: "Humans", quote: "Apollo 11 astronauts").
-     * "SUPERSET_OR_GENERALIZATION": Broader category that does not guarantee the claim (e.g. claim: "Humans", quote: "Spacecraft").
+     * "SUPERSET_OR_GENERALIZATION": Broader category or geographical territory that does not guarantee the claim (e.g. claim: "Humans", quote: "Spacecraft"; claim: "Kourou, French Guiana", quote: "French Guiana"). A broader geographical entity (superset) does NOT prove a narrower specific location.
      * "SURROGATE_OR_DIFFERENT": Distinct entity (e.g. claim: "Humans", quote: "Robotic rover", "uncrewed probe", "Buzz Aldrin on Venus").
      * "UNSPECIFIED": Entity cannot be determined.
    - "predicateRelation":
      * "EQUIVALENT": Asserts the exact same factual proposition or outcome.
      * "COMPATIBLE_NON_ENTAILING": Same broad topic or related action, but does not prove or disprove the claim.
-     * "MUTUALLY_EXCLUSIVE": Asserts an action, outcome, location, or numerical value that cannot be true if the claim is true (e.g., "lost" vs "won", "Paris" vs "Geneva", "4 dead" vs "50 dead", "was not signed in Geneva" vs "was signed in Geneva").
+     * "MUTUALLY_EXCLUSIVE": Asserts an action, outcome, location, or numerical value that cannot be true if the claim is true (e.g., "lost" vs "won", "Paris" vs "Berlin", "Paris" vs "Geneva", "decreased" vs "increased" or actual growth, "4 dead" vs "50 dead", "was not signed in Geneva" vs "was signed in Geneva").
      * "DIFFERENT_TOPIC": Unrelated action or state.
    - "temporalAlignment":
      * "EXACT_OR_CONTAINED": Occurred within the same timeframe/date asserted.
