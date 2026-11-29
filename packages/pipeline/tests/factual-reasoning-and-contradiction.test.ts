@@ -760,4 +760,143 @@ describe('Phase 4B.7: Factual Reasoning, Contradiction Detection, and Evidence A
     expect(directionalClaim.contextNotes).toContain('Internal numerical contradiction');
     expect(output.citations).toHaveLength(0);
   });
+
+  // Adversarial 10: Demotes framing to UNDETERMINED when framing explanation asserts unsupported numerical fraction lacking compatible verified operands
+  it('Adversarial 10: demotes framing to UNDETERMINED when framing explanation asserts unsupported numerical fraction lacking compatible verified operands', async () => {
+    const sourceText =
+      'The regional hospital operates 500 beds, employs 1,200 staff members, and treats 40,000 annual patients.';
+    const sourceHash = computeSha256(sourceText);
+    const snapshots = new Map<string, string>();
+    snapshots.set('src-hospital', sourceText);
+
+    const mockLlm = {
+      generateStructured: async (prompt: string) => {
+        const candId = prompt.match(/\[Candidate Passage: (C\w+)\]/)?.[1] ?? 'C1_1';
+        return {
+          proposedFraming: 'MISLEADING_OMISSION',
+          materialImplication: 'Hospital claimed full capacity but had low intake.',
+          hasMaterialOmission: true,
+          missingContext:
+            'The hospital accommodated approximately one-third of its annual intake in primary beds.',
+          quoteSupportsMissingContext: true,
+          isMaterialToStatement: true,
+          explanation:
+            'The facility is misleading because only one-third of admissions were accommodated.',
+          citations: [
+            {
+              sourceId: 'src-hospital',
+              candidateId: candId,
+              exactQuote:
+                'The regional hospital operates 500 beds, employs 1,200 staff members, and treats 40,000 annual patients.',
+            },
+          ],
+        };
+      },
+    } as unknown as ILLMProvider;
+
+    const stage = new StatementFramingStage(mockLlm, snapshots);
+    const output = await stage.executeStage({
+      statement: 'The regional medical center provided extensive care.',
+      documentId: 'doc-1',
+      claims: [
+        {
+          id: 'claim-1',
+          documentId: 'doc-1',
+          claimText: 'The regional medical center provided extensive care.',
+          factualStatus: 'FACTUALLY_ACCURATE',
+          framingStatus: 'ACCURATELY_FRAMED',
+          origin: 'USER_INPUT',
+        },
+      ],
+      sources: [
+        {
+          id: 'src-hospital',
+          url: 'https://health.gov/hospital-data',
+          title: 'Department of Health',
+          retrievedAt: new Date().toISOString(),
+          snapshotHashSha256: sourceHash,
+          origin: 'EXTERNAL_UNTRUSTED',
+          trustTier: 'PRIMARY_OFFICIAL',
+        },
+      ],
+      comparisons: [],
+      verifications: [],
+    });
+
+    // Must be demoted to UNDETERMINED because the fraction 'one-third' is unsubstantiated by evidence
+    expect(output.assessment.framingClassification).toBe('UNDETERMINED');
+    expect(output.assessment.evidenceOutcome).toBe('SEMANTIC_SUPPORT_UNVERIFIED');
+    expect(output.assessment.isVerified).toBe(false);
+    expect(output.assessment.explanation).toContain('unsubstantiated numerical fraction');
+  });
+
+  // Adversarial 11: Substantiates framing with sanitized narrative when verified operands establish compatible ratio
+  it('Adversarial 11: substantiates framing with sanitized narrative when verified operands establish compatible ratio', async () => {
+    const sourceId = crypto.randomUUID();
+    const docId = crypto.randomUUID();
+    const sourceText =
+      'The inquiry confirmed the ship carried 20 lifeboats with capacity of 1,178 people for the 2,224 persons aboard.';
+    const sourceHash = computeSha256(sourceText);
+    const snapshots = new Map<string, string>();
+    snapshots.set(sourceId, sourceText);
+
+    const mockLlm = {
+      generateStructured: async (prompt: string) => {
+        const candId = prompt.match(/\[Candidate Passage: (C\w+)\]/)?.[1] ?? 'C1_1';
+        return {
+          proposedFraming: 'MISLEADING_OMISSION',
+          materialImplication: 'Statement implies complete lifeboat safety.',
+          hasMaterialOmission: true,
+          missingContext: 'The lifeboats accommodated 1,178 people for the 2,224 persons aboard.',
+          quoteSupportsMissingContext: true,
+          isMaterialToStatement: true,
+          explanation:
+            'While compliant, lifeboats had capacity for approximately one-third of the passengers aboard.',
+          citations: [
+            {
+              sourceId,
+              candidateId: candId,
+              exactQuote:
+                'The inquiry confirmed the ship carried 20 lifeboats with capacity of 1,178 people for the 2,224 persons aboard.',
+            },
+          ],
+        };
+      },
+    } as unknown as ILLMProvider;
+
+    const stage = new StatementFramingStage(mockLlm, snapshots);
+    const output = await stage.executeStage({
+      statement: 'The ship was equipped with 20 lifeboats.',
+      documentId: docId,
+      claims: [
+        {
+          id: crypto.randomUUID(),
+          documentId: docId,
+          claimText: 'The ship was equipped with 20 lifeboats.',
+          factualStatus: 'FACTUALLY_ACCURATE',
+          framingStatus: 'ACCURATELY_FRAMED',
+          origin: 'USER_INPUT',
+        },
+      ],
+      sources: [
+        {
+          id: sourceId,
+          url: 'https://archives.gov/inquiry',
+          title: 'Official Maritime Inquiry',
+          retrievedAt: new Date().toISOString(),
+          snapshotHashSha256: sourceHash,
+          origin: 'EXTERNAL_UNTRUSTED',
+          trustTier: 'PRIMARY_OFFICIAL',
+        },
+      ],
+      comparisons: [],
+      verifications: [],
+    });
+
+    // Substantiated, but with narrative sanitized from one-third to approximately half (~50%)
+    expect(output.assessment.framingClassification).toBe('MISLEADING_OMISSION');
+    expect(output.assessment.isVerified).toBe(true);
+    expect(output.assessment.explanation).toContain('approximately half (~50%)');
+    expect(output.assessment.explanation).not.toContain('one-third');
+  });
 });

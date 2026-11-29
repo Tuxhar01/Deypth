@@ -103,14 +103,19 @@ const WORD_SCALE_MULTIPLIERS: Record<string, number> = {
 
 // Common fractional phrases and their approximate values
 export const FRACTION_TERMS: Array<{ name: string; pattern: RegExp; value: number }> = [
-  { name: 'one-tenth', pattern: /\b(one[- ]tenth|tenth|1\/10|10%)\b/i, value: 0.1 },
-  { name: 'one-fifth', pattern: /\b(one[- ]fifth|fifth|1\/5|20%)\b/i, value: 0.2 },
+  { name: 'one-tenth', pattern: /\b(one[- ]tenth|tenth\s+of|1\/10|10%)\b/i, value: 0.1 },
+  { name: 'one-fifth', pattern: /\b(one[- ]fifth|fifth\s+of|1\/5|20%)\b/i, value: 0.2 },
   {
     name: 'one-fourth',
-    pattern: /\b(one[- ]fourth|quarter|one[- ]quarter|1\/4|25%)\b/i,
+    pattern:
+      /\b(one[- ]fourth|one[- ]quarter|three[- ]quarters?|(?:a\s+)?quarter\s+of|1\/4|25%)\b/i,
     value: 0.25,
   },
-  { name: 'one-third', pattern: /\b(one[- ]third|third|1\/3|33%)\b/i, value: 1 / 3 },
+  {
+    name: 'one-third',
+    pattern: /\b(one[- ]third|two[- ]thirds?|(?:a\s+)?third\s+of|1\/3|33%)\b/i,
+    value: 1 / 3,
+  },
   { name: 'half', pattern: /\b(half|one[- ]half|1\/2|50%)\b/i, value: 0.5 },
   { name: 'two-thirds', pattern: /\b(two[- ]thirds|2\/3|66%|67%)\b/i, value: 2 / 3 },
   {

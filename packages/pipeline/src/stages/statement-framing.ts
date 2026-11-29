@@ -1338,6 +1338,22 @@ INSTRUCTIONS:
       evidenceTexts,
     );
 
+    // If the narrative asserts an unsubstantiated numerical fraction that cannot be substantiated
+    // by compatible verified evidence operands, demote to UNDETERMINED (fail-closed)
+    const hasUnsupportedFraction = ratioFindings.some((f) =>
+      f.includes('does not establish a compatible numerical ratio'),
+    );
+
+    if (hasUnsupportedFraction) {
+      return {
+        assessment: buildUndetermined(
+          'SEMANTIC_SUPPORT_UNVERIFIED',
+          `Framing explanation asserts an unsubstantiated numerical fraction that is not supported by verified evidence operands.`,
+          ratioFindings.join('; '),
+        ),
+      };
+    }
+
     const uncertaintyNotesCombined =
       [llmRes.uncertaintyNotes, ...ratioFindings].filter(Boolean).join('; ') || undefined;
 
