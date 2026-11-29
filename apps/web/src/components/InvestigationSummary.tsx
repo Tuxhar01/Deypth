@@ -29,6 +29,28 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
   const durationSec = (response.durationMs / 1000).toFixed(1);
   const primaryClaim = response.claims[0];
   const factualMeta = primaryClaim ? FACTUAL_STATUS_META[primaryClaim.factualStatus] : undefined;
+
+  const accurateCount = response.claims.filter(
+    (c) => c.factualStatus === 'FACTUALLY_ACCURATE',
+  ).length;
+  const inaccurateCount = response.claims.filter(
+    (c) => c.factualStatus === 'FACTUALLY_INACCURATE',
+  ).length;
+  const unverifiableCount = response.claims.filter(
+    (c) => c.factualStatus === 'UNVERIFIABLE',
+  ).length;
+  const partiallyAccurateCount = response.claims.filter(
+    (c) => c.factualStatus === 'PARTIALLY_ACCURATE',
+  ).length;
+
+  const hasMixedFactualOutcomes =
+    response.claims.length > 1 &&
+    [accurateCount, inaccurateCount, unverifiableCount, partiallyAccurateCount].filter(
+      (cnt) => cnt > 0,
+    ).length > 1;
+
+  const hasInaccurateClaim = inaccurateCount > 0;
+
   // Canonical statement-level framing takes precedence over individual atomic claim framing
   const canonicalFraming = response.statementFraming
     ? response.statementFraming.framingClassification
@@ -45,6 +67,9 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
         `Submitted Statement: "${response.submittedText}"`,
         `Status: ${response.status}`,
         `Extracted Claims: ${response.claims.length}`,
+        response.claims.length > 1
+          ? `Claim Findings: ${accurateCount} accurate, ${inaccurateCount} inaccurate, ${unverifiableCount} unverifiable`
+          : `Claim Finding: ${primaryClaim?.factualStatus ?? 'N/A'}`,
         `Sources Retrieved: ${response.sources.length}`,
         response.evidenceCoverage
           ? `Evidence Coverage: ${response.evidenceCoverage.evaluatedSources}/${response.evidenceCoverage.atomicSourcesCount ?? response.evidenceCoverage.totalDiscoveredSources} atomic sources evaluated (${response.evidenceCoverage.skippedComparisons} comparisons omitted; ${response.sources.length} total retrieved)`
@@ -73,6 +98,12 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
             ? `Substantiated Missing Context: ${response.statementFraming.missingContext}`
             : `Proposed Missing Context (Unsubstantiated): ${response.statementFraming.missingContext} [Not substantiated by eligible evidence]`
           : '',
+        ...response.claims
+          .filter((c) => c.contextNotes?.toLowerCase().includes('internal numerical contradiction'))
+          .map(
+            (c, i) =>
+              `Claim Contradiction Note: Claim #${i + 1} (${c.claimText.slice(0, 50)}...): Evaluated via internal mathematical reasoning (no external citations required)`,
+          ),
         response.uncertaintyNotes ? `Uncertainty Notes: ${response.uncertaintyNotes}` : '',
       ]
         .filter(Boolean)
@@ -188,9 +219,25 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
                 </div>
                 {primaryClaim && (
                   <div className="hierarchy-badge-item">
-                    <span className="hierarchy-sublabel">Primary Claim Status:</span>
-                    <span className={`badge-status badge-${factualMeta?.variant ?? 'neutral'}`}>
-                      {factualMeta?.label ?? primaryClaim.factualStatus}
+                    <span className="hierarchy-sublabel">
+                      {hasMixedFactualOutcomes
+                        ? 'Claim Factual Outcomes:'
+                        : 'Primary Claim Status:'}
+                    </span>
+                    <span
+                      className={`badge-status badge-${
+                        hasMixedFactualOutcomes
+                          ? hasInaccurateClaim
+                            ? 'danger'
+                            : 'warning'
+                          : (factualMeta?.variant ?? 'neutral')
+                      }`}
+                    >
+                      {hasMixedFactualOutcomes
+                        ? hasInaccurateClaim
+                          ? `Mixed Outcomes (${inaccurateCount} Inaccurate, ${accurateCount} Accurate${unverifiableCount > 0 ? `, ${unverifiableCount} Unverifiable` : ''})`
+                          : `Mixed Outcomes (${accurateCount} Accurate, ${unverifiableCount} Unverifiable)`
+                        : (factualMeta?.label ?? primaryClaim.factualStatus)}
                     </span>
                   </div>
                 )}
@@ -198,7 +245,7 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
                   <span className="hierarchy-sublabel">Evidence Verified:</span>
                   <span className="badge-status badge-info">
                     {response.evidenceCoverage
-                      ? `${response.citations.length} Citations / ${response.evidenceCoverage.evaluatedSources} of ${response.evidenceCoverage.totalDiscoveredSources} Sources Evaluated`
+                      ? `${response.citations.length} Citations / ${response.evidenceCoverage.evaluatedSources} of ${response.evidenceCoverage.atomicSourcesCount ?? response.evidenceCoverage.totalDiscoveredSources} Atomic Sources Evaluated`
                       : `${response.citations.length} Citations / ${response.sources.length} Sources`}
                   </span>
                 </div>
@@ -405,12 +452,18 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
               <div className="metric-card">
                 <span className="metric-label">Factual Status</span>
                 <span className="metric-value-text">
-                  {factualMeta?.label ?? primaryClaim?.factualStatus ?? 'N/A'}
+                  {hasMixedFactualOutcomes
+                    ? hasInaccurateClaim
+                      ? 'Mixed (Inaccurate)'
+                      : 'Mixed (Unverifiable)'
+                    : (factualMeta?.label ?? primaryClaim?.factualStatus ?? 'N/A')}
                 </span>
                 <span className="metric-caption">
-                  {primaryClaim?.factualStatus
-                    ? `Code: ${primaryClaim.factualStatus}`
-                    : 'Atomic claim assessment'}
+                  {hasMixedFactualOutcomes
+                    ? `${accurateCount} accurate, ${inaccurateCount} inaccurate, ${unverifiableCount} unverifiable`
+                    : primaryClaim?.factualStatus
+                      ? `Code: ${primaryClaim.factualStatus}`
+                      : 'Atomic claim assessment'}
                 </span>
               </div>
 
@@ -450,7 +503,13 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
                 <span className="metric-caption">
                   {response.evidenceCoverage?.isBudgetExhausted
                     ? `Capped (${response.evidenceCoverage.skippedComparisons} omitted)`
-                    : '100% evaluated'}
+                    : response.evidenceCoverage
+                      ? response.evidenceCoverage.evaluatedSources ===
+                        (response.evidenceCoverage.atomicSourcesCount ??
+                          response.evidenceCoverage.totalDiscoveredSources)
+                        ? '100% evaluated'
+                        : `${response.evidenceCoverage.evaluatedSources}/${response.evidenceCoverage.atomicSourcesCount ?? response.evidenceCoverage.totalDiscoveredSources} evaluated`
+                      : '100% evaluated'}
                 </span>
               </div>
             </div>

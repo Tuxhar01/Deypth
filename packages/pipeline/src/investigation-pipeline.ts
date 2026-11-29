@@ -409,12 +409,22 @@ export class InvestigationPipeline {
     const hasSufficientEvidence =
       verificationResult.citations.length > 0 && hasResolvableVerdict && !allClaimsUnverifiable;
 
-    // Strictly deduplicated unique sources that had at least one completed comparison
-    const evaluatedSourceIds = new Set(comparisons.map((c) => c.sourceId));
-    // Atomic sources evaluated for claim comparisons (excluding contextual-only sources)
+    // Strictly deduplicated unique sources evaluated for claim comparisons
     const atomicSources = sources.filter(
       (s) => !s.isContextual || (s.discoveredForClaimIds && s.discoveredForClaimIds.length > 0),
     );
+    const atomicSourceIds = new Set(atomicSources.map((s) => s.id));
+    const evaluatedAtomicSourceIds = new Set(
+      comparisons.filter((c) => atomicSourceIds.has(c.sourceId)).map((c) => c.sourceId),
+    );
+    const contextualSources = sources.filter(
+      (s) => s.isContextual && (!s.discoveredForClaimIds || s.discoveredForClaimIds.length === 0),
+    );
+    const contextualSourceIds = new Set(contextualSources.map((s) => s.id));
+    const evaluatedContextualSourceIds = new Set(
+      comparisons.filter((c) => contextualSourceIds.has(c.sourceId)).map((c) => c.sourceId),
+    );
+    const evaluatedAllSourceIds = new Set(comparisons.map((c) => c.sourceId));
 
     const uncertaintyList: string[] = [];
     if (!hasSufficientEvidence) {
@@ -422,7 +432,7 @@ export class InvestigationPipeline {
         uncertaintyList.push(
           'No accessible, relevant evidence sources could be discovered or retrieved.',
         );
-      } else if (evaluatedSourceIds.size === 0 || comparisons.length === 0) {
+      } else if (evaluatedAllSourceIds.size === 0 || comparisons.length === 0) {
         uncertaintyList.push(
           'Evidence evaluation could not be completed within the allocated provider budget. Claims remain unverified.',
         );
@@ -606,8 +616,10 @@ export class InvestigationPipeline {
         evidenceCoverage: {
           totalDiscoveredSources: sources.length,
           atomicSourcesCount: atomicSources.length,
-          contextualSourcesCount: sources.length - atomicSources.length,
-          evaluatedSources: evaluatedSourceIds.size,
+          contextualSourcesCount: contextualSources.length,
+          evaluatedSources: evaluatedAtomicSourceIds.size,
+          totalEvaluatedSources: evaluatedAllSourceIds.size,
+          evaluatedContextualSourcesCount: evaluatedContextualSourceIds.size,
           skippedComparisons: comparisonStage.metrics.skippedComparisons,
           isBudgetExhausted: comparisonStage.metrics.isBudgetExhausted,
           perClaimMetrics: comparisonStage.metrics.perClaimMetrics,

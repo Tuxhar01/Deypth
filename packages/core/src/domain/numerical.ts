@@ -685,6 +685,17 @@ export function extractSemanticRatioPairs(evidenceTexts: string[]): SemanticRati
   return pairs;
 }
 
+export interface NarrativeRatioReconciliationResult {
+  sanitizedNarrative: string;
+  ratioFindings: string[];
+  hasUnsupportedFraction: boolean;
+  hasReconciledRatio: boolean;
+  hasUnsupportedRange: boolean;
+  detectedFractionName?: string;
+  discrepancy?: string;
+  reconciledRatioPair?: SemanticRatioPair;
+}
+
 /**
  * Reconciles textual narrative explanations with verified numerical evidence.
  * Conservatively verifies:
@@ -696,60 +707,151 @@ export function extractSemanticRatioPairs(evidenceTexts: string[]): SemanticRati
 export function reconcileNarrativeRatios(
   narrativeText: string,
   evidenceTexts: string[],
-): { sanitizedNarrative: string; ratioFindings: string[] } {
+): NarrativeRatioReconciliationResult {
   if (!narrativeText || narrativeText.trim().length === 0) {
-    return { sanitizedNarrative: narrativeText, ratioFindings: [] };
+    return {
+      sanitizedNarrative: narrativeText,
+      ratioFindings: [],
+      hasUnsupportedFraction: false,
+      hasReconciledRatio: false,
+      hasUnsupportedRange: false,
+    };
   }
 
   const validPairs = extractSemanticRatioPairs(evidenceTexts);
+  let sanitizedNarrative = narrativeText;
+  const ratioFindings: string[] = [];
+  let hasUnsupportedFraction = false;
+  let hasReconciledRatio = false;
+  let hasUnsupportedRange = false;
+  let detectedFractionName: string | undefined;
+  let discrepancy: string | undefined;
+  let reconciledRatioPair: SemanticRatioPair | undefined;
+
+  // 1. Detect if narrative asserts a specific fraction term
+  for (const term of FRACTION_TERMS) {
+    if (term.pattern.test(sanitizedNarrative)) {
+      detectedFractionName = term.name;
+      break;
+    }
+  }
 
   if (validPairs.length === 0) {
-    let detectedFractionName: string | undefined;
-    for (const term of FRACTION_TERMS) {
-      if (term.pattern.test(narrativeText)) {
-        detectedFractionName = term.name;
-        break;
-      }
-    }
-
-    const ratioFindings: string[] = [];
     if (detectedFractionName) {
+      hasUnsupportedFraction = true;
       ratioFindings.push(
         `Narrative asserts "${detectedFractionName}", but verified evidence does not establish a compatible numerical ratio (operands require compatible entities, explicit roles, and verified evidence spans).`,
       );
     }
-    return { sanitizedNarrative: narrativeText, ratioFindings };
-  }
+  } else {
+    const bestPair = validPairs[0]!;
+    reconciledRatioPair = bestPair;
+    const ratioResult = validateRatioAgainstNarrative(
+      bestPair.numerator,
+      bestPair.denominator,
+      sanitizedNarrative,
+    );
 
-  const bestPair = validPairs[0]!;
-  const ratioResult = validateRatioAgainstNarrative(
-    bestPair.numerator,
-    bestPair.denominator,
-    narrativeText,
-  );
-
-  const ratioFindings: string[] = [];
-  let sanitizedNarrative = narrativeText;
-
-  if (ratioResult.detectedFractionName && !ratioResult.isConsistent && ratioResult.discrepancy) {
-    ratioFindings.push(ratioResult.discrepancy);
-    if (ratioResult.correctedNarrativeFraction) {
-      const escapedFraction = ratioResult.detectedFractionName.replace(
-        /[-/\\^$*+?.()|[\]{}]/g,
-        '\\$&',
-      );
-      const errRegex = new RegExp(
-        `\\b(approximately|approx\\.?|about|around|roughly|nearly)?\\s*(${escapedFraction}|1\\/3|33%|one[- ]third)\\b`,
-        'gi',
-      );
-      sanitizedNarrative = sanitizedNarrative.replace(
-        errRegex,
-        ratioResult.correctedNarrativeFraction,
-      );
+    if (ratioResult.detectedFractionName) {
+      detectedFractionName = ratioResult.detectedFractionName;
+      if (!ratioResult.isConsistent && ratioResult.discrepancy) {
+        discrepancy = ratioResult.discrepancy;
+        ratioFindings.push(discrepancy);
+        if (ratioResult.correctedNarrativeFraction) {
+          hasReconciledRatio = true;
+          const escapedFraction = ratioResult.detectedFractionName.replace(
+            /[-/\\^$*+?.()|[\]{}]/g,
+            '\\$&',
+          );
+          const errRegex = new RegExp(
+            `\\b(approximately|approx\\.?|about|around|roughly|nearly)?\\s*(${escapedFraction}|1\\/3|33%|one[- ]third)\\b`,
+            'gi',
+          );
+          sanitizedNarrative = sanitizedNarrative.replace(
+            errRegex,
+            ratioResult.correctedNarrativeFraction,
+          );
+        } else {
+          hasUnsupportedFraction = true;
+        }
+      } else if (ratioResult.isConsistent) {
+        hasReconciledRatio = true;
+      }
     }
   }
 
-  return { sanitizedNarrative, ratioFindings };
+  // 2. Check for quantitative ranges in narrative (e.g. 2,200–3,300 people)
+  // Ensure ship design capacity is not silently substituted for actual voyage occupancy
+  const rangeRegex =
+    /\b(?:(approximately|approx\.?|about|around|between)\s+)?([0-9,]+(?:\.\d+)?)\s*(?:–|-|\bto\b|\band\b)\s*([0-9,]+(?:\.\d+)?)\s*(people|persons|passengers|individuals|souls|places|seats|berths|beds|patients|employees)?(?:\s+(?:aboard|on board|onboard))?\b/gi;
+
+  let rangeMatch: RegExpExecArray | null;
+  while ((rangeMatch = rangeRegex.exec(narrativeText)) !== null) {
+    const fullMatch = rangeMatch[0];
+    const num1 = parseFloat(rangeMatch[2]!.replace(/,/g, ''));
+    const num2 = parseFloat(rangeMatch[3]!.replace(/,/g, ''));
+    const unit = rangeMatch[4];
+
+    // Filter historical date ranges (e.g. 1912-1914 or 2011 to 2023 without unit)
+    if (num1 >= 1900 && num1 <= 2100 && num2 >= 1900 && num2 <= 2100 && !unit) {
+      continue;
+    }
+    if (isNaN(num1) || isNaN(num2) || num1 === num2) {
+      continue;
+    }
+
+    const minVal = Math.min(num1, num2);
+    const maxVal = Math.max(num1, num2);
+
+    // If the difference between minVal and maxVal is within 5%, it represents a minor historiographical discrepancy or rounding estimate of the same quantity
+    const rangeSpread = Math.abs(maxVal - minVal) / minVal;
+    if (rangeSpread <= 0.05) {
+      continue;
+    }
+
+    // Check if verified evidence spans mention both numbers as an explicit range
+    const isRangeExplicitlyInEvidence = evidenceTexts.some(
+      (ev) => ev.includes(rangeMatch![2]!) && ev.includes(rangeMatch![3]!),
+    );
+
+    if (isRangeExplicitlyInEvidence) {
+      // Range is directly supported by verified evidence text
+      continue;
+    }
+
+    // If verified evidence has an established actual occupancy (e.g., ~2,240 people aboard)
+    // and the narrative range conflates actual occupancy with maximum vessel capacity (e.g., 2,200–3,300)
+    if (reconciledRatioPair && reconciledRatioPair.denominator > 0) {
+      const den = reconciledRatioPair.denominator;
+      const lowerDiff = Math.abs(minVal - den) / den;
+      // If lower bound is close to verified occupancy, but upper bound significantly exceeds it (>15% higher)
+      if (lowerDiff <= 0.15 && maxVal > den * 1.15) {
+        const verifiedOccupancyStr = `approximately ${den.toLocaleString()} ${unit || 'people'} aboard`;
+        sanitizedNarrative = sanitizedNarrative.replace(fullMatch, verifiedOccupancyStr);
+        ratioFindings.push(
+          `Reconciled narrative range "${fullMatch}" to verified actual occupancy (${verifiedOccupancyStr}); vessel maximum design capacity (${maxVal.toLocaleString()}) is distinct from voyage occupancy.`,
+        );
+        continue;
+      }
+    }
+
+    // If the range cannot be corroborated by verified evidence
+    hasUnsupportedRange = true;
+    ratioFindings.push(
+      `Narrative asserts an unsupported numerical range not corroborated by verified evidence: "${fullMatch}".`,
+    );
+  }
+
+  return {
+    sanitizedNarrative,
+    ratioFindings,
+    hasUnsupportedFraction,
+    hasReconciledRatio,
+    hasUnsupportedRange,
+    detectedFractionName,
+    discrepancy,
+    reconciledRatioPair,
+  };
 }
 
 /**

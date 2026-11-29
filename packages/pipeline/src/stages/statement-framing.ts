@@ -14,6 +14,7 @@ import {
   checkStatementNumericalIntegrity,
   reconcileNarrativeRatios,
 } from '@ghostwriter/core';
+import type { NarrativeRatioReconciliationResult } from '@ghostwriter/core';
 import type { ILLMProvider } from '@ghostwriter/providers';
 import {
   BudgetReservedError,
@@ -604,8 +605,12 @@ export class StatementFramingStage {
       if (unverifiableClaims.length === 0 || !expl) return expl;
       const unverifiedList = unverifiableClaims.map((c) => `"${c.claimText}"`).join(', ');
       let sanitized = expl.replace(
-        /\b(all\s+(?:factual\s+)?(?:claims|subclaims|facts)\s+(?:are|were)\s+(?:fully\s+)?(?:supported|confirmed|verified|corroborated))\b/gi,
+        /\b(all\s+(?:factual\s+)?(?:claims|subclaims|facts|premises)\s+(?:are|were)\s+(?:fully\s+)?(?:supported|confirmed|verified|corroborated|established))\b/gi,
         `verified atomic claims are supported (while ${unverifiedList} remained unverifiable)`,
+      );
+      sanitized = sanitized.replace(
+        /\b(?:evidence\s+confirms\s+the\s+statement\s+is\s+accurately\s+and\s+completely\s+framed\s+without\s+material\s+omission|evidence\s+confirms\s+statement\s+is\s+accurately\s+and\s+completely\s+framed)\b/gi,
+        `no material omission was observed within the evaluated sample of contextual evidence (while ${unverifiedList} remained unverifiable)`,
       );
       if (!sanitized.includes('unverifiable') && !sanitized.includes('unverified')) {
         sanitized += ` (Note: Subclaim(s) ${unverifiedList} remained unverifiable due to limited corroborating evidence.)`;
@@ -948,6 +953,24 @@ INSTRUCTIONS:
       }
 
       // Contextual coverage evaluated, no omission observed
+      const rawExplanation =
+        llmRes.explanation?.toLowerCase().includes('evaluated') ||
+        llmRes.explanation?.toLowerCase().includes('sample')
+          ? llmRes.explanation
+          : `${llmRes.explanation || 'No material omission observed'} (within evaluated sample of contextual evidence).`;
+
+      const qualifiedExplanation = qualifyExplanationForUnverifiable(rawExplanation);
+
+      const uncertaintyNotesCombined =
+        unverifiableClaims.length > 0
+          ? [
+              llmRes.uncertaintyNotes,
+              'Framing evaluation observed no material omissions in the evaluated sample, though one or more underlying atomic premises remained unverifiable from authoritative sources.',
+            ]
+              .filter(Boolean)
+              .join('; ')
+          : (llmRes.uncertaintyNotes ?? undefined);
+
       const assessment: StatementFramingAssessment = {
         id: assessmentId,
         statement: input.statement,
@@ -961,13 +984,8 @@ INSTRUCTIONS:
         contextualSourceIds: contextualSources.map((s) => s.id),
         verifiedSpans: [],
         framingClassification: 'ACCURATELY_FRAMED',
-        explanation: qualifyExplanationForUnverifiable(
-          llmRes.explanation?.toLowerCase().includes('evaluated') ||
-            llmRes.explanation?.toLowerCase().includes('sample')
-            ? llmRes.explanation
-            : `${llmRes.explanation || 'Evidence confirms the statement is accurately and completely framed without material omission'} (within evaluated sample of contextual evidence).`,
-        ),
-        uncertaintyNotes: llmRes.uncertaintyNotes ?? undefined,
+        explanation: qualifiedExplanation,
+        uncertaintyNotes: uncertaintyNotesCombined,
         isVerified: false,
         semanticSupportVerified: false,
         contextualCoverageStatus: 'ADEQUATE',
@@ -1010,12 +1028,24 @@ INSTRUCTIONS:
       uncertaintyText?: string,
     ): StatementFramingAssessment => {
       const candidateTexts = allCandidates.map((c) => c.exactText);
-      const { sanitizedNarrative, ratioFindings } = reconcileNarrativeRatios(
-        explanationText,
-        candidateTexts,
+      const expRec = reconcileNarrativeRatios(explanationText, candidateTexts);
+      const missingRec = llmRes.missingContext
+        ? reconcileNarrativeRatios(llmRes.missingContext, candidateTexts)
+        : undefined;
+      const implicationRec = llmRes.materialImplication
+        ? reconcileNarrativeRatios(llmRes.materialImplication, candidateTexts)
+        : undefined;
+
+      const allFindings = Array.from(
+        new Set([
+          ...expRec.ratioFindings,
+          ...(missingRec?.ratioFindings || []),
+          ...(implicationRec?.ratioFindings || []),
+        ]),
       );
+
       const uncertaintyNotesCombined =
-        [uncertaintyText ?? llmRes.uncertaintyNotes, ...ratioFindings].filter(Boolean).join('; ') ||
+        [uncertaintyText ?? llmRes.uncertaintyNotes, ...allFindings].filter(Boolean).join('; ') ||
         undefined;
 
       return {
@@ -1023,14 +1053,17 @@ INSTRUCTIONS:
         statement: input.statement,
         documentId: input.documentId,
         proposedFraming: parsedProposedCategory,
-        materialImplication: llmRes.materialImplication,
-        missingContext: llmRes.missingContext ?? undefined,
+        materialImplication:
+          implicationRec?.sanitizedNarrative ||
+          llmRes.materialImplication ||
+          'Statement framing could not be definitively determined.',
+        missingContext: missingRec?.sanitizedNarrative ?? llmRes.missingContext ?? undefined,
         evidenceOutcome: outcome,
         supportingSourceIds,
         contextualSourceIds: [],
         verifiedSpans: [],
         framingClassification: 'UNDETERMINED',
-        explanation: qualifyExplanationForUnverifiable(sanitizedNarrative),
+        explanation: qualifyExplanationForUnverifiable(expRec.sanitizedNarrative),
         uncertaintyNotes: uncertaintyNotesCombined,
         isVerified: false,
         semanticSupportVerified: false,
@@ -1331,31 +1364,41 @@ INSTRUCTIONS:
     // All citations cryptographically verified!
     const contextualSourceIds = Array.from(new Set(verifiedSpans.map((s) => s.sourceId)));
 
-    // Reconcile narrative ratios with verified evidence numbers
+    // Reconcile narrative ratios with verified evidence numbers across all substantiated fields
     const evidenceTexts = verifiedSpans.map((s) => s.exactText);
-    const { sanitizedNarrative, ratioFindings } = reconcileNarrativeRatios(
-      llmRes.explanation,
-      evidenceTexts,
-    );
+    const expRec = reconcileNarrativeRatios(llmRes.explanation, evidenceTexts);
+    const missingRec = llmRes.missingContext
+      ? reconcileNarrativeRatios(llmRes.missingContext, evidenceTexts)
+      : undefined;
+    const implicationRec = llmRes.materialImplication
+      ? reconcileNarrativeRatios(llmRes.materialImplication, evidenceTexts)
+      : undefined;
 
-    // If the narrative asserts an unsubstantiated numerical fraction that cannot be substantiated
-    // by compatible verified evidence operands, demote to UNDETERMINED (fail-closed)
-    const hasUnsupportedFraction = ratioFindings.some((f) =>
-      f.includes('does not establish a compatible numerical ratio'),
-    );
+    const allReconciliations = [expRec, missingRec, implicationRec].filter(
+      Boolean,
+    ) as NarrativeRatioReconciliationResult[];
 
-    if (hasUnsupportedFraction) {
+    const hasUnsupportedFraction = allReconciliations.some((r) => r.hasUnsupportedFraction);
+    const hasUnsupportedRange = allReconciliations.some((r) => r.hasUnsupportedRange);
+    const allFindings = Array.from(new Set(allReconciliations.flatMap((r) => r.ratioFindings)));
+
+    // If any narrative field asserts an unsubstantiated numerical fraction or unsupported range that cannot
+    // be substantiated by compatible verified evidence operands, demote to UNDETERMINED (fail-closed)
+    if (hasUnsupportedFraction || hasUnsupportedRange) {
+      const reasonMsg = hasUnsupportedFraction
+        ? 'Framing explanation asserts an unsubstantiated numerical fraction that is not supported by verified evidence operands.'
+        : 'Substantiated context asserts an unsupported numerical range not corroborated by verified evidence operands.';
       return {
         assessment: buildUndetermined(
           'SEMANTIC_SUPPORT_UNVERIFIED',
-          `Framing explanation asserts an unsubstantiated numerical fraction that is not supported by verified evidence operands.`,
-          ratioFindings.join('; '),
+          reasonMsg,
+          allFindings.join('; '),
         ),
       };
     }
 
     const uncertaintyNotesCombined =
-      [llmRes.uncertaintyNotes, ...ratioFindings].filter(Boolean).join('; ') || undefined;
+      [llmRes.uncertaintyNotes, ...allFindings].filter(Boolean).join('; ') || undefined;
 
     const assessment: StatementFramingAssessment = {
       id: assessmentId,
@@ -1363,15 +1406,16 @@ INSTRUCTIONS:
       documentId: input.documentId,
       proposedFraming: parsedProposedCategory,
       materialImplication:
+        implicationRec?.sanitizedNarrative ||
         llmRes.materialImplication ||
         'Original statement creates a materially misleading impression through omitted context.',
-      missingContext: llmRes.missingContext ?? undefined,
+      missingContext: missingRec?.sanitizedNarrative ?? llmRes.missingContext ?? undefined,
       evidenceOutcome: 'CRYPTOGRAPHICALLY_VERIFIED',
       supportingSourceIds,
       contextualSourceIds,
       verifiedSpans,
       framingClassification: targetClassification,
-      explanation: qualifyExplanationForUnverifiable(sanitizedNarrative),
+      explanation: qualifyExplanationForUnverifiable(expRec.sanitizedNarrative),
       uncertaintyNotes: uncertaintyNotesCombined,
       isVerified: true,
       semanticSupportVerified: true,

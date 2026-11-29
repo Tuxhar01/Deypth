@@ -10,6 +10,10 @@ export interface ClaimAssessmentCardProps {
 }
 
 export function ClaimAssessmentCard({ claim, index }: ClaimAssessmentCardProps) {
+  const isInternalContradiction = Boolean(
+    claim.contextNotes?.toLowerCase().includes('internal numerical contradiction'),
+  );
+
   const factualMeta = FACTUAL_STATUS_META[claim.factualStatus] ?? {
     label: claim.factualStatus,
     description: 'Factual status not recognized.',
@@ -21,6 +25,13 @@ export function ClaimAssessmentCard({ claim, index }: ClaimAssessmentCardProps) 
     description: 'Framing status not recognized.',
     variant: 'neutral',
   };
+
+  const factualDescription =
+    claim.hasEvaluatedEvidence === false
+      ? 'Candidate comparisons were skipped due to budget preservation before evidence could be evaluated.'
+      : isInternalContradiction
+        ? 'Mathematical reasoning directly contradicts this claim: contradictory quantities or direction stated within the text (evaluated via internal numerical reasoning; no external citations required).'
+        : factualMeta.description;
 
   return (
     <article aria-labelledby={`claim-${claim.id}-title`} className="claim-assessment-card">
@@ -38,10 +49,22 @@ export function ClaimAssessmentCard({ claim, index }: ClaimAssessmentCardProps) 
             <>
               <span
                 className={`badge-status badge-${factualMeta.variant}`}
-                title={factualMeta.description}
+                title={
+                  isInternalContradiction
+                    ? 'Evaluated via internal mathematical reasoning (no external citations)'
+                    : factualMeta.description
+                }
               >
                 {factualMeta.label}
               </span>
+              {isInternalContradiction && (
+                <span
+                  className="badge-status badge-danger"
+                  title="Contradicted by internal numerical reasoning within the statement"
+                >
+                  Internal Contradiction
+                </span>
+              )}
               <span
                 className={`badge-status badge-${framingMeta.variant}`}
                 title={framingMeta.description}
@@ -62,11 +85,7 @@ export function ClaimAssessmentCard({ claim, index }: ClaimAssessmentCardProps) 
       <div className="assessment-details-grid">
         <div className="assessment-column">
           <h4 className="assessment-label">Factual Evaluation</h4>
-          <p className="assessment-explanation">
-            {claim.hasEvaluatedEvidence === false
-              ? 'Candidate comparisons were skipped due to budget preservation before evidence could be evaluated.'
-              : factualMeta.description}
-          </p>
+          <p className="assessment-explanation">{factualDescription}</p>
         </div>
 
         <div className="assessment-column">

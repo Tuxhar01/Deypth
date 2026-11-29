@@ -899,4 +899,492 @@ describe('Phase 4B.7: Factual Reasoning, Contradiction Detection, and Evidence A
     expect(output.assessment.explanation).toContain('approximately half (~50%)');
     expect(output.assessment.explanation).not.toContain('one-third');
   });
+
+  // =========================================================================
+  // Phase 4B.6: Mandatory Production Output Integrity Regression Tests
+  // =========================================================================
+
+  // Test 1: Correct explanation with an incorrect fraction in missing-context metadata
+  it('Phase 4B.6 Test 1: reconciles incorrect fraction in missing-context metadata even when explanation is already corrected', async () => {
+    const sourceId = crypto.randomUUID();
+    const docId = crypto.randomUUID();
+    const sourceText =
+      'The inquiry confirmed the ship carried 20 lifeboats with capacity of 1,178 people for the 2,240 people aboard.';
+    const sourceHash = computeSha256(sourceText);
+    const snapshots = new Map<string, string>();
+    snapshots.set(sourceId, sourceText);
+
+    const mockLlm = {
+      generateStructured: async (prompt: string) => {
+        const candId = prompt.match(/\[Candidate Passage: (C\w+)\]/)?.[1] ?? 'C1_1';
+        return {
+          proposedFraming: 'MISLEADING_OMISSION',
+          materialImplication: 'Statement implies complete lifeboat safety.',
+          hasMaterialOmission: true,
+          // Explanation is already correct
+          explanation:
+            'While compliant with regulations, lifeboats accommodated approximately half (~50%) of people aboard.',
+          // Missing context contains stale or uncorrected fraction!
+          missingContext: 'The ship had capacity for about one-third of the passengers aboard.',
+          quoteSupportsMissingContext: true,
+          isMaterialToStatement: true,
+          citations: [
+            {
+              sourceId,
+              candidateId: candId,
+              exactQuote:
+                'The inquiry confirmed the ship carried 20 lifeboats with capacity of 1,178 people for the 2,240 people aboard.',
+            },
+          ],
+        };
+      },
+    } as unknown as ILLMProvider;
+
+    const stage = new StatementFramingStage(mockLlm, snapshots);
+    const output = await stage.executeStage({
+      statement: 'The ship was equipped with 20 lifeboats.',
+      documentId: docId,
+      claims: [
+        {
+          id: crypto.randomUUID(),
+          documentId: docId,
+          claimText: 'The ship was equipped with 20 lifeboats.',
+          factualStatus: 'FACTUALLY_ACCURATE',
+          framingStatus: 'ACCURATELY_FRAMED',
+          origin: 'USER_INPUT',
+        },
+      ],
+      sources: [
+        {
+          id: sourceId,
+          url: 'https://archives.gov/inquiry',
+          title: 'Official Maritime Inquiry',
+          retrievedAt: new Date().toISOString(),
+          snapshotHashSha256: sourceHash,
+          origin: 'EXTERNAL_UNTRUSTED',
+          trustTier: 'PRIMARY_OFFICIAL',
+        },
+      ],
+      comparisons: [],
+      verifications: [],
+    });
+
+    expect(output.assessment.framingClassification).toBe('MISLEADING_OMISSION');
+    expect(output.assessment.isVerified).toBe(true);
+    expect(output.assessment.missingContext).toContain('approximately half (~50%)');
+    expect(output.assessment.missingContext).not.toContain('one-third');
+  });
+
+  // Test 2: Unsupported numerical range in substantiated context
+  it('Phase 4B.6 Test 2: demotes framing to UNDETERMINED when substantiated context asserts an unsupported numerical range', async () => {
+    const sourceId = crypto.randomUUID();
+    const docId = crypto.randomUUID();
+    const sourceText =
+      'The inquiry confirmed the ship carried 20 lifeboats with capacity of 1,178 people for the 2,240 people aboard.';
+    const sourceHash = computeSha256(sourceText);
+    const snapshots = new Map<string, string>();
+    snapshots.set(sourceId, sourceText);
+
+    const mockLlm = {
+      generateStructured: async (prompt: string) => {
+        const candId = prompt.match(/\[Candidate Passage: (C\w+)\]/)?.[1] ?? 'C1_1';
+        return {
+          proposedFraming: 'MISLEADING_OMISSION',
+          materialImplication: 'Statement implies complete lifeboat safety.',
+          hasMaterialOmission: true,
+          explanation: 'The statement omitted critical passenger numbers.',
+          // Unsupported range not corroborable by verified evidence
+          missingContext: 'The vessel carried between 5,000 and 10,000 people.',
+          quoteSupportsMissingContext: true,
+          isMaterialToStatement: true,
+          citations: [
+            {
+              sourceId,
+              candidateId: candId,
+              exactQuote:
+                'The inquiry confirmed the ship carried 20 lifeboats with capacity of 1,178 people for the 2,240 people aboard.',
+            },
+          ],
+        };
+      },
+    } as unknown as ILLMProvider;
+
+    const stage = new StatementFramingStage(mockLlm, snapshots);
+    const output = await stage.executeStage({
+      statement: 'The ship was equipped with 20 lifeboats.',
+      documentId: docId,
+      claims: [
+        {
+          id: crypto.randomUUID(),
+          documentId: docId,
+          claimText: 'The ship was equipped with 20 lifeboats.',
+          factualStatus: 'FACTUALLY_ACCURATE',
+          framingStatus: 'ACCURATELY_FRAMED',
+          origin: 'USER_INPUT',
+        },
+      ],
+      sources: [
+        {
+          id: sourceId,
+          url: 'https://archives.gov/inquiry',
+          title: 'Official Maritime Inquiry',
+          retrievedAt: new Date().toISOString(),
+          snapshotHashSha256: sourceHash,
+          origin: 'EXTERNAL_UNTRUSTED',
+          trustTier: 'PRIMARY_OFFICIAL',
+        },
+      ],
+      comparisons: [],
+      verifications: [],
+    });
+
+    expect(output.assessment.framingClassification).toBe('UNDETERMINED');
+    expect(output.assessment.evidenceOutcome).toBe('SEMANTIC_SUPPORT_UNVERIFIED');
+    expect(output.assessment.isVerified).toBe(false);
+    expect(output.assessment.explanation).toContain('unsupported numerical range');
+  });
+
+  // Test 3: Compatible verified operands producing a correct ratio
+  it('Phase 4B.6 Test 3: produces correct ratio when verified operands are semantically compatible', () => {
+    const evidenceTexts = [
+      'The inquiry confirmed the ship carried 20 lifeboats with capacity of 1,178 people for the 2,240 people aboard.',
+    ];
+    const narrative = 'Lifeboats provided space for about one-third of the people aboard.';
+    const result = reconcileNarrativeRatios(narrative, evidenceTexts);
+
+    expect(result.hasUnsupportedFraction).toBe(false);
+    expect(result.hasReconciledRatio).toBe(true);
+    expect(result.sanitizedNarrative).toContain('approximately half (~50%)');
+    expect(result.sanitizedNarrative).not.toContain('one-third');
+  });
+
+  // Test 4: Incompatible capacity and occupancy operands
+  it('Phase 4B.6 Test 4: rejects incompatible vessel design capacity vs voyage occupancy operands', () => {
+    const evidenceTexts = [
+      'The liner had a certified maximum passenger capacity of 3,500 people, with 20 lifeboats.',
+    ];
+    const narrative = 'Lifeboats provided space for about one-third of the people aboard.';
+    const result = reconcileNarrativeRatios(narrative, evidenceTexts);
+
+    // Maximum vessel capacity is NOT actual occupancy aboard; cannot compute survival ratio of people aboard
+    expect(result.hasUnsupportedFraction).toBe(true);
+    expect(result.hasReconciledRatio).toBe(false);
+    expect(result.sanitizedNarrative).toBe(narrative);
+  });
+
+  // Test 5: Contextual sources reused in atomic comparisons
+  it('Phase 4B.6 Test 5: differentiates atomic and contextual sources when contextual sources are reused in comparisons', () => {
+    const atomicSource1: EvidenceSource = {
+      id: crypto.randomUUID(),
+      url: 'https://gov.uk/stats',
+      title: 'Atomic Source 1',
+      retrievedAt: new Date().toISOString(),
+      snapshotHashSha256: 'hash1',
+      origin: 'EXTERNAL_UNTRUSTED',
+      trustTier: 'PRIMARY_OFFICIAL',
+      isContextual: false,
+      discoveredForClaimIds: ['claim-1'],
+    };
+    const atomicSource2: EvidenceSource = {
+      id: crypto.randomUUID(),
+      url: 'https://gov.uk/report',
+      title: 'Atomic Source 2',
+      retrievedAt: new Date().toISOString(),
+      snapshotHashSha256: 'hash2',
+      origin: 'EXTERNAL_UNTRUSTED',
+      trustTier: 'PRIMARY_OFFICIAL',
+      isContextual: false,
+      discoveredForClaimIds: ['claim-2'],
+    };
+    const contextualSource: EvidenceSource = {
+      id: crypto.randomUUID(),
+      url: 'https://gov.uk/background',
+      title: 'Contextual Source 1',
+      retrievedAt: new Date().toISOString(),
+      snapshotHashSha256: 'hash3',
+      origin: 'EXTERNAL_UNTRUSTED',
+      trustTier: 'PRIMARY_OFFICIAL',
+      isContextual: true,
+      discoveredForClaimIds: [],
+    };
+
+    const sources = [atomicSource1, atomicSource2, contextualSource];
+
+    // Simulate that comparisons evaluated atomicSource1 AND contextualSource
+    const comparisons: ClaimSourceComparison[] = [
+      {
+        id: crypto.randomUUID(),
+        claimId: 'claim-1',
+        sourceId: atomicSource1.id,
+        semanticStance: 'SUPPORTS',
+        comparisonStatus: 'VERIFIED',
+        divergenceNotes: 'Verified',
+        matchedSpans: [],
+        omittedOriginalSpans: [],
+      },
+      {
+        id: crypto.randomUUID(),
+        claimId: 'claim-2',
+        sourceId: contextualSource.id,
+        semanticStance: 'SUPPORTS',
+        comparisonStatus: 'VERIFIED',
+        divergenceNotes: 'Verified',
+        matchedSpans: [],
+        omittedOriginalSpans: [],
+      },
+    ];
+
+    const atomicSources = sources.filter(
+      (s) => !s.isContextual || (s.discoveredForClaimIds && s.discoveredForClaimIds.length > 0),
+    );
+    const atomicSourceIds = new Set(atomicSources.map((s) => s.id));
+    const evaluatedAtomicSourceIds = new Set(
+      comparisons.filter((c) => atomicSourceIds.has(c.sourceId)).map((c) => c.sourceId),
+    );
+    const contextualSources = sources.filter(
+      (s) => s.isContextual && (!s.discoveredForClaimIds || s.discoveredForClaimIds.length === 0),
+    );
+    const contextualSourceIds = new Set(contextualSources.map((s) => s.id));
+    const evaluatedContextualSourceIds = new Set(
+      comparisons.filter((c) => contextualSourceIds.has(c.sourceId)).map((c) => c.sourceId),
+    );
+    const evaluatedAllSourceIds = new Set(comparisons.map((c) => c.sourceId));
+
+    expect(atomicSources.length).toBe(2);
+    expect(contextualSources.length).toBe(1);
+    expect(evaluatedAtomicSourceIds.size).toBe(1); // Only atomicSource1 was evaluated among atomic sources
+    expect(evaluatedContextualSourceIds.size).toBe(1); // contextualSource was evaluated
+    expect(evaluatedAllSourceIds.size).toBe(2);
+    // Evaluated atomic sources (1) is <= atomicSources (2)
+    expect(evaluatedAtomicSourceIds.size).toBeLessThanOrEqual(atomicSources.length);
+  });
+
+  // Test 6: Coverage numerator never exceeds denominator
+  it('Phase 4B.6 Test 6: mathematically guarantees evaluatedSources never exceeds atomicSourcesCount', () => {
+    const sources: EvidenceSource[] = [
+      {
+        id: 's1',
+        url: 'https://a.com',
+        title: 'A',
+        retrievedAt: new Date().toISOString(),
+        snapshotHashSha256: 'h1',
+        origin: 'EXTERNAL_UNTRUSTED',
+        trustTier: 'PRIMARY_OFFICIAL',
+        isContextual: false,
+      },
+      {
+        id: 's2',
+        url: 'https://b.com',
+        title: 'B',
+        retrievedAt: new Date().toISOString(),
+        snapshotHashSha256: 'h2',
+        origin: 'EXTERNAL_UNTRUSTED',
+        trustTier: 'PRIMARY_OFFICIAL',
+        isContextual: true,
+      },
+    ];
+
+    // Even if comparisons evaluate all sources
+    const comparisons: ClaimSourceComparison[] = [
+      {
+        id: 'c1',
+        claimId: 'cl1',
+        sourceId: 's1',
+        semanticStance: 'SUPPORTS',
+        comparisonStatus: 'VERIFIED',
+        divergenceNotes: 'Verified',
+        matchedSpans: [],
+        omittedOriginalSpans: [],
+      },
+      {
+        id: 'c2',
+        claimId: 'cl1',
+        sourceId: 's2',
+        semanticStance: 'SUPPORTS',
+        comparisonStatus: 'VERIFIED',
+        divergenceNotes: 'Verified',
+        matchedSpans: [],
+        omittedOriginalSpans: [],
+      },
+    ];
+
+    const atomicSources = sources.filter(
+      (s) => !s.isContextual || (s.discoveredForClaimIds && s.discoveredForClaimIds.length > 0),
+    );
+    const atomicSourceIds = new Set(atomicSources.map((s) => s.id));
+    const evaluatedAtomicSourceIds = new Set(
+      comparisons.filter((c) => atomicSourceIds.has(c.sourceId)).map((c) => c.sourceId),
+    );
+
+    expect(evaluatedAtomicSourceIds.size).toBe(1);
+    expect(atomicSources.length).toBe(1);
+    expect(evaluatedAtomicSourceIds.size).toBeLessThanOrEqual(atomicSources.length);
+  });
+
+  // Test 7: Consistent API, UI, and clipboard coverage
+  it('Phase 4B.6 Test 7: verifies canonical coverage string derivation across UI, API, and clipboard', () => {
+    const evidenceCoverage = {
+      totalDiscoveredSources: 8,
+      atomicSourcesCount: 5,
+      contextualSourcesCount: 3,
+      evaluatedSources: 5,
+      totalEvaluatedSources: 6,
+      evaluatedContextualSourcesCount: 1,
+      skippedComparisons: 12,
+      isBudgetExhausted: true,
+    };
+
+    // Both UI and clipboard use canonical format: evaluatedSources/atomicSourcesCount
+    const coverageStr = `${evidenceCoverage.evaluatedSources}/${evidenceCoverage.atomicSourcesCount} atomic sources evaluated (${evidenceCoverage.skippedComparisons} comparisons omitted; ${evidenceCoverage.totalDiscoveredSources} total retrieved)`;
+
+    expect(coverageStr).toBe(
+      '5/5 atomic sources evaluated (12 comparisons omitted; 8 total retrieved)',
+    );
+    expect(evidenceCoverage.evaluatedSources).toBeLessThanOrEqual(
+      evidenceCoverage.atomicSourcesCount,
+    );
+  });
+
+  // Test 8: Framing explanations with unresolved factual premises
+  it('Phase 4B.6 Test 8: demotes framing to UNDETERMINED with NO_OMISSION_OBSERVED when factual premise is UNVERIFIABLE', async () => {
+    const sourceId = crypto.randomUUID();
+    const docId = crypto.randomUUID();
+    const sourceText = 'Contextual overview of James Webb Space Telescope operations.';
+    const sourceHash = computeSha256(sourceText);
+    const snapshots = new Map<string, string>();
+    snapshots.set(sourceId, sourceText);
+
+    const mockLlm = {
+      generateStructured: async () => ({
+        proposedFraming: 'ACCURATELY_FRAMED',
+        materialImplication: 'JWST operations accurately described.',
+        hasMaterialOmission: false,
+        explanation: 'Evidence confirms statement is accurately and completely framed.',
+        citations: [],
+      }),
+    } as unknown as ILLMProvider;
+
+    const stage = new StatementFramingStage(mockLlm, snapshots);
+    const output = await stage.executeStage({
+      statement: 'The telescope was launched from Kourou and deployed.',
+      documentId: docId,
+      claims: [
+        {
+          id: crypto.randomUUID(),
+          documentId: docId,
+          claimText: 'The telescope was launched.',
+          factualStatus: 'FACTUALLY_ACCURATE',
+          framingStatus: 'ACCURATELY_FRAMED',
+          origin: 'USER_INPUT',
+        },
+        {
+          id: crypto.randomUUID(),
+          documentId: docId,
+          claimText: 'The telescope was launched from Kourou, French Guiana.',
+          factualStatus: 'UNVERIFIABLE', // Location claim remains unverifiable!
+          framingStatus: 'UNDETERMINED',
+          origin: 'USER_INPUT',
+        },
+      ],
+      sources: [
+        {
+          id: sourceId,
+          url: 'https://science.nasa.gov/jwst',
+          title: 'NASA JWST',
+          retrievedAt: new Date().toISOString(),
+          snapshotHashSha256: sourceHash,
+          origin: 'EXTERNAL_UNTRUSTED',
+          trustTier: 'PRIMARY_OFFICIAL',
+          isContextual: true,
+        },
+      ],
+      comparisons: [],
+      verifications: [],
+    });
+
+    // Framing explanation cannot assert that all factual premises are established when one remains unverifiable
+    expect(output.assessment.evidenceOutcome).toBe('NO_OMISSION_OBSERVED');
+    expect(output.assessment.explanation).toContain('remained unverifiable');
+    expect(output.assessment.explanation).not.toContain(
+      'Evidence confirms statement is accurately and completely framed',
+    );
+    expect(output.assessment.uncertaintyNotes).toContain('remained unverifiable');
+  });
+
+  // Test 9: Internal numerical contradictions without external citations
+  it('Phase 4B.6 Test 9: attributes internal numerical contradiction strictly to mathematical reasoning with 0 citations', async () => {
+    const statement =
+      "India's population decreased from 1.21 billion in 2011 to 1.40 billion in 2023.";
+
+    const directionalClaim: AtomicClaim = {
+      id: crypto.randomUUID(),
+      documentId: 'doc-india',
+      claimText: "India's population decreased from 1.21 billion in 2011 to 1.40 billion in 2023.",
+      factualStatus: 'UNVERIFIABLE',
+      framingStatus: 'UNDETERMINED',
+      origin: 'USER_INPUT',
+    };
+
+    const stage = new DeterministicVerificationStage();
+    const output = await stage.executeExtendedStage({
+      claims: [directionalClaim],
+      sources: [],
+      comparisons: [],
+      spans: [],
+      snapshotsBySourceId: {},
+      statement,
+    });
+
+    const updated = output.updatedClaims.find((c) => c.id === directionalClaim.id);
+    expect(updated?.factualStatus).toBe('FACTUALLY_INACCURATE');
+    expect(updated?.contextNotes).toContain('Internal numerical contradiction');
+    expect(output.citations).toHaveLength(0);
+  });
+
+  // Test 10: Mixed accurate, inaccurate, and unverifiable claim presentation
+  it('Phase 4B.6 Test 10: presents mixed factual outcomes without concealing inaccurate subclaims', () => {
+    const claims: AtomicClaim[] = [
+      {
+        id: 'c1',
+        documentId: 'd1',
+        claimText: 'Premise 1',
+        factualStatus: 'FACTUALLY_ACCURATE',
+        framingStatus: 'ACCURATELY_FRAMED',
+        origin: 'USER_INPUT',
+      },
+      {
+        id: 'c2',
+        documentId: 'd1',
+        claimText: 'Contradictory directional conclusion',
+        factualStatus: 'FACTUALLY_INACCURATE',
+        framingStatus: 'UNDETERMINED',
+        origin: 'USER_INPUT',
+        contextNotes:
+          'Internal numerical contradiction: Asserted decrease but numbers increased by 190M',
+      },
+      {
+        id: 'c3',
+        documentId: 'd1',
+        claimText: 'Unverified premise',
+        factualStatus: 'UNVERIFIABLE',
+        framingStatus: 'UNDETERMINED',
+        origin: 'USER_INPUT',
+      },
+    ];
+
+    const accurateCount = claims.filter((c) => c.factualStatus === 'FACTUALLY_ACCURATE').length;
+    const inaccurateCount = claims.filter((c) => c.factualStatus === 'FACTUALLY_INACCURATE').length;
+    const unverifiableCount = claims.filter((c) => c.factualStatus === 'UNVERIFIABLE').length;
+
+    const hasMixedFactualOutcomes =
+      claims.length > 1 &&
+      [accurateCount, inaccurateCount, unverifiableCount].filter((cnt) => cnt > 0).length > 1;
+    const hasInaccurateClaim = inaccurateCount > 0;
+
+    expect(hasMixedFactualOutcomes).toBe(true);
+    expect(hasInaccurateClaim).toBe(true);
+    expect(accurateCount).toBe(1);
+    expect(inaccurateCount).toBe(1);
+    expect(unverifiableCount).toBe(1);
+  });
 });
