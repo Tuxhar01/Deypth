@@ -151,7 +151,10 @@ Missions so far have conducted surface science operations.`;
 
     expect(claim.factualStatus).toBe('UNVERIFIABLE');
     expect(claim.framingStatus).toBe('UNDETERMINED');
-    expect(result.report.uncertaintyNotes).toContain('solely from unverified');
+    // The explanation belongs to the claim. It must not be promoted to the investigation level.
+    expect(claim.contextNotes).toContain('solely from unverified');
+    expect(claim.uncertaintyReasons?.map((r) => r.code)).toContain('INELIGIBLE_SOURCES_ONLY');
+    expect(result.report.uncertaintyNotes ?? '').not.toContain('solely from unverified');
   });
 
   // -------------------------------------------------------------------------

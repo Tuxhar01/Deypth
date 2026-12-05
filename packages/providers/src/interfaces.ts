@@ -30,9 +30,27 @@ export interface ISearchProviderResult {
   publishedDate?: string;
 }
 
+export interface SearchRequestOptions {
+  /** Cancels the in-flight request. */
+  signal?: AbortSignal;
+  /** Overrides the provider default request timeout. */
+  timeoutMs?: number;
+}
+
 export interface ISearchProvider {
   name: string;
-  search(query: string, maxResults?: number): Promise<ISearchProviderResult[]>;
+  search(
+    query: string,
+    maxResults?: number,
+    options?: SearchRequestOptions,
+  ): Promise<ISearchProviderResult[]>;
+}
+
+export interface FetchedPageMetadata {
+  /** Canonical URL declared by the page. A declaration, not proof of editorial dependence. */
+  canonicalUrl?: string;
+  /** Absolute http(s) URLs linked from the page, bounded. A link is not proof of dependence. */
+  outboundLinkUrls?: string[];
 }
 
 export interface IFetchedContent {
@@ -42,9 +60,21 @@ export interface IFetchedContent {
   body: string;
   sha256: string;
   retrievedAt: string;
+  pageMetadata?: FetchedPageMetadata;
+}
+
+export interface FetchRequestOptions {
+  /** Cancels the fetch, including DNS resolution and any redirect hop. */
+  signal?: AbortSignal;
+  /** Absolute epoch deadline covering the whole redirect chain. */
+  deadlineEpochMs?: number;
 }
 
 export interface IContentFetchProvider {
   name: string;
-  fetchUrl(url: string, timeoutMs?: number): Promise<IFetchedContent>;
+  fetchUrl(
+    url: string,
+    timeoutMs?: number,
+    options?: FetchRequestOptions,
+  ): Promise<IFetchedContent>;
 }

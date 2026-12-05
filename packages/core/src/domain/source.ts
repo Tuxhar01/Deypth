@@ -110,6 +110,16 @@ export const EvidenceSourceSchema = z.object({
   quality: SourceQualityClassificationSchema.optional(),
   discoveredForClaimIds: z.array(z.string().uuid()).default([]).optional(),
   isContextual: z.boolean().default(false).optional(),
+  /**
+   * Declarative page observations (canonical URL, outbound links). In-memory only.
+   * These are signals that limit corroboration; they never prove editorial dependence.
+   */
+  pageMetadata: z
+    .object({
+      canonicalUrl: z.string().url().optional(),
+      outboundLinkUrls: z.array(z.string().url()).max(200).optional(),
+    })
+    .optional(),
 });
 
 export type EvidenceSource = z.infer<typeof EvidenceSourceSchema>;

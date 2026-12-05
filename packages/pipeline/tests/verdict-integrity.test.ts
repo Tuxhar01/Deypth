@@ -52,7 +52,8 @@ The company reported 10 million in revenue during Q3. The weather was unusually 
 
     expect(claim.factualStatus).toBe('UNVERIFIABLE');
     expect(claim.framingStatus).toBe('UNDETERMINED');
-    expect(result.report.uncertaintyNotes).toContain('tangential');
+    expect(claim.contextNotes).toContain('tangential');
+    expect(claim.uncertaintyReasons?.map((r) => r.code)).toContain('EVIDENCE_TANGENTIAL');
   });
 
   it('Scenario 2: Contradictory authoritative sources produce UNVERIFIABLE with explicit conflict notice', async () => {
@@ -135,7 +136,8 @@ Researchers claimed quantum computers have broken AES-256 encryption in a contes
     expect(claim.factualStatus).toBe('UNVERIFIABLE');
     expect(claim.framingStatus).toBe('UNDETERMINED');
     expect(claim.contextNotes).toContain('Conflicting credible evidence');
-    expect(result.report.uncertaintyNotes).toContain('Conflicting credible evidence');
+    expect(result.report.uncertaintyNotes ?? '').not.toContain('Conflicting credible evidence');
+    expect(claim.uncertaintyReasons?.map((r) => r.code)).toContain('CONFLICTING_EVIDENCE');
   });
 
   it('Scenario 3: Unreliable/unverified source with exact quote does NOT unilaterally certify truth', async () => {
@@ -192,7 +194,8 @@ Ancient pyramids were built by extraterrestrials without any human involvement. 
     expect(claim.factualStatus).toBe('UNVERIFIABLE');
     expect(claim.framingStatus).toBe('UNDETERMINED');
     expect(claim.contextNotes).toContain('unverified, self-published');
-    expect(result.report.uncertaintyNotes).toContain('unverified, self-published');
+    expect(result.report.uncertaintyNotes ?? '').not.toContain('unverified, self-published');
+    expect(claim.uncertaintyReasons?.map((r) => r.code)).toContain('INELIGIBLE_SOURCES_ONLY');
   });
 
   it('Scenario 4: Ambiguous claim remains UNVERIFIABLE regardless of evidence', async () => {

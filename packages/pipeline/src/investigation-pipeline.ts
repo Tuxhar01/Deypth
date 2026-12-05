@@ -1,16 +1,21 @@
 import type {
+  EvidenceCollectionMetrics,
   EvidenceSpan,
   InvestigationInput,
   InvestigationReport,
   PipelineError,
   PipelineRun,
   PipelineStageName,
+  SourceDiscoveryMetrics,
   StageExecutionRecord,
   StatementFramingAssessment,
+  TechnicalNotice,
 } from '@ghostwriter/core';
 import type { IDatabaseClient } from '@ghostwriter/db';
 import {
+  classifyProviderFailure,
   createSearchProvider,
+  ProviderError,
   GeminiLLMProvider,
   type IContentFetchProvider,
   type ILLMProvider,
@@ -20,10 +25,6 @@ import {
   type SharedProviderLimiter,
   CoordinatedLLMProvider,
   type ProviderBudgetTelemetry,
-  GeminiRateLimitError,
-  BudgetReservedError,
-  BudgetExhaustedError,
-  InvestigationTimeoutError,
   DEFAULT_PRODUCTION_BUDGET_CONFIG,
 } from '@ghostwriter/providers';
 import { ClaimExtractionStage } from './stages/claim-extraction';
@@ -40,8 +41,17 @@ import { MissingContextDetectionStage } from './stages/missing-context-detection
 import { ReportReconstructionStage } from './stages/report-reconstruction';
 import { SourceDiscoveryStage } from './stages/source-discovery';
 import { SourceQualityAnalysisStage } from './stages/source-quality-analysis';
-import { StatementFramingStage } from './stages/statement-framing';
+import { describeFramingFailure, StatementFramingStage } from './stages/statement-framing';
 import { persistInvestigation } from './persistence';
+import { MIN_FRAMING_START_MS, planStageDeadlines, resolveFetchDeadline } from './deadline-plan';
+import { buildTechnicalNotices } from './technical-notices';
+import { deriveInvestigationStatus } from './status';
+import {
+  buildInvestigationTelemetry,
+  logInvestigationTelemetry,
+  resolveDeploymentCommit,
+  type InvestigationTelemetry,
+} from './telemetry';
 
 export interface InvestigationPipelineOptions {
   llmProvider?: ILLMProvider;
@@ -55,6 +65,8 @@ export interface InvestigationPipelineOptions {
   budgetCoordinator?: ProviderBudgetCoordinator;
   sharedLimiter?: SharedProviderLimiter;
   investigationTimeoutMs?: number;
+  /** Wall-clock tail of the pipeline window that only statement framing may use. */
+  framingReserveMs?: number;
   requestPacingMs?: number;
   maxRetries?: number;
   maxTotalBudget?: number;
@@ -73,8 +85,13 @@ export interface InvestigationExecutionResult {
   pipelineRun: PipelineRun;
   diagnostics?: SafeComparisonDiagnostic[];
   comparisonMetrics?: ClaimSourceComparisonMetrics;
+  discoveryMetrics?: SourceDiscoveryMetrics;
+  evidenceMetrics?: EvidenceCollectionMetrics;
   statementFraming?: StatementFramingAssessment;
   providerTelemetry?: ProviderBudgetTelemetry;
+  /** Typed technical conditions that limited this investigation. Empty when none. */
+  technicalNotices?: TechnicalNotice[];
+  telemetry?: InvestigationTelemetry;
 }
 
 export interface InvestigationRunOptions {
@@ -94,6 +111,9 @@ export class InvestigationPipeline {
   private comparisonConcurrency?: number;
   private maxComparisonsPerClaim?: number;
   private budgetCoordinator?: ProviderBudgetCoordinator;
+  /** True when this pipeline created the coordinator, so it may align its deadline per run. */
+  private ownsCoordinator = false;
+  private investigationTimeoutMs?: number;
 
   constructor(options: InvestigationPipelineOptions = {}) {
     const rawLlm = options.llmProvider ?? new GeminiLLMProvider();
@@ -105,6 +125,20 @@ export class InvestigationPipeline {
       this.llmProvider = this.budgetCoordinator.wrapProvider(rawLlm);
     } else {
       const isMock = rawLlm.name === 'mock-llm';
+      const investigationTimeoutMs =
+        options.investigationTimeoutMs ??
+        (isMock ? undefined : DEFAULT_PRODUCTION_BUDGET_CONFIG.investigationTimeoutMs);
+      // Never reserve more than 30% of a short pipeline window, otherwise nothing else could run.
+      const configuredReserve =
+        options.framingReserveMs ??
+        (isMock ? 0 : DEFAULT_PRODUCTION_BUDGET_CONFIG.framingReserveMs);
+      const framingReserveMs =
+        investigationTimeoutMs !== undefined
+          ? Math.min(configuredReserve, Math.floor(investigationTimeoutMs * 0.3))
+          : configuredReserve;
+
+      this.ownsCoordinator = true;
+      this.investigationTimeoutMs = investigationTimeoutMs;
       this.budgetCoordinator = new ProviderBudgetCoordinator({
         maxConcurrency:
           options.comparisonConcurrency ?? DEFAULT_PRODUCTION_BUDGET_CONFIG.maxConcurrency,
@@ -117,11 +151,9 @@ export class InvestigationPipeline {
         baseDelayMs: isMock ? 0 : DEFAULT_PRODUCTION_BUDGET_CONFIG.baseDelayMs,
         maxDelayMs: DEFAULT_PRODUCTION_BUDGET_CONFIG.maxDelayMs,
         sleepFn: isMock ? () => Promise.resolve() : undefined,
-        deadlineMs: options.investigationTimeoutMs
-          ? Date.now() + options.investigationTimeoutMs
-          : isMock
-            ? undefined
-            : Date.now() + DEFAULT_PRODUCTION_BUDGET_CONFIG.investigationTimeoutMs,
+        deadlineMs:
+          investigationTimeoutMs !== undefined ? Date.now() + investigationTimeoutMs : undefined,
+        framingReserveMs,
         maxTotalBudget:
           options.maxTotalBudget !== undefined
             ? options.maxTotalBudget
@@ -166,6 +198,31 @@ export class InvestigationPipeline {
     const runId = crypto.randomUUID();
     const startEpoch = Date.now();
     const startTime = new Date(startEpoch).toISOString();
+    const coordinator = this.budgetCoordinator;
+
+    // Align the pipeline deadline with this run (a pipeline instance may outlive its construction).
+    if (this.ownsCoordinator && this.investigationTimeoutMs !== undefined && coordinator) {
+      coordinator.setDeadlineMs(startEpoch + this.investigationTimeoutMs);
+    }
+    const providerBefore = coordinator?.getTelemetry();
+    const framingReserveMs = coordinator?.framingReserveMs ?? 0;
+
+    // Soft deadline: no new model request after it. Hard deadline: the caller stops waiting.
+    const hardDeadlineEpoch = runOptions.deadlineMs
+      ? startEpoch + runOptions.deadlineMs
+      : undefined;
+    const coordinatorDeadline = coordinator?.deadlineMs;
+    const softDeadlineEpoch =
+      coordinatorDeadline !== undefined && hardDeadlineEpoch !== undefined
+        ? Math.min(coordinatorDeadline, hardDeadlineEpoch)
+        : (coordinatorDeadline ?? hardDeadlineEpoch);
+    const plan = planStageDeadlines({
+      startEpochMs: startEpoch,
+      softDeadlineEpochMs: softDeadlineEpoch,
+      framingReserveMs,
+    });
+    // Stage windows only apply when a framing reserve is configured (production configuration).
+    const stageWindowsEnabled = framingReserveMs > 0;
 
     const assertWithinDeadlineBudget = () => {
       if (runOptions.signal?.aborted) {
@@ -211,9 +268,21 @@ export class InvestigationPipeline {
       updatedAt: startTime,
     };
 
+    // Collected so telemetry can be emitted for both completed and failed investigations.
+    let discoveryMetrics: SourceDiscoveryMetrics | undefined;
+    let evidenceMetrics: EvidenceCollectionMetrics | undefined;
+    let comparisonMetricsRef: ClaimSourceComparisonMetrics | undefined;
+    const framingTelemetry: InvestigationTelemetry['framing'] = { started: false };
+
+    /**
+     * Runs one stage and records it. A failure in a REQUIRED stage fails the whole run.
+     * A failure in an OPTIONAL stage (statement framing) is recorded on the stage but does not
+     * mark the run as failed, because the caller degrades gracefully and still returns a report.
+     */
     const recordStage = async <T>(
       stageName: PipelineStageName,
       fn: () => Promise<T>,
+      stageOptions: { optional?: boolean } = {},
     ): Promise<T> => {
       assertWithinDeadlineBudget();
       pipelineRun.currentStage = stageName;
@@ -244,431 +313,522 @@ export class InvestigationPipeline {
           occurredAt: new Date().toISOString(),
         };
         stageRecord.error = pipelineError;
-        pipelineRun.hasFailed = true;
-        pipelineRun.fatalError = pipelineError;
+        if (!stageOptions.optional) {
+          pipelineRun.hasFailed = true;
+          pipelineRun.fatalError = pipelineError;
+        }
         throw err;
       }
     };
 
-    // Stage 1: Input Ingestion
-    const inputStage = new InputIngestionStage();
-    const { document } = await recordStage('INPUT_INGESTION', async () =>
-      inputStage.execute({ input }),
-    );
+    try {
+      // Stage 1: Input Ingestion
+      const inputStage = new InputIngestionStage();
+      const { document } = await recordStage('INPUT_INGESTION', async () =>
+        inputStage.execute({ input }),
+      );
 
-    // Stage 2: Claim Extraction
-    if (this.llmProvider instanceof CoordinatedLLMProvider) {
-      this.llmProvider.setPriority('PRELIMINARY');
-    }
-    const claimStage = new ClaimExtractionStage(this.llmProvider);
-    const { claims } = await recordStage('CLAIM_EXTRACTION', async () =>
-      claimStage.executeStage({
-        documentId: document.id,
-        rawContent: document.rawContent,
-      }),
-    );
+      // Stage 2: Claim Extraction
+      if (this.llmProvider instanceof CoordinatedLLMProvider) {
+        this.llmProvider.setPriority('PRELIMINARY');
+      }
+      const claimStage = new ClaimExtractionStage(this.llmProvider);
+      const { claims } = await recordStage('CLAIM_EXTRACTION', async () =>
+        claimStage.executeStage({
+          documentId: document.id,
+          rawContent: document.rawContent,
+        }),
+      );
 
-    // Stage 3: Claim Relationship Analysis
-    const relationshipStage = new ClaimRelationshipAnalysisStage(this.llmProvider);
-    const { relationships } = await recordStage('CLAIM_RELATIONSHIP_ANALYSIS', async () =>
-      relationshipStage.executeStage({
-        documentId: document.id,
-        claims,
-      }),
-    );
-
-    // Stage 4: Source Discovery
-    const discoveryStage = new SourceDiscoveryStage(this.llmProvider, this.searchProvider);
-    const { candidates } = await recordStage('SOURCE_DISCOVERY', async () =>
-      discoveryStage.executeStage(
-        {
-          claimIds: claims.map((c) => c.id),
+      // Stage 3: Claim Relationship Analysis
+      const relationshipStage = new ClaimRelationshipAnalysisStage(this.llmProvider);
+      const { relationships } = await recordStage('CLAIM_RELATIONSHIP_ANALYSIS', async () =>
+        relationshipStage.executeStage({
+          documentId: document.id,
           claims,
-          statement: document.rawContent,
-          maxCandidatesPerClaim: this.maxCandidatesPerClaim,
-        },
+        }),
+      );
+
+      // Stage 4: Source Discovery (bounded by its window so comparison and framing keep theirs)
+      const discoveryStage = new SourceDiscoveryStage(this.llmProvider, this.searchProvider);
+      const { candidates, metrics: discoveryStageMetrics } = await recordStage(
+        'SOURCE_DISCOVERY',
+        async () =>
+          discoveryStage.executeStage(
+            {
+              claimIds: claims.map((c) => c.id),
+              claims,
+              statement: document.rawContent,
+              maxCandidatesPerClaim: this.maxCandidatesPerClaim,
+            },
+            {
+              signal: runOptions.signal,
+              deadlineEpochMs: stageWindowsEnabled
+                ? plan.discoveryDeadlineEpochMs
+                : hardDeadlineEpoch,
+            },
+          ),
+      );
+      discoveryMetrics = discoveryStageMetrics;
+
+      // Stage 5: Evidence Collection
+      const collectionStage = new EvidenceCollectionStage(this.fetchProvider);
+      const candidateUrls = candidates.map((c) => c.candidateUrl);
+      let fetchTimeout = this.fetchTimeoutMs;
+      let fetchDeadlineEpochMs: number | undefined;
+      if (stageWindowsEnabled) {
+        fetchDeadlineEpochMs = resolveFetchDeadline(plan, Date.now());
+        if (fetchDeadlineEpochMs !== undefined) {
+          fetchTimeout = Math.max(
+            500,
+            Math.min(this.fetchTimeoutMs, fetchDeadlineEpochMs - Date.now()),
+          );
+        }
+      } else if (runOptions.deadlineMs) {
+        const remainingBeforeFetch = Math.max(0, runOptions.deadlineMs - (Date.now() - startEpoch));
+        fetchTimeout = remainingBeforeFetch
+          ? Math.max(500, Math.min(this.fetchTimeoutMs, remainingBeforeFetch - 2000))
+          : this.fetchTimeoutMs;
+      }
+      const { sources, metrics: evidenceStageMetrics } = await recordStage(
+        'EVIDENCE_COLLECTION',
+        async () =>
+          collectionStage.executeStage(
+            {
+              candidateUrls,
+              timeoutMs: fetchTimeout,
+              candidates,
+            },
+            { signal: runOptions.signal, deadlineEpochMs: fetchDeadlineEpochMs },
+          ),
+      );
+      evidenceMetrics = evidenceStageMetrics;
+
+      // Stage 6: Source Quality & Lineage Analysis
+      const qualityStage = new SourceQualityAnalysisStage();
+      await recordStage('SOURCE_QUALITY_ANALYSIS', async () =>
+        qualityStage.executeStage({ sources }),
+      );
+
+      // Stage 7: Claim-Source Comparison
+      if (this.llmProvider instanceof CoordinatedLLMProvider) {
+        this.llmProvider.setPriority('COMPARISON');
+      }
+      const comparisonStage = new ClaimSourceComparisonStage(
+        this.llmProvider,
+        collectionStage.snapshotsBySourceId,
         {
-          signal: runOptions.signal,
-          deadlineEpochMs: runOptions.deadlineMs ? startEpoch + runOptions.deadlineMs : undefined,
+          concurrency: this.comparisonConcurrency,
+          maxComparisonsPerClaim: this.maxComparisonsPerClaim,
+          budgetCoordinator: this.budgetCoordinator,
         },
-      ),
-    );
+      );
+      const { comparisons } = await recordStage('CLAIM_SOURCE_COMPARISON', async () => {
+        const output = await comparisonStage.executeStage({
+          claims,
+          sources,
+          candidates,
+        });
+        comparisonMetricsRef = comparisonStage.metrics;
 
-    // Stage 5: Evidence Collection
-    const collectionStage = new EvidenceCollectionStage(this.fetchProvider);
-    const candidateUrls = candidates.map((c) => c.candidateUrl);
-    const remainingBeforeFetch = runOptions.deadlineMs
-      ? Math.max(0, runOptions.deadlineMs - (Date.now() - startEpoch))
-      : undefined;
-    const fetchTimeout = remainingBeforeFetch
-      ? Math.max(500, Math.min(this.fetchTimeoutMs, remainingBeforeFetch - 2000))
-      : this.fetchTimeoutMs;
-    const { sources } = await recordStage('EVIDENCE_COLLECTION', async () =>
-      collectionStage.executeStage({
-        candidateUrls,
-        timeoutMs: fetchTimeout,
-        candidates,
-      }),
-    );
+        // Fail the stage only when every attempted comparison failed because of the provider.
+        // Comparisons skipped for budget, reservation or deadline reasons are not failures.
+        const { attemptedComparisons, successfulComparisons, failedComparisons, failureReasons } =
+          comparisonStage.metrics;
 
-    // Stage 6: Source Quality & Lineage Analysis
-    const qualityStage = new SourceQualityAnalysisStage();
-    await recordStage('SOURCE_QUALITY_ANALYSIS', async () =>
-      qualityStage.executeStage({ sources }),
-    );
+        if (
+          sources.length > 0 &&
+          attemptedComparisons > 0 &&
+          successfulComparisons === 0 &&
+          failedComparisons > 0
+        ) {
+          const primaryReason = failureReasons[0]?.category ?? 'PROVIDER_UNAVAILABLE';
+          throw new Error(
+            `All ${failedComparisons} evidence comparison(s) failed due to upstream AI provider errors (${primaryReason}).`,
+          );
+        }
 
-    // Stage 7: Claim-Source Comparison
-    if (this.llmProvider instanceof CoordinatedLLMProvider) {
-      this.llmProvider.setPriority('COMPARISON');
-    }
-    const comparisonStage = new ClaimSourceComparisonStage(
-      this.llmProvider,
-      collectionStage.snapshotsBySourceId,
-      {
-        concurrency: this.comparisonConcurrency,
-        maxComparisonsPerClaim: this.maxComparisonsPerClaim,
-        budgetCoordinator: this.budgetCoordinator,
-      },
-    );
-    const { comparisons } = await recordStage('CLAIM_SOURCE_COMPARISON', async () => {
-      const output = await comparisonStage.executeStage({
-        claims,
-        sources,
-        candidates,
+        return output;
       });
 
-      // Check if all attempted comparisons failed due to technical provider issues
-      const { attemptedComparisons, successfulComparisons, failedComparisons, failureReasons } =
-        comparisonStage.metrics;
-
-      if (
-        sources.length > 0 &&
-        attemptedComparisons > 0 &&
-        successfulComparisons === 0 &&
-        failedComparisons > 0
-      ) {
-        const primaryReason = failureReasons[0]?.error ?? 'Upstream AI provider unavailable';
-        throw new Error(
-          `All ${failedComparisons} evidence comparison(s) failed due to upstream AI provider errors: ${primaryReason}`,
-        );
-      }
-
-      return output;
-    });
-
-    // Stage 8: Missing Context Detection
-    const gapStage = new MissingContextDetectionStage();
-    const { contextGaps } = await recordStage('MISSING_CONTEXT_DETECTION', async () =>
-      gapStage.executeStage({
-        claims,
-        comparisons,
-        sources,
-      }),
-    );
-
-    // Collect all candidate spans from comparisons
-    const candidateSpans: EvidenceSpan[] = [];
-    for (const comp of comparisons) {
-      candidateSpans.push(...comp.matchedSpans);
-      candidateSpans.push(...comp.omittedOriginalSpans);
-    }
-
-    // Convert snapshots map to plain record
-    const snapshotsRecord: Record<string, string> = {};
-    for (const [k, v] of collectionStage.snapshotsBySourceId.entries()) {
-      snapshotsRecord[k] = v;
-    }
-
-    // Stage 9: Deterministic Verification
-    const verificationStage = new DeterministicVerificationStage();
-    const verificationResult = await recordStage('DETERMINISTIC_VERIFICATION', async () =>
-      verificationStage.executeExtendedStage({
-        spans: candidateSpans,
-        snapshotsBySourceId: snapshotsRecord,
-        comparisons,
-        claims,
-        sources,
-        statement: document.rawContent,
-      }),
-    );
-
-    const verifiedSpans = candidateSpans.filter((s) =>
-      verificationResult.verifications.some(
-        (v) =>
-          v.spanId === s.id &&
-          (v.status === 'EXACT_MATCH_VERIFIED' || v.status === 'NORMALIZED_MATCH_VERIFIED'),
-      ),
-    );
-
-    const hasResolvableVerdict = verificationResult.updatedClaims.some(
-      (c) =>
-        c.factualStatus === 'FACTUALLY_ACCURATE' ||
-        c.factualStatus === 'FACTUALLY_INACCURATE' ||
-        c.factualStatus === 'PARTIALLY_ACCURATE',
-    );
-    const allClaimsUnverifiable =
-      verificationResult.updatedClaims.length === 0 ||
-      verificationResult.updatedClaims.every((c) => c.factualStatus === 'UNVERIFIABLE');
-
-    // Evidence sufficiency reflects whether evidence actually available to the final verdict
-    // is adequate to substantiate conclusions, not merely raw source count or verified quotation count.
-    const hasSufficientEvidence =
-      verificationResult.citations.length > 0 && hasResolvableVerdict && !allClaimsUnverifiable;
-
-    // Strictly deduplicated unique sources evaluated for claim comparisons
-    const atomicSources = sources.filter(
-      (s) => !s.isContextual || (s.discoveredForClaimIds && s.discoveredForClaimIds.length > 0),
-    );
-    const atomicSourceIds = new Set(atomicSources.map((s) => s.id));
-    const evaluatedAtomicSourceIds = new Set(
-      comparisons.filter((c) => atomicSourceIds.has(c.sourceId)).map((c) => c.sourceId),
-    );
-    const contextualSources = sources.filter(
-      (s) => s.isContextual && (!s.discoveredForClaimIds || s.discoveredForClaimIds.length === 0),
-    );
-    const contextualSourceIds = new Set(contextualSources.map((s) => s.id));
-    const evaluatedContextualSourceIds = new Set(
-      comparisons.filter((c) => contextualSourceIds.has(c.sourceId)).map((c) => c.sourceId),
-    );
-    const evaluatedAllSourceIds = new Set(comparisons.map((c) => c.sourceId));
-
-    const uncertaintyList: string[] = [];
-    if (!hasSufficientEvidence) {
-      if (sources.length === 0) {
-        uncertaintyList.push(
-          'No accessible, relevant evidence sources could be discovered or retrieved.',
-        );
-      } else if (evaluatedAllSourceIds.size === 0 || comparisons.length === 0) {
-        uncertaintyList.push(
-          'Evidence evaluation could not be completed within the allocated provider budget. Claims remain unverified.',
-        );
-      } else if (verificationResult.citations.length === 0) {
-        uncertaintyList.push(
-          'Retrieved sources did not contain exact verifiable quotations confirming or refuting the claim(s).',
-        );
-      } else if (!hasResolvableVerdict || allClaimsUnverifiable) {
-        uncertaintyList.push(
-          'Retrieved citations are inconclusive, disputed, or from unverified sources; insufficient to substantiate a definitive factual determination.',
-        );
-      }
-    }
-    if (
-      comparisonStage.metrics.failedComparisons > 0 &&
-      comparisonStage.metrics.successfulComparisons > 0
-    ) {
-      uncertaintyList.push(
-        `Technical notice: ${comparisonStage.metrics.failedComparisons} of ${comparisonStage.metrics.totalSources} evidence source(s) could not be evaluated due to temporary AI provider unavailability.`,
+      // Stage 8: Missing Context Detection
+      const gapStage = new MissingContextDetectionStage();
+      const { contextGaps } = await recordStage('MISSING_CONTEXT_DETECTION', async () =>
+        gapStage.executeStage({
+          claims,
+          comparisons,
+          sources,
+        }),
       );
-      if (allClaimsUnverifiable) {
+
+      // Collect all candidate spans from comparisons
+      const candidateSpans: EvidenceSpan[] = [];
+      for (const comp of comparisons) {
+        candidateSpans.push(...comp.matchedSpans);
+        candidateSpans.push(...comp.omittedOriginalSpans);
+      }
+
+      // Convert snapshots map to plain record
+      const snapshotsRecord: Record<string, string> = {};
+      for (const [k, v] of collectionStage.snapshotsBySourceId.entries()) {
+        snapshotsRecord[k] = v;
+      }
+
+      // Stage 9: Deterministic Verification
+      const verificationStage = new DeterministicVerificationStage();
+      const verificationResult = await recordStage('DETERMINISTIC_VERIFICATION', async () =>
+        verificationStage.executeExtendedStage({
+          spans: candidateSpans,
+          snapshotsBySourceId: snapshotsRecord,
+          comparisons,
+          claims,
+          sources,
+          statement: document.rawContent,
+          comparisonMetrics: comparisonStage.metrics,
+        }),
+      );
+
+      const verifiedSpans = candidateSpans.filter((s) =>
+        verificationResult.verifications.some(
+          (v) =>
+            v.spanId === s.id &&
+            (v.status === 'EXACT_MATCH_VERIFIED' || v.status === 'NORMALIZED_MATCH_VERIFIED'),
+        ),
+      );
+
+      const hasResolvableVerdict = verificationResult.updatedClaims.some(
+        (c) =>
+          c.factualStatus === 'FACTUALLY_ACCURATE' ||
+          c.factualStatus === 'FACTUALLY_INACCURATE' ||
+          c.factualStatus === 'PARTIALLY_ACCURATE',
+      );
+      const allClaimsUnverifiable =
+        verificationResult.updatedClaims.length === 0 ||
+        verificationResult.updatedClaims.every((c) => c.factualStatus === 'UNVERIFIABLE');
+
+      // Evidence sufficiency reflects whether evidence actually available to the final verdict
+      // is adequate to substantiate conclusions, not merely raw source count or verified quotation count.
+      const hasSufficientEvidence =
+        verificationResult.citations.length > 0 && hasResolvableVerdict && !allClaimsUnverifiable;
+
+      // Strictly deduplicated unique sources evaluated for claim comparisons
+      const atomicSources = sources.filter(
+        (s) => !s.isContextual || (s.discoveredForClaimIds && s.discoveredForClaimIds.length > 0),
+      );
+      const atomicSourceIds = new Set(atomicSources.map((s) => s.id));
+      const evaluatedAtomicSourceIds = new Set(
+        comparisons.filter((c) => atomicSourceIds.has(c.sourceId)).map((c) => c.sourceId),
+      );
+      const contextualSources = sources.filter(
+        (s) => s.isContextual && (!s.discoveredForClaimIds || s.discoveredForClaimIds.length === 0),
+      );
+      const contextualSourceIds = new Set(contextualSources.map((s) => s.id));
+      const evaluatedContextualSourceIds = new Set(
+        comparisons.filter((c) => contextualSourceIds.has(c.sourceId)).map((c) => c.sourceId),
+      );
+      const evaluatedAllSourceIds = new Set(comparisons.map((c) => c.sourceId));
+
+      // Investigation-level uncertainty states conditions that apply to the WHOLE investigation.
+      // Claim-specific reasons stay on their claims (claim.uncertaintyReasons / contextNotes).
+      const uncertaintyList: string[] = [];
+      if (!hasSufficientEvidence) {
+        if (sources.length === 0) {
+          uncertaintyList.push(
+            'No accessible, relevant evidence sources could be discovered or retrieved.',
+          );
+        } else if (evaluatedAllSourceIds.size === 0 || comparisons.length === 0) {
+          uncertaintyList.push(
+            'Evidence evaluation could not be completed within the allocated provider budget. Claims remain unverified.',
+          );
+        } else if (verificationResult.citations.length === 0) {
+          uncertaintyList.push(
+            'Retrieved sources did not contain exact verifiable quotations confirming or refuting the claim(s).',
+          );
+        } else if (!hasResolvableVerdict || allClaimsUnverifiable) {
+          uncertaintyList.push(
+            'Retrieved citations are inconclusive, disputed, or from unverified sources; insufficient to substantiate a definitive factual determination.',
+          );
+        }
+      }
+      if (comparisonStage.metrics.failedComparisons > 0 && allClaimsUnverifiable) {
         uncertaintyList.push(
           'Due to upstream provider errors during evidence evaluation, available evidence remained insufficient to verify the claim(s).',
         );
       }
-    }
-    if (
-      comparisonStage.metrics.isBudgetExhausted &&
-      comparisonStage.metrics.skippedComparisons > 0
-    ) {
-      uncertaintyList.push(
-        `Coverage notice: ${comparisonStage.metrics.skippedComparisons} candidate comparison(s) were omitted due to budget constraints (${comparisonStage.metrics.attemptedComparisons} comparisons performed, max ${comparisonStage.maxComparisons} per claim).`,
-      );
-    }
-    if (verificationResult.uncertaintyNotes && verificationResult.uncertaintyNotes.length > 0) {
-      uncertaintyList.push(...verificationResult.uncertaintyNotes);
-    }
-    const uncertaintyNotes =
-      uncertaintyList.length > 0 ? Array.from(new Set(uncertaintyList)).join(' ') : undefined;
+      const deadlineSkipped = comparisonStage.metrics.deadlineSkippedCount ?? 0;
+      const capOrBudgetSkipped = comparisonStage.metrics.skippedComparisons - deadlineSkipped;
+      if (comparisonStage.metrics.isBudgetExhausted && capOrBudgetSkipped > 0) {
+        uncertaintyList.push(
+          `Coverage notice: ${capOrBudgetSkipped} candidate comparison(s) were omitted due to budget constraints (${comparisonStage.metrics.attemptedComparisons} comparisons performed, max ${comparisonStage.maxComparisons} per claim).`,
+        );
+      }
+      const uncertaintyNotes =
+        uncertaintyList.length > 0 ? Array.from(new Set(uncertaintyList)).join(' ') : undefined;
 
-    // Stage 9b: Statement Framing Synthesis with fault isolation
-    let statementFraming: StatementFramingAssessment;
-    if (comparisons.length === 0) {
-      statementFraming = {
+      // Stage 9b: Statement Framing Synthesis with fault isolation (optional stage)
+      const fallbackFraming = (
+        failure: ReturnType<typeof describeFramingFailure>,
+      ): StatementFramingAssessment => ({
         id: crypto.randomUUID(),
         statement: input.rawContent,
         documentId: document.id,
         proposedFraming: 'UNDETERMINED',
-        materialImplication:
-          'Statement framing could not be determined because factual evidence evaluation was incomplete.',
-        evidenceOutcome: 'UNVERIFIED',
-        supportingSourceIds: [],
+        materialImplication: failure.materialImplication,
+        evidenceOutcome: failure.evidenceOutcome,
+        supportingSourceIds: Array.from(
+          new Set(
+            verificationResult.enforcedComparisons
+              .filter((c) => c.semanticStance === 'SUPPORTS' || c.comparisonStatus === 'VERIFIED')
+              .map((c) => c.sourceId),
+          ),
+        ),
         contextualSourceIds: [],
         verifiedSpans: [],
         framingClassification: 'UNDETERMINED',
-        explanation:
-          'Statement framing evaluation omitted because 0 factual source comparisons could be completed within the allocated budget.',
-        uncertaintyNotes:
-          'Evidence evaluation incomplete; statement-level framing cannot be assessed without grounded factual evidence.',
+        explanation: failure.explanation,
+        uncertaintyNotes: failure.uncertaintyNotes,
         isVerified: false,
         semanticSupportVerified: false,
         contextualCoverageStatus: 'INSUFFICIENT',
         contextualConflictDetected: false,
-      };
-    } else {
-      try {
-        if (this.llmProvider instanceof CoordinatedLLMProvider) {
-          this.llmProvider.setPriority('FRAMING');
-        }
-        const framingStage = new StatementFramingStage(
-          this.llmProvider,
-          collectionStage.snapshotsBySourceId,
-        );
-        const stageOutput = await recordStage('STATEMENT_FRAMING_SYNTHESIS', async () =>
-          framingStage.executeStage({
-            statement: input.rawContent,
-            documentId: document.id,
-            claims: verificationResult.updatedClaims,
-            sources,
-            comparisons: verificationResult.enforcedComparisons,
-            verifications: verificationResult.verifications,
-          }),
-        );
-        statementFraming = stageOutput.assessment;
-      } catch (stageErr: unknown) {
-        console.error(
-          JSON.stringify({
-            level: 'ERROR',
-            event: 'STATEMENT_FRAMING_STAGE_FAILURE',
-            error: (stageErr as Error).message,
-            investigationId,
-          }),
-        );
-        const err = stageErr as Error;
-        const errMsg = err?.message || String(stageErr);
-        const isQuotaExceeded =
-          stageErr instanceof GeminiRateLimitError ||
-          stageErr instanceof BudgetReservedError ||
-          stageErr instanceof BudgetExhaustedError ||
-          errMsg.includes('429') ||
-          errMsg.toLowerCase().includes('rate limit') ||
-          errMsg.toLowerCase().includes('quota') ||
-          errMsg.toLowerCase().includes('budget') ||
-          errMsg.includes('RESOURCE_EXHAUSTED');
-        const isTimeout =
-          stageErr instanceof InvestigationTimeoutError ||
-          err?.name === 'InvestigationDeadlineExceededError' ||
-          errMsg.toLowerCase().includes('deadline') ||
-          errMsg.toLowerCase().includes('timeout');
+      });
 
-        let evidenceOutcome: StatementFramingAssessment['evidenceOutcome'] = 'UNVERIFIED';
-        let materialImplication = 'Statement framing undetermined due to processing failure.';
-        let uncertaintyNotes = 'Internal stage error during statement framing evaluation.';
-        let explanation = `Statement framing synthesis encountered an unexpected stage failure: ${errMsg}`;
-
-        if (isQuotaExceeded) {
-          evidenceOutcome = 'PROVIDER_QUOTA_EXCEEDED';
-          materialImplication =
-            'Statement framing could not be determined due to AI provider quota limits.';
-          uncertaintyNotes = 'Provider quota exhausted before framing synthesis could complete.';
-          explanation = `Statement framing evaluation omitted due to provider rate limit or quota exhaustion (provider error: ${errMsg}). Atomic claim verdicts remain valid and evidence-grounded.`;
-        } else if (isTimeout) {
-          evidenceOutcome = 'INVESTIGATION_TIMEOUT';
-          materialImplication =
-            'Statement framing could not be determined before the investigation deadline expired.';
-          uncertaintyNotes =
-            'Investigation deadline exceeded before framing synthesis could complete.';
-          explanation =
-            'Statement framing evaluation omitted due to investigation timeout. Atomic claim verdicts remain valid and evidence-grounded.';
-        }
-
+      let statementFraming: StatementFramingAssessment;
+      if (comparisons.length === 0) {
         statementFraming = {
           id: crypto.randomUUID(),
           statement: input.rawContent,
           documentId: document.id,
           proposedFraming: 'UNDETERMINED',
-          materialImplication,
-          evidenceOutcome,
-          supportingSourceIds: Array.from(
-            new Set(
-              verificationResult.enforcedComparisons
-                .filter((c) => c.semanticStance === 'SUPPORTS' || c.comparisonStatus === 'VERIFIED')
-                .map((c) => c.sourceId),
-            ),
-          ),
+          materialImplication:
+            'Statement framing could not be determined because factual evidence evaluation was incomplete.',
+          evidenceOutcome: 'UNVERIFIED',
+          supportingSourceIds: [],
           contextualSourceIds: [],
           verifiedSpans: [],
           framingClassification: 'UNDETERMINED',
-          explanation,
-          uncertaintyNotes,
+          explanation:
+            'Statement framing evaluation omitted because 0 factual source comparisons could be completed within the allocated budget.',
+          uncertaintyNotes:
+            'Evidence evaluation incomplete; statement-level framing cannot be assessed without grounded factual evidence.',
           isVerified: false,
           semanticSupportVerified: false,
           contextualCoverageStatus: 'INSUFFICIENT',
           contextualConflictDetected: false,
         };
-      } finally {
-        if (this.llmProvider instanceof CoordinatedLLMProvider) {
-          this.llmProvider.setPriority('NORMAL');
+      } else {
+        const remainingTimeMs = coordinator?.getRemainingTimeMs();
+        const remainingRequests = coordinator?.getRemainingBudget();
+        framingTelemetry.remainingRequestBudgetAtStart = remainingRequests;
+        framingTelemetry.remainingTimeMsAtStart = remainingTimeMs;
+
+        if (remainingTimeMs !== undefined && remainingTimeMs < MIN_FRAMING_START_MS) {
+          // Not enough wall-clock time to run a model request. Fail closed without calling it.
+          statementFraming = fallbackFraming(describeFramingFailure('DEADLINE_EXHAUSTED', true));
+        } else if (remainingRequests !== undefined && remainingRequests <= 0) {
+          statementFraming = fallbackFraming(describeFramingFailure('BUDGET_EXHAUSTED', false));
+        } else {
+          framingTelemetry.started = true;
+          try {
+            if (this.llmProvider instanceof CoordinatedLLMProvider) {
+              this.llmProvider.setPriority('FRAMING');
+            }
+            const framingStage = new StatementFramingStage(
+              this.llmProvider,
+              collectionStage.snapshotsBySourceId,
+              { getRemainingTimeMs: () => coordinator?.getRemainingTimeMs() },
+            );
+            const stageOutput = await recordStage(
+              'STATEMENT_FRAMING_SYNTHESIS',
+              async () =>
+                framingStage.executeStage({
+                  statement: input.rawContent,
+                  documentId: document.id,
+                  claims: verificationResult.updatedClaims,
+                  sources,
+                  comparisons: verificationResult.enforcedComparisons,
+                  verifications: verificationResult.verifications,
+                }),
+              { optional: true },
+            );
+            statementFraming = stageOutput.assessment;
+          } catch (stageErr: unknown) {
+            const category = classifyProviderFailure(stageErr);
+            // Cancellation is not a framing outcome. The run is being abandoned.
+            if (category === 'CANCELLED') {
+              throw stageErr;
+            }
+            console.error(
+              JSON.stringify({
+                level: 'ERROR',
+                event: 'STATEMENT_FRAMING_STAGE_FAILURE',
+                category,
+                investigationId,
+              }),
+            );
+            // An error that did not come from a provider call is an internal stage failure and must
+            // not be reported as provider unavailability.
+            const isInternalFailure =
+              category === 'PROVIDER_UNAVAILABLE' && !(stageErr instanceof ProviderError);
+            statementFraming = fallbackFraming(
+              isInternalFailure
+                ? {
+                    evidenceOutcome: 'UNVERIFIED',
+                    materialImplication:
+                      'Statement framing undetermined due to processing failure.',
+                    uncertaintyNotes: 'Internal stage error during statement framing evaluation.',
+                    explanation:
+                      'Statement framing synthesis encountered an unexpected stage failure. Atomic claim verdicts remain valid and evidence-grounded.',
+                  }
+                : describeFramingFailure(
+                    category,
+                    (coordinator?.getRemainingTimeMs() ?? Infinity) <= 1000,
+                  ),
+            );
+          } finally {
+            if (this.llmProvider instanceof CoordinatedLLMProvider) {
+              this.llmProvider.setPriority('NORMAL');
+            }
+          }
         }
       }
-    }
+      framingTelemetry.outcome = statementFraming.evidenceOutcome;
 
-    // Stage 10: Report Reconstruction
-    const reportStage = new ReportReconstructionStage();
+      // Technical conditions that limited this investigation, one notice per cause.
+      const technicalNotices = buildTechnicalNotices({
+        comparison: comparisonStage.metrics,
+        discovery: discoveryMetrics,
+        evidence: evidenceMetrics,
+        framingOutcome: statementFraming.evidenceOutcome,
+      });
 
-    const { report } = await recordStage('REPORT_RECONSTRUCTION', async () =>
-      reportStage.executeStage({
-        inputId: input.id,
-        documentId: document.id,
-        claims: verificationResult.updatedClaims,
-        relationships,
-        sources,
-        evidenceSpans: verifiedSpans,
-        contextGaps,
-        verifications: verificationResult.verifications,
-        citations: verificationResult.citations,
-        timelineEvents: [],
-        hasSufficientEvidence,
-        uncertaintyNotes,
-        statementFraming,
-        evidenceCoverage: {
-          totalDiscoveredSources: sources.length,
-          atomicSourcesCount: atomicSources.length,
-          contextualSourcesCount: contextualSources.length,
-          evaluatedSources: evaluatedAtomicSourceIds.size,
-          totalEvaluatedSources: evaluatedAllSourceIds.size,
-          evaluatedContextualSourcesCount: evaluatedContextualSourceIds.size,
-          skippedComparisons: comparisonStage.metrics.skippedComparisons,
-          isBudgetExhausted: comparisonStage.metrics.isBudgetExhausted,
-          perClaimMetrics: comparisonStage.metrics.perClaimMetrics,
+      // Stage 10: Report Reconstruction
+      const reportStage = new ReportReconstructionStage();
+
+      const { report } = await recordStage('REPORT_RECONSTRUCTION', async () =>
+        reportStage.executeStage({
+          inputId: input.id,
+          documentId: document.id,
+          claims: verificationResult.updatedClaims,
+          relationships,
+          sources,
+          evidenceSpans: verifiedSpans,
+          contextGaps,
+          verifications: verificationResult.verifications,
+          citations: verificationResult.citations,
+          timelineEvents: [],
+          hasSufficientEvidence,
+          uncertaintyNotes,
+          technicalNotices,
+          statementFraming,
+          evidenceCoverage: {
+            totalDiscoveredSources: sources.length,
+            atomicSourcesCount: atomicSources.length,
+            contextualSourcesCount: contextualSources.length,
+            evaluatedSources: evaluatedAtomicSourceIds.size,
+            totalEvaluatedSources: evaluatedAllSourceIds.size,
+            evaluatedContextualSourcesCount: evaluatedContextualSourceIds.size,
+            skippedComparisons: comparisonStage.metrics.skippedComparisons,
+            isBudgetExhausted: comparisonStage.metrics.isBudgetExhausted,
+            deadlineSkippedComparisons: deadlineSkipped,
+            budgetSkippedComparisons: comparisonStage.metrics.budgetSkippedCount ?? 0,
+            isComplete: technicalNotices.length === 0 && !comparisonStage.metrics.isBudgetExhausted,
+            perClaimMetrics: comparisonStage.metrics.perClaimMetrics,
+          },
+        }),
+      );
+
+      pipelineRun.isCompleted = true;
+      pipelineRun.updatedAt = new Date().toISOString();
+
+      // Stage 11: Persistence
+      const persistenceResult = await persistInvestigation(
+        {
+          investigationId,
+          statement: input.rawContent,
+          document,
+          claims: verificationResult.updatedClaims,
+          relationships,
+          sources,
+          snapshotsBySourceId: collectionStage.snapshotsBySourceId,
+          evidenceSpans: verifiedSpans,
+          verifications: verificationResult.verifications,
+          citations: verificationResult.citations,
+          comparisons: verificationResult.enforcedComparisons,
+          contextGaps,
+          pipelineRun,
+          statementFraming,
+          metadata: runOptions.metadata,
         },
-      }),
-    );
+        this.dbClient,
+      );
 
-    pipelineRun.isCompleted = true;
-    pipelineRun.updatedAt = new Date().toISOString();
+      const finalStatus = deriveInvestigationStatus({
+        pipelineHasFailed: pipelineRun.hasFailed,
+        failedComparisons: comparisonStage.metrics.failedComparisons,
+        successfulComparisons: comparisonStage.metrics.successfulComparisons,
+        completedComparisons: comparisonStage.metrics.successfulComparisons,
+        sourceCount: report.sources.length,
+        hasSufficientEvidence: report.hasSufficientEvidence,
+        verifiedCitationCount: verificationResult.citations.length,
+        technicalNotices,
+      });
 
-    // Stage 11: Persistence
-    const persistenceResult = await persistInvestigation(
-      {
+      const providerAfter = coordinator?.getTelemetry();
+      const telemetry = buildInvestigationTelemetry({
+        totalDurationMs: Date.now() - startEpoch,
+        stageHistory,
+        providerBefore,
+        providerAfter,
+        discovery: discoveryMetrics,
+        evidenceCollection: evidenceMetrics,
+        comparison: comparisonStage.metrics,
+        framing: framingTelemetry,
+        technicalNotices,
+        finalStatus,
+        deploymentCommit: resolveDeploymentCommit(),
+      });
+      logInvestigationTelemetry(telemetry, { investigationId });
+
+      return {
         investigationId,
         statement: input.rawContent,
-        document,
-        claims: verificationResult.updatedClaims,
-        relationships,
-        sources,
-        snapshotsBySourceId: collectionStage.snapshotsBySourceId,
-        evidenceSpans: verifiedSpans,
-        verifications: verificationResult.verifications,
-        citations: verificationResult.citations,
-        comparisons: verificationResult.enforcedComparisons,
-        contextGaps,
+        report,
+        persisted: persistenceResult.persisted,
+        persistenceStatus: persistenceResult.persistenceStatus,
         pipelineRun,
+        diagnostics: comparisonStage.diagnostics,
+        comparisonMetrics: comparisonStage.metrics,
+        discoveryMetrics,
+        evidenceMetrics,
         statementFraming,
-        metadata: runOptions.metadata,
-      },
-      this.dbClient,
-    );
-
-    return {
-      investigationId,
-      statement: input.rawContent,
-      report,
-      persisted: persistenceResult.persisted,
-      persistenceStatus: persistenceResult.persistenceStatus,
-      pipelineRun,
-      diagnostics: comparisonStage.diagnostics,
-      comparisonMetrics: comparisonStage.metrics,
-      statementFraming,
-      providerTelemetry: this.budgetCoordinator?.getTelemetry(),
-    };
+        providerTelemetry: providerAfter,
+        technicalNotices,
+        telemetry,
+      };
+    } catch (err: unknown) {
+      // Emit telemetry for investigations that did not produce a report. Category only.
+      const technicalNotices = buildTechnicalNotices({
+        comparison: comparisonMetricsRef,
+        discovery: discoveryMetrics,
+        evidence: evidenceMetrics,
+      });
+      const failureTelemetry = buildInvestigationTelemetry({
+        totalDurationMs: Date.now() - startEpoch,
+        stageHistory,
+        providerBefore,
+        providerAfter: coordinator?.getTelemetry(),
+        discovery: discoveryMetrics,
+        evidenceCollection: evidenceMetrics,
+        comparison: comparisonMetricsRef,
+        framing: framingTelemetry,
+        technicalNotices,
+        finalStatus: 'FAILED',
+        deploymentCommit: resolveDeploymentCommit(),
+        failureCategory: classifyProviderFailure(err),
+      });
+      logInvestigationTelemetry(failureTelemetry, { investigationId });
+      throw err;
+    }
   }
 }

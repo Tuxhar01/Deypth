@@ -81,6 +81,15 @@ export function formatInvestigationSummaryText(response: InvestigationResponse):
         : [],
     ),
     response.uncertaintyNotes ? `Uncertainty Notes: ${response.uncertaintyNotes}` : '',
+    ...response.claims.flatMap((c, idx) =>
+      (c.uncertaintyReasons ?? []).map(
+        (r) => `Claim #${idx + 1} Uncertainty (${r.code}): ${r.message}`,
+      ),
+    ),
+    response.evidenceCoverage?.isComplete === false
+      ? 'Investigation Completeness: Incomplete (findings reflect only the evidence that could be evaluated)'
+      : '',
+    ...(response.technicalNotices ?? []).map((n) => `Technical Notice (${n.code}): ${n.message}`),
   ]
     .filter(Boolean)
     .join('\n');
@@ -88,6 +97,17 @@ export function formatInvestigationSummaryText(response: InvestigationResponse):
 
 export function InvestigationSummary({ response, onReset }: InvestigationSummaryProps) {
   const [copied, setCopied] = useState(false);
+
+  const technicalNotices = response.technicalNotices ?? [];
+  // Legacy responses carry no notices and are treated as provider incidents.
+  const isProviderIncident =
+    technicalNotices.length === 0 ||
+    technicalNotices.some(
+      (n) =>
+        n.code === 'PROVIDER_UNAVAILABLE' ||
+        n.code === 'PROVIDER_RATE_LIMITED' ||
+        n.code === 'REQUEST_TIMEOUT',
+    );
 
   const statusMeta = INVESTIGATION_STATUS_META[response.status] ?? {
     label: response.status,
@@ -177,12 +197,27 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
 
         {response.status === 'PARTIAL_FAILURE' && (
           <div className="partial-failure-warning-box" role="alert">
-            <p className="warning-title">Partial Upstream Provider Incident:</p>
-            <p className="warning-text">
-              One or more external candidate sources could not be processed due to transient
-              upstream AI provider errors (e.g. temporary service demand spikes). The report below
-              reflects verified evidence successfully recovered from remaining verified sources.
+            <p className="warning-title">
+              {isProviderIncident
+                ? 'Partial Upstream Provider Incident:'
+                : 'Incomplete Investigation:'}
             </p>
+            <p className="warning-text">
+              {isProviderIncident
+                ? 'One or more external candidate sources could not be processed due to transient upstream AI provider errors (e.g. temporary service demand spikes). The report below reflects verified evidence successfully recovered from remaining verified sources.'
+                : 'Some work was stopped early to stay within the investigation time or request limits. The report below reflects only the evidence that could be evaluated, and is not an exhaustive review.'}
+            </p>
+          </div>
+        )}
+
+        {technicalNotices.length > 0 && (
+          <div className="budget-coverage-warning-box" role="status">
+            <p className="warning-title">Technical Notices:</p>
+            <ul className="warning-text">
+              {technicalNotices.map((notice) => (
+                <li key={`${notice.code}-${notice.message}`}>{notice.message}</li>
+              ))}
+            </ul>
           </div>
         )}
 

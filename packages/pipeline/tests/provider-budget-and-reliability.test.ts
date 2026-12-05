@@ -777,7 +777,9 @@ describe('Phase 2F.2: Provider Budget and Reliability Regression Suite', () => {
 
     // 4. Uncertainty notes and explanation report provider limit without breaking report
     expect(result.statementFraming?.explanation).toContain('provider rate limit or quota');
-    expect(result.statementFraming?.explanation).toContain('provider error:');
+    // Provider error text is never copied into the report
+    expect(result.statementFraming?.explanation).not.toContain('provider error:');
+    expect(result.statementFraming?.explanation).not.toContain('Resource Exhausted');
 
     // 5. Schemas validate cleanly
     expect(StatementFramingAssessmentSchema.safeParse(result.statementFraming).success).toBe(true);

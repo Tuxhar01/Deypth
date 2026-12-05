@@ -72,6 +72,11 @@ export class ReportReconstructionStage implements IReportGenerator {
       executiveSummary += ` Statement framing finding: ${input.statementFraming.framingClassification} (${input.statementFraming.explanation})`;
     }
 
+    if (input.technicalNotices && input.technicalNotices.length > 0) {
+      executiveSummary +=
+        ' This investigation was technically incomplete; findings reflect only the evidence that could be evaluated (see technical notices).';
+    }
+
     // Assemble any supplemental uncertainty notes from sources or claims
     const uncertaintyParts: string[] = [];
     if (input.uncertaintyNotes) {
@@ -108,6 +113,7 @@ export class ReportReconstructionStage implements IReportGenerator {
       timelineEvents: input.timelineEvents || [],
       hasSufficientEvidence: input.hasSufficientEvidence,
       uncertaintyNotes: combinedUncertainty,
+      technicalNotices: input.technicalNotices,
       evidenceCoverage: input.evidenceCoverage,
       statementFraming: input.statementFraming,
       confidence: {

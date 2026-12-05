@@ -7,6 +7,7 @@ import {
   createSearchProvider,
   GeminiLLMProvider,
   loadValidatedBudgetConfig,
+  resolveDeadlineEnvelope,
   MockContentFetchProvider,
   MockLLMProvider,
   MockSearchProvider,
@@ -127,6 +128,10 @@ EXAMPLES:
     maxRequestsPerWindow: useMock ? undefined : budgetConfig.maxRequestsPerWindow,
     rollingWindowMs: budgetConfig.rollingWindowMs,
     investigationTimeoutMs: budgetConfig.investigationTimeoutMs,
+    framingReserveMs: useMock ? undefined : budgetConfig.framingReserveMs,
+    ...(useMock
+      ? {}
+      : { maxRetries: budgetConfig.maxRetries, requestPacingMs: budgetConfig.minIntervalMs }),
   };
 
   if (useMock) {
@@ -200,8 +205,25 @@ EXAMPLES:
 
   const pipeline = new InvestigationPipeline(pipelineOptions);
 
+  // The CLI uses the same deadline envelope as the web service: a hard service deadline that
+  // cancels in-flight work, with the pipeline's soft deadline and framing reserve inside it.
+  const envelope = resolveDeadlineEnvelope(budgetConfig);
+  const abortController = new AbortController();
+  const deadlineTimer = setTimeout(() => {
+    const deadlineErr = new Error(
+      `Investigation exceeded the service deadline of ${envelope.serviceDeadlineMs}ms.`,
+    );
+    deadlineErr.name = 'InvestigationDeadlineExceededError';
+    abortController.abort(deadlineErr);
+  }, envelope.serviceDeadlineMs);
+  const onInterrupt = () => abortController.abort(new Error('Investigation cancelled by user.'));
+  process.once('SIGINT', onInterrupt);
+
   try {
-    const result = await pipeline.runInvestigation(statement);
+    const result = await pipeline.runInvestigation(statement, {
+      signal: abortController.signal,
+      deadlineMs: envelope.serviceDeadlineMs,
+    });
 
     if (isJson) {
       console.log(JSON.stringify(result, null, 2));
@@ -251,6 +273,14 @@ EXAMPLES:
         console.log(` ${result.report.uncertaintyNotes}`);
       }
 
+      const notices = result.technicalNotices ?? [];
+      if (notices.length > 0) {
+        console.log(`\n[TECHNICAL NOTICES]`);
+        for (const notice of notices) {
+          console.log(` (${notice.code}) ${notice.message}`);
+        }
+      }
+
       console.log('\n[EXECUTIVE SUMMARY]');
       console.log(` ${result.report.executiveSummary}`);
 
@@ -285,6 +315,8 @@ EXAMPLES:
     console.error('\nInvestigation failed:', err instanceof Error ? err.message : String(err));
     process.exit(1);
   } finally {
+    clearTimeout(deadlineTimer);
+    process.off('SIGINT', onInterrupt);
     if (pool) {
       await pool.end();
     }

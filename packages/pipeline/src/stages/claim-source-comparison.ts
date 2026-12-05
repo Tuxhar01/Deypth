@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import { parse as parseDomain } from 'tldts';
 import type {
   AtomicClaim,
   ClaimSourceComparison,
@@ -17,9 +16,22 @@ import type {
   SourceTrustTier,
 } from '@ghostwriter/core';
 import type { ILLMProvider, ProviderBudgetCoordinator } from '@ghostwriter/providers';
-import { BudgetReservedError, GeminiAuthError, GeminiRateLimitError } from '@ghostwriter/providers';
+import {
+  classifyProviderFailure,
+  GeminiAuthError,
+  isProviderCausedFailure,
+} from '@ghostwriter/providers';
 import { findAllExactOccurrences, findAllNormalizedOccurrences } from '@ghostwriter/verification';
 import { normalizeUrl } from './evidence-collection';
+import { getRegisteredDomain } from '../policy/registered-domain';
+import { safeHost } from '../log-safety';
+import {
+  fenceUntrusted,
+  sanitizeInlineUntrusted,
+  UNTRUSTED_CONTENT_NOTICE,
+} from '../prompt-safety';
+
+export { getRegisteredDomain };
 
 export type EntityAlignment =
   | 'EXACT_MATCH'
@@ -344,6 +356,7 @@ export interface SafeComparisonDiagnostic {
     | 'BUDGET_EXCLUDED'
     | 'SATISFIED_EARLY_STOP'
     | 'BUDGET_RESERVED_FOR_FRAMING'
+    | 'DEADLINE_SKIPPED'
     | 'PROVIDER_ERROR';
   matchedOffsetRange?: [number, number];
   divergenceNotesSnippet: string;
@@ -428,34 +441,6 @@ export function getHostname(url: string): string {
   } catch {
     return url.trim().toLowerCase();
   }
-}
-
-/**
- * Resolves the effective registered domain (eTLD+1) for a URL using the Public Suffix List.
- *
- * Design & Integrity Rules:
- * 1. Uses maintained Public Suffix List (`tldts`) with `allowPrivateDomains: true` to prevent
- *    collapsing separate private tenants (e.g. distinct user sites on github.io, blogspot.com, s3.amazonaws.com).
- * 2. Handles multi-label public suffixes (e.g. bbc.co.uk, parliament.uk, sydney.edu.au) and exceptions natively.
- * 3. Falls back safely to hostname for IP addresses (IPv4, IPv6) and localhost.
- * 4. Falls back to trimmed/cleaned string for malformed or non-URL inputs.
- * 5. Matching registered domains serve solely as a comparison-budgeting heuristic to prevent
- *    monopolization of comparison slots, and MUST NOT be interpreted as guaranteed common editorial ownership.
- * 6. Institutional authority matching remains strictly separate via exact hostname registry.
- */
-export function getRegisteredDomain(url: string): string {
-  try {
-    const parsed = parseDomain(url, { allowPrivateDomains: true });
-    if (parsed.domain) {
-      return parsed.domain.toLowerCase();
-    }
-    if (parsed.hostname) {
-      return parsed.hostname.toLowerCase();
-    }
-  } catch {
-    // fallback if parsing throws
-  }
-  return url.trim().toLowerCase();
 }
 
 export function isLineageSource(
@@ -973,18 +958,39 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
         const words = extractClaimKeywords(claim.claimText);
         const hasRelevantKeywords = words.some((w) => lowerSnapshot.includes(w));
 
-        // 3a. Budget preservation check for Statement Framing
-        if (this.budgetCoordinator && !this.budgetCoordinator.canAffordNonCritical()) {
+        // Records a comparison that was not performed for an internal reason (reservation,
+        // exhausted budget, deadline). These are skips, never provider failures.
+        const recordSkip = (reason: 'BUDGET_RESERVED' | 'BUDGET_EXHAUSTED' | 'DEADLINE'): null => {
           this.metrics.skippedComparisons++;
           this.metrics.unevaluatedCandidateCount++;
-          this.metrics.budgetReservedCount = (this.metrics.budgetReservedCount ?? 0) + 1;
           this.metrics.isBudgetExhausted = true;
-          if (this.metrics.perClaimMetrics?.[claim.id]) {
-            this.metrics.perClaimMetrics[claim.id]!.skippedComparisons++;
-            this.metrics.perClaimMetrics[claim.id]!.budgetExcludedComparisons =
-              (this.metrics.perClaimMetrics[claim.id]!.budgetExcludedComparisons ?? 0) + 1;
-            this.metrics.perClaimMetrics[claim.id]!.budgetReservedCount =
-              (this.metrics.perClaimMetrics[claim.id]!.budgetReservedCount ?? 0) + 1;
+          const perClaim = this.metrics.perClaimMetrics?.[claim.id];
+          if (perClaim) {
+            perClaim.skippedComparisons++;
+            perClaim.budgetExcludedComparisons = (perClaim.budgetExcludedComparisons ?? 0) + 1;
+          }
+          let matchResult: SafeComparisonDiagnostic['matchResult'];
+          let snippet: string;
+          if (reason === 'DEADLINE') {
+            this.metrics.deadlineSkippedCount = (this.metrics.deadlineSkippedCount ?? 0) + 1;
+            if (perClaim) {
+              perClaim.deadlineSkippedComparisons = (perClaim.deadlineSkippedComparisons ?? 0) + 1;
+            }
+            matchResult = 'DEADLINE_SKIPPED';
+            snippet =
+              'Comparison skipped: the wall-clock time reserved for statement framing was reached.';
+          } else {
+            this.metrics.budgetSkippedCount = (this.metrics.budgetSkippedCount ?? 0) + 1;
+            this.metrics.budgetReservedCount = (this.metrics.budgetReservedCount ?? 0) + 1;
+            if (perClaim) {
+              perClaim.budgetReservedCount = (perClaim.budgetReservedCount ?? 0) + 1;
+            }
+            matchResult =
+              reason === 'BUDGET_EXHAUSTED' ? 'BUDGET_EXCLUDED' : 'BUDGET_RESERVED_FOR_FRAMING';
+            snippet =
+              reason === 'BUDGET_EXHAUSTED'
+                ? 'Comparison skipped: the total provider request budget was exhausted.'
+                : 'Comparison skipped to preserve provider budget for statement framing.';
           }
           this.diagnostics.push({
             claimId: claim.id,
@@ -993,11 +999,19 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
             snapshotLength: snapshotText.length,
             hasRelevantKeywords,
             llmCandidateQuotationCount: 0,
-            matchResult: 'BUDGET_RESERVED_FOR_FRAMING',
-            divergenceNotesSnippet:
-              'Comparison skipped to preserve provider budget for statement framing.',
+            matchResult,
+            divergenceNotesSnippet: snippet,
           });
           return null;
+        };
+
+        // 3a. Reservation check for statement framing (request budget and wall-clock time)
+        if (this.budgetCoordinator && !this.budgetCoordinator.canAffordNonCritical()) {
+          return recordSkip(
+            this.budgetCoordinator.isFramingTimeReserved('COMPARISON')
+              ? 'DEADLINE'
+              : 'BUDGET_RESERVED',
+          );
         }
 
         this.metrics.attemptedComparisons++;
@@ -1008,12 +1022,12 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
         const prompt = `You are a forensic evidence comparison agent.
 Analyze whether the source excerpt below provides evidence regarding this claim.
 
+${UNTRUSTED_CONTENT_NOTICE}
+
 Claim: "${claim.claimText}"
-Source: ${source.title} (${source.url})
+Source: ${sanitizeInlineUntrusted(source.title)} (${sanitizeInlineUntrusted(source.url, 300)})
 Excerpt:
-"""
-${excerpt}
-"""
+${fenceUntrusted('SOURCE_EXCERPT', excerpt)}
 
 Instructions:
 1. Direct Evidence Extraction:
@@ -1119,40 +1133,26 @@ Instructions:
           if (err instanceof GeminiAuthError) {
             throw err;
           }
-          if (err instanceof BudgetReservedError) {
-            this.metrics.skippedComparisons++;
-            this.metrics.unevaluatedCandidateCount++;
-            this.metrics.budgetReservedCount = (this.metrics.budgetReservedCount ?? 0) + 1;
-            this.metrics.isBudgetExhausted = true;
-            if (this.metrics.perClaimMetrics?.[claim.id]) {
-              this.metrics.perClaimMetrics[claim.id]!.skippedComparisons++;
-              this.metrics.perClaimMetrics[claim.id]!.budgetExcludedComparisons =
-                (this.metrics.perClaimMetrics[claim.id]!.budgetExcludedComparisons ?? 0) + 1;
-              this.metrics.perClaimMetrics[claim.id]!.budgetReservedCount =
-                (this.metrics.perClaimMetrics[claim.id]!.budgetReservedCount ?? 0) + 1;
-            }
-            this.diagnostics.push({
-              claimId: claim.id,
-              sourceId: source.id,
-              sourceUrl: source.url,
-              snapshotLength: snapshotText.length,
-              hasRelevantKeywords,
-              llmCandidateQuotationCount: 0,
-              matchResult: 'BUDGET_RESERVED_FOR_FRAMING',
-              divergenceNotesSnippet:
-                'Comparison skipped: remaining provider budget is reserved for statement framing.',
-            });
-            return null;
+          // Classify by cause. Only provider-caused failures count as failed comparisons.
+          // Reservation, budget and deadline decisions are skips. A plain cancellation stops the stage.
+          const category = classifyProviderFailure(err);
+          if (category === 'BUDGET_RESERVED') return recordSkip('BUDGET_RESERVED');
+          if (category === 'DEADLINE_RESERVED' || category === 'DEADLINE_EXHAUSTED') {
+            return recordSkip('DEADLINE');
           }
+          if (category === 'BUDGET_EXHAUSTED') return recordSkip('BUDGET_EXHAUSTED');
+          if (category === 'CANCELLED') {
+            this.metrics.cancelledCount = (this.metrics.cancelledCount ?? 0) + 1;
+            throw err;
+          }
+
           this.metrics.failedComparisons++;
           if (this.metrics.perClaimMetrics?.[claim.id]) {
             this.metrics.perClaimMetrics[claim.id]!.failedComparisons++;
           }
           const errMsg = err instanceof Error ? err.message : String(err);
-          const isTimeout =
-            errMsg.toLowerCase().includes('timeout') ||
-            (err instanceof Error && err.name === 'TimeoutError');
-          const isRateLimit = err instanceof GeminiRateLimitError || errMsg.includes('429');
+          const isTimeout = category === 'REQUEST_TIMEOUT';
+          const isRateLimit = category === 'RATE_LIMITED';
           const isDemandSpike = errMsg.includes('503') || errMsg.toLowerCase().includes('demand');
 
           this.metrics.failureReasons.push({
@@ -1162,18 +1162,18 @@ Instructions:
             isTimeout,
             isRateLimit,
             isDemandSpike,
+            category,
           });
 
+          // Logs carry the failure category only. Provider messages can echo request content.
           console.warn(
             JSON.stringify({
               level: 'WARN',
               event: 'SOURCE_COMPARISON_FAILURE',
-              sourceUrl: source.url,
+              sourceHost: safeHost(source.url),
               durationMs: Date.now() - comparisonStart,
-              isTimeout,
-              isRateLimit,
-              isDemandSpike,
-              errorMessage: errMsg.slice(0, 150),
+              category,
+              providerCaused: isProviderCausedFailure(category),
             }),
           );
 
@@ -1326,7 +1326,7 @@ Instructions:
           JSON.stringify({
             level: 'INFO',
             event: 'SOURCE_COMPARISON_SUCCESS',
-            sourceUrl: source.url,
+            sourceHost: safeHost(source.url),
             durationMs: Date.now() - comparisonStart,
             hasCandidateQuote: !!response.proposedQuote,
             matchResult,

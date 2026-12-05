@@ -381,7 +381,9 @@ describe('Step 6A.1: Investigation API Reliability & Fault Isolation Suite', () 
     expect(body.status).toBe('PARTIAL_FAILURE');
     expect(body.citations.length).toBeGreaterThanOrEqual(1);
     expect(body.citations[0]?.sourceUrl).toBe(source2Url);
-    expect(body.uncertaintyNotes).toMatch(/Technical notice/i);
+    // Provider failures are reported as typed technical notices, not mixed into uncertainty notes
+    expect(body.technicalNotices?.map((n) => n.code)).toContain('PROVIDER_UNAVAILABLE');
+    expect(body.technicalNotices?.[0]?.message).toMatch(/Technical notice/i);
   });
 
   // 9. API response schema compatibility verified with Zod

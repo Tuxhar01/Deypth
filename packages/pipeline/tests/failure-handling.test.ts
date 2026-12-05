@@ -91,7 +91,7 @@ describe('Failure Handling and Resilience', () => {
   it('handles blocked pages (HTTP 403/404/500) and proceeds with remaining valid candidates', async () => {
     const statement = 'Photosynthesis converts carbon dioxide into glucose.';
     const blockedUrl = 'https://paywalled-site.com/biology';
-    const validUrl = 'https://en.wikipedia.org/wiki/Photosynthesis';
+    const validUrl = 'https://www.nature.com/articles/photosynthesis';
     const validText = 'Photosynthesis converts carbon dioxide and water into glucose and oxygen.';
 
     const mockLLM = new MockLLMProvider({

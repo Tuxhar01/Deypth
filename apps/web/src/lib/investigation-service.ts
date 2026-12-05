@@ -1,7 +1,12 @@
 import crypto from 'node:crypto';
 import type { IDatabaseClient } from '@ghostwriter/db';
-import { InvestigationPipeline, type InvestigationExecutionResult } from '@ghostwriter/pipeline';
 import {
+  deriveInvestigationStatus,
+  InvestigationPipeline,
+  type InvestigationExecutionResult,
+} from '@ghostwriter/pipeline';
+import {
+  classifyProviderFailure,
   createSearchProvider,
   DEFAULT_PRODUCTION_BUDGET_CONFIG,
   GeminiAuthError,
@@ -272,6 +277,7 @@ export function formatFrontendResponse(params: {
       factualStatus: c.factualStatus ?? 'UNVERIFIABLE',
       framingStatus: c.framingStatus ?? 'UNDETERMINED',
       contextNotes: c.contextNotes,
+      uncertaintyReasons: c.uncertaintyReasons,
       hasEvaluatedEvidence:
         claimMetric?.hasEvaluatedEvidence ??
         (claimMetric ? claimMetric.completedComparisons > 0 : undefined),
@@ -296,6 +302,7 @@ export function formatFrontendResponse(params: {
       if (
         diag.matchResult === 'BUDGET_EXCLUDED' ||
         diag.matchResult === 'BUDGET_RESERVED_FOR_FRAMING' ||
+        diag.matchResult === 'DEADLINE_SKIPPED' ||
         diag.matchResult === 'SATISFIED_EARLY_STOP'
       ) {
         outcomes[diag.claimId] = 'BUDGET_SKIPPED';
@@ -396,27 +403,23 @@ export function formatFrontendResponse(params: {
     }
   }
 
-  // Determine high-level outcome status
-  const hasPartialTechnicalFailure =
-    (result.comparisonMetrics?.failedComparisons ?? 0) > 0 &&
-    (result.comparisonMetrics?.successfulComparisons ?? 0) > 0;
-
+  // Overall status comes from the single shared derivation so the API and telemetry agree.
+  const technicalNotices = result.technicalNotices ?? report.technicalNotices ?? [];
   const totalCompletedComparisons =
     result.comparisonMetrics?.successfulComparisons ??
     result.report.evidenceCoverage?.evaluatedSources ??
     0;
 
-  let status: InvestigationResponse['status'] = 'COMPLETED';
-  if (pipelineRun.hasFailed) {
-    status = 'FAILED';
-  } else if (hasPartialTechnicalFailure) {
-    status = 'PARTIAL_FAILURE';
-  } else if (totalCompletedComparisons === 0 && report.sources.length > 0) {
-    status = 'EVALUATION_INCOMPLETE';
-  } else if (!report.hasSufficientEvidence || citations.length === 0) {
-    status = 'INSUFFICIENT_EVIDENCE';
-  }
-
+  const status: InvestigationResponse['status'] = deriveInvestigationStatus({
+    pipelineHasFailed: pipelineRun.hasFailed,
+    failedComparisons: result.comparisonMetrics?.failedComparisons ?? 0,
+    successfulComparisons: result.comparisonMetrics?.successfulComparisons ?? 0,
+    completedComparisons: totalCompletedComparisons,
+    sourceCount: report.sources.length,
+    hasSufficientEvidence: report.hasSufficientEvidence,
+    verifiedCitationCount: citations.length,
+    technicalNotices,
+  });
   return {
     schemaVersion: '2.0.0',
     requestId,
@@ -431,6 +434,7 @@ export function formatFrontendResponse(params: {
     sources,
     citations,
     uncertaintyNotes: report.uncertaintyNotes,
+    technicalNotices: technicalNotices.length > 0 ? technicalNotices : undefined,
     evidenceCoverage: report.evidenceCoverage
       ? {
           totalDiscoveredSources: report.evidenceCoverage.totalDiscoveredSources,
@@ -439,6 +443,9 @@ export function formatFrontendResponse(params: {
           evaluatedSources: report.evidenceCoverage.evaluatedSources,
           skippedComparisons: report.evidenceCoverage.skippedComparisons,
           isBudgetExhausted: report.evidenceCoverage.isBudgetExhausted,
+          deadlineSkippedComparisons: report.evidenceCoverage.deadlineSkippedComparisons,
+          budgetSkippedComparisons: report.evidenceCoverage.budgetSkippedComparisons,
+          isComplete: report.evidenceCoverage.isComplete,
           perClaimMetrics: report.evidenceCoverage.perClaimMetrics,
         }
       : undefined,
@@ -532,6 +539,9 @@ export function createProductionPipeline(options: InvestigationExecutionOptions 
     rollingWindowMs: budgetConfig.rollingWindowMs,
     comparisonConcurrency: budgetConfig.maxConcurrency,
     investigationTimeoutMs: budgetConfig.investigationTimeoutMs,
+    framingReserveMs: budgetConfig.framingReserveMs,
+    maxRetries: budgetConfig.maxRetries,
+    requestPacingMs: budgetConfig.minIntervalMs,
     sharedLimiter: getSharedProviderLimiter(),
     dbClient: options.dbClient ?? getDatabaseClient() ?? undefined,
   });
@@ -768,7 +778,8 @@ export async function executeInvestigationRequest(
           event: 'INVESTIGATION_PIPELINE_FAILED',
           requestId,
           durationMs,
-          error: errorMsg,
+          // Category only. Stage messages can contain provider output or user text.
+          failureCategory: classifyProviderFailure(new Error(errorMsg)),
         }),
       );
       const isUpstreamUnavailable =
@@ -810,6 +821,9 @@ export async function executeInvestigationRequest(
         investigationId: response.investigationId,
         durationMs,
         status: response.status,
+        technicalNoticeCodes: Array.from(
+          new Set((response.technicalNotices ?? []).map((n) => n.code)),
+        ),
         claimsCount: response.claims.length,
         sourcesCount: response.sources.length,
         citationsCount: response.citations.length,
@@ -833,7 +847,8 @@ export async function executeInvestigationRequest(
         requestId,
         durationMs,
         errorName,
-        errorMessage,
+        // Category only. The raw message can contain provider output or user text.
+        failureCategory: classifyProviderFailure(err),
       }),
     );
 

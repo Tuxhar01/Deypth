@@ -336,6 +336,15 @@ export const STATEMENT_FRAMING_OUTCOME_META: Record<
     label: 'Execution Timeout',
     description: 'Investigation deadline reached before framing synthesis completed.',
   },
+  BUDGET_EXHAUSTED: {
+    label: 'Request Budget Exhausted',
+    description:
+      'The investigation request budget was used up before framing synthesis could run. This is an internal limit, not a provider outage.',
+  },
+  PROVIDER_UNAVAILABLE: {
+    label: 'Provider Unavailable',
+    description: 'The AI provider was unavailable when framing synthesis was attempted.',
+  },
   LOW_CREDIBILITY_SOURCE: {
     label: 'Low Credibility Source',
     description:

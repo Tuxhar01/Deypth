@@ -33,7 +33,10 @@ describe.skipIf(!hasSearchKey)('Live Search Provider Smoke Test (Opt-in)', () =>
   });
 });
 
-describe('Live Fetch Provider Public URL Test', () => {
+const runLiveFetch = process.env['RUN_LIVE_TESTS'] === '1';
+
+// Opt-in only: this performs a real HTTPS request and must not run in the default offline suite.
+describe.skipIf(!runLiveFetch)('Live Fetch Provider Public URL Test (Opt-in)', () => {
   it('fetches a real public domain or skips gracefully if offline', async () => {
     const fetcher = new SafeContentFetchProvider({ defaultTimeoutMs: 5000 });
     try {

@@ -1,7 +1,13 @@
 import { createHash } from 'node:crypto';
 import dns from 'node:dns';
 import https from 'node:https';
-import type { IContentFetchProvider, IFetchedContent } from './interfaces';
+import type {
+  FetchedPageMetadata,
+  FetchRequestOptions,
+  IContentFetchProvider,
+  IFetchedContent,
+} from './interfaces';
+import { combineRequestSignal, createAbortError } from './abort-utils';
 import { isPrivateOrReservedIp, validateUrlForSsrf } from './ssrf-guard';
 import { FetchError, FetchTimeoutError, SsrfSecurityError } from './errors';
 
@@ -70,6 +76,52 @@ export function extractTextFromHtml(html: string): string {
   return lines.join('\n\n');
 }
 
+const MAX_OUTBOUND_LINKS = 100;
+
+/**
+ * Extracts declarative page metadata from raw HTML: the canonical URL and bounded outbound links.
+ * These are observations about what the page declares or links to. They are never treated as
+ * proof of editorial dependence between publishers.
+ */
+export function extractPageMetadata(html: string, baseUrl: string): FetchedPageMetadata {
+  const metadata: FetchedPageMetadata = {};
+
+  const linkTags = html.match(/<link\b[^>]*>/gi) ?? [];
+  for (const tag of linkTags) {
+    if (!/\brel\s*=\s*["']?canonical["']?/i.test(tag)) continue;
+    const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
+    if (!href) continue;
+    try {
+      const resolved = new URL(href, baseUrl);
+      if (resolved.protocol === 'https:' || resolved.protocol === 'http:') {
+        metadata.canonicalUrl = resolved.href;
+        break;
+      }
+    } catch {
+      // ignore malformed canonical declarations
+    }
+  }
+
+  const links = new Set<string>();
+  const anchorRegex = /<a\b[^>]*?\bhref\s*=\s*["']([^"'#][^"']*)["']/gi;
+  let match: RegExpExecArray | null;
+  while ((match = anchorRegex.exec(html)) !== null && links.size < MAX_OUTBOUND_LINKS) {
+    try {
+      const resolved = new URL(match[1]!, baseUrl);
+      if (resolved.protocol === 'https:' || resolved.protocol === 'http:') {
+        links.add(resolved.href);
+      }
+    } catch {
+      // ignore malformed links
+    }
+  }
+  if (links.size > 0) {
+    metadata.outboundLinkUrls = Array.from(links);
+  }
+
+  return metadata;
+}
+
 export { isPrivateOrReservedIp };
 
 export class SafeContentFetchProvider implements IContentFetchProvider {
@@ -97,22 +149,35 @@ export class SafeContentFetchProvider implements IContentFetchProvider {
     hostname: string,
     options: { all: boolean },
     timeoutMs = 4000,
+    signal?: AbortSignal,
   ): Promise<Array<{ address: string; family: number }>> {
+    if (signal?.aborted) throw createAbortError(signal);
+
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let onAbort: (() => void) | undefined;
     const timeoutPromise = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
         reject(new FetchTimeoutError(`dns://${hostname}`, timeoutMs));
       }, timeoutMs);
+      if (signal) {
+        onAbort = () => reject(createAbortError(signal));
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
     });
 
     try {
       return await Promise.race([this.dnsLookupFn(hostname, options), timeoutPromise]);
     } finally {
       if (timer) clearTimeout(timer);
+      if (signal && onAbort) signal.removeEventListener('abort', onAbort);
     }
   }
 
-  private async assertSafeTarget(targetUrl: string): Promise<void> {
+  private async assertSafeTarget(
+    targetUrl: string,
+    signal?: AbortSignal,
+    remainingMs?: number,
+  ): Promise<void> {
     const ssrfCheck = validateUrlForSsrf(targetUrl);
     if (!ssrfCheck.isSafe) {
       throw new SsrfSecurityError(targetUrl, ssrfCheck.reason ?? 'URL violates SSRF boundaries');
@@ -132,7 +197,9 @@ export class SafeContentFetchProvider implements IContentFetchProvider {
 
     // Resolve DNS to verify that domain does not map to private IP (pre-check)
     try {
-      const addresses = await this.safeDnsLookup(hostname, { all: true });
+      const dnsTimeout =
+        remainingMs === undefined ? 4000 : Math.max(1, Math.min(4000, remainingMs));
+      const addresses = await this.safeDnsLookup(hostname, { all: true }, dnsTimeout, signal);
       if (Array.isArray(addresses)) {
         for (const addr of addresses) {
           if (isPrivateOrReservedIp(addr.address)) {
@@ -144,8 +211,11 @@ export class SafeContentFetchProvider implements IContentFetchProvider {
         }
       }
     } catch (err: unknown) {
-      if (err instanceof SsrfSecurityError) {
+      if (err instanceof SsrfSecurityError || err instanceof FetchTimeoutError) {
         throw err;
+      }
+      if (signal?.aborted) {
+        throw createAbortError(signal);
       }
       throw new FetchError(
         targetUrl,
@@ -170,14 +240,33 @@ export class SafeContentFetchProvider implements IContentFetchProvider {
   private async executeNativeHttps(
     targetUrl: string,
     timeoutMs: number,
+    signal?: AbortSignal,
   ): Promise<{ status: number; contentType: string; body: string; location?: string }> {
     const parsed = new URL(targetUrl);
     if (parsed.protocol !== 'https:') {
       throw new SsrfSecurityError(targetUrl, 'Protocol must be https:');
     }
+    if (signal?.aborted) throw createAbortError(signal);
 
-    return new Promise((resolve, reject) => {
+    return new Promise((resolveRaw, rejectRaw) => {
       let isSettled = false;
+      let abortListener: (() => void) | undefined;
+      const cleanupAbort = () => {
+        if (signal && abortListener) signal.removeEventListener('abort', abortListener);
+      };
+      const resolve = (value: {
+        status: number;
+        contentType: string;
+        body: string;
+        location?: string;
+      }) => {
+        cleanupAbort();
+        resolveRaw(value);
+      };
+      const reject = (err: unknown) => {
+        cleanupAbort();
+        rejectRaw(err);
+      };
 
       const req = https.request(
         {
@@ -200,7 +289,12 @@ export class SafeContentFetchProvider implements IContentFetchProvider {
             type DnsCb = (err: Error | null, addr?: unknown, fam?: number) => void;
             const cb = callback as DnsCb;
 
-            this.safeDnsLookup(hostname, { all: true })
+            this.safeDnsLookup(
+              hostname,
+              { all: true },
+              Math.max(1, Math.min(4000, timeoutMs)),
+              signal,
+            )
               .then((addresses) => {
                 const list = Array.isArray(addresses) ? addresses : [addresses];
                 if (list.length === 0 || !list[0]?.address) {
@@ -338,6 +432,17 @@ export class SafeContentFetchProvider implements IContentFetchProvider {
         }
       });
 
+      if (signal) {
+        abortListener = () => {
+          req.destroy();
+          if (!isSettled) {
+            isSettled = true;
+            reject(createAbortError(signal));
+          }
+        };
+        signal.addEventListener('abort', abortListener, { once: true });
+      }
+
       req.on('error', (err) => {
         if (!isSettled) {
           isSettled = true;
@@ -359,8 +464,10 @@ export class SafeContentFetchProvider implements IContentFetchProvider {
   private async executeCustomFetch(
     targetUrl: string,
     timeoutMs: number,
+    signal?: AbortSignal,
   ): Promise<{ status: number; contentType: string; body: string; location?: string }> {
     if (!this.fetchFn) throw new Error('fetchFn is not defined');
+    if (signal?.aborted) throw createAbortError(signal);
 
     let response: Response;
     try {
@@ -371,9 +478,12 @@ export class SafeContentFetchProvider implements IContentFetchProvider {
           'User-Agent': 'Ghostwriter-Investigator/2.0 (Security & Context Verification)',
           Accept: 'text/html,text/plain,application/xhtml+xml,application/json;q=0.9,*/*;q=0.5',
         },
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: combineRequestSignal(timeoutMs, signal),
       });
     } catch (err: unknown) {
+      if (signal?.aborted) {
+        throw createAbortError(signal);
+      }
       if (err instanceof Error && err.name === 'TimeoutError') {
         throw new FetchTimeoutError(targetUrl, timeoutMs);
       }
@@ -461,69 +571,111 @@ export class SafeContentFetchProvider implements IContentFetchProvider {
     };
   }
 
-  async fetchUrl(url: string, timeoutMs?: number): Promise<IFetchedContent> {
+  /**
+   * Fetches a public HTTPS page as text.
+   *
+   * `timeoutMs` bounds the whole request chain (every redirect hop and DNS lookup combined),
+   * not each hop. `options.deadlineEpochMs` can tighten that bound further and `options.signal`
+   * cancels the operation at any point. SSRF validation runs for the initial URL and again for
+   * every redirect destination.
+   */
+  async fetchUrl(
+    url: string,
+    timeoutMs?: number,
+    options?: FetchRequestOptions,
+  ): Promise<IFetchedContent> {
     const effectiveTimeout = timeoutMs ?? this.defaultTimeoutMs;
+    const startedAt = Date.now();
+    const deadlineEpochMs = Math.min(
+      startedAt + effectiveTimeout,
+      options?.deadlineEpochMs ?? Number.POSITIVE_INFINITY,
+    );
+    const signal = options?.signal;
     let currentUrl = url;
     let redirectCount = 0;
 
-    while (redirectCount <= this.maxRedirects) {
-      await this.assertSafeTarget(currentUrl);
+    const remainingMs = (): number => {
+      const remaining = deadlineEpochMs - Date.now();
+      if (remaining <= 0) {
+        throw new FetchTimeoutError(currentUrl, effectiveTimeout);
+      }
+      return remaining;
+    };
 
-      const res = this.fetchFn
-        ? await this.executeCustomFetch(currentUrl, effectiveTimeout)
-        : await this.executeNativeHttps(currentUrl, effectiveTimeout);
+    try {
+      while (redirectCount <= this.maxRedirects) {
+        if (signal?.aborted) throw createAbortError(signal);
 
-      if (res.location) {
-        redirectCount++;
-        if (redirectCount > this.maxRedirects) {
-          throw new FetchError(url, `Exceeded maximum redirect limit of ${this.maxRedirects}`);
+        await this.assertSafeTarget(currentUrl, signal, remainingMs());
+
+        const hopTimeout = remainingMs();
+        const res = this.fetchFn
+          ? await this.executeCustomFetch(currentUrl, hopTimeout, signal)
+          : await this.executeNativeHttps(currentUrl, hopTimeout, signal);
+
+        if (res.location) {
+          redirectCount++;
+          if (redirectCount > this.maxRedirects) {
+            throw new FetchError(url, `Exceeded maximum redirect limit of ${this.maxRedirects}`);
+          }
+
+          let newTarget: string;
+          try {
+            newTarget = new URL(res.location, currentUrl).href;
+          } catch {
+            throw new FetchError(currentUrl, `Invalid redirect Location header: "${res.location}"`);
+          }
+
+          // Revalidate that redirect destination is strictly HTTPS
+          const parsed = new URL(newTarget);
+          if (parsed.protocol !== 'https:') {
+            throw new SsrfSecurityError(
+              newTarget,
+              `Redirect to non-https protocol "${parsed.protocol}" is prohibited.`,
+            );
+          }
+
+          currentUrl = newTarget;
+          continue;
         }
 
-        let newTarget: string;
-        try {
-          newTarget = new URL(res.location, currentUrl).href;
-        } catch {
-          throw new FetchError(currentUrl, `Invalid redirect Location header: "${res.location}"`);
+        // Process textual content
+        let snapshotText: string;
+        let pageMetadata: FetchedPageMetadata | undefined;
+        if (
+          res.contentType === 'text/html' ||
+          res.contentType === 'application/xhtml+xml' ||
+          res.body.includes('<html')
+        ) {
+          snapshotText = extractTextFromHtml(res.body);
+          const extracted = extractPageMetadata(res.body, currentUrl);
+          if (extracted.canonicalUrl || extracted.outboundLinkUrls) {
+            pageMetadata = extracted;
+          }
+        } else {
+          snapshotText = res.body;
         }
 
-        // Revalidate that redirect destination is strictly HTTPS
-        const parsed = new URL(newTarget);
-        if (parsed.protocol !== 'https:') {
-          throw new SsrfSecurityError(
-            newTarget,
-            `Redirect to non-https protocol "${parsed.protocol}" is prohibited.`,
-          );
-        }
+        const retrievedAt = new Date().toISOString();
+        const sha256 = createHash('sha256').update(snapshotText, 'utf8').digest('hex');
 
-        currentUrl = newTarget;
-        continue;
+        return {
+          url: currentUrl,
+          status: res.status,
+          contentType: res.contentType,
+          body: snapshotText,
+          sha256,
+          retrievedAt,
+          ...(pageMetadata ? { pageMetadata } : {}),
+        };
       }
 
-      // Process textual content
-      let snapshotText: string;
-      if (
-        res.contentType === 'text/html' ||
-        res.contentType === 'application/xhtml+xml' ||
-        res.body.includes('<html')
-      ) {
-        snapshotText = extractTextFromHtml(res.body);
-      } else {
-        snapshotText = res.body;
+      throw new FetchError(url, `Exceeded maximum redirect limit of ${this.maxRedirects}`);
+    } catch (err: unknown) {
+      if (signal?.aborted && !(err instanceof SsrfSecurityError)) {
+        throw createAbortError(signal);
       }
-
-      const retrievedAt = new Date().toISOString();
-      const sha256 = createHash('sha256').update(snapshotText, 'utf8').digest('hex');
-
-      return {
-        url: currentUrl,
-        status: res.status,
-        contentType: res.contentType,
-        body: snapshotText,
-        sha256,
-        retrievedAt,
-      };
+      throw err;
     }
-
-    throw new FetchError(url, `Exceeded maximum redirect limit of ${this.maxRedirects}`);
   }
 }

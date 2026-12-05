@@ -14,6 +14,7 @@ export const ProductionBudgetConfigSchema = z
     minIntervalMs: z.number().int().min(0).default(250),
     investigationTimeoutMs: z.number().int().min(1).default(110000),
     serviceDeadlineMs: z.number().int().min(1).default(115000),
+    framingReserveMs: z.number().int().min(0).default(30000),
     maxComparisonsPerClaim: z.number().int().min(1).max(20).default(4),
   })
   .refine((cfg) => cfg.protectedComparisonBudget + cfg.reservedForFraming <= cfg.maxTotalBudget, {
@@ -23,6 +24,10 @@ export const ProductionBudgetConfigSchema = z
   .refine((cfg) => cfg.investigationTimeoutMs < cfg.serviceDeadlineMs, {
     message: 'investigationTimeoutMs must be strictly less than serviceDeadlineMs',
     path: ['investigationTimeoutMs'],
+  })
+  .refine((cfg) => cfg.framingReserveMs < cfg.investigationTimeoutMs, {
+    message: 'framingReserveMs must be strictly less than investigationTimeoutMs',
+    path: ['framingReserveMs'],
   });
 
 export type ProductionBudgetConfig = z.infer<typeof ProductionBudgetConfigSchema>;
@@ -40,6 +45,7 @@ export const DEFAULT_PRODUCTION_BUDGET_CONFIG: ProductionBudgetConfig = {
   rollingWindowMs: 60000,
   investigationTimeoutMs: 110000,
   serviceDeadlineMs: 115000,
+  framingReserveMs: 30000,
   maxComparisonsPerClaim: 4,
 };
 
@@ -76,6 +82,7 @@ export function loadValidatedBudgetConfig(
     minIntervalMs: 'MIN_INTERVAL_MS',
     investigationTimeoutMs: 'INVESTIGATION_TIMEOUT_MS',
     serviceDeadlineMs: 'SERVICE_DEADLINE_MS',
+    framingReserveMs: 'FRAMING_RESERVE_MS',
     maxComparisonsPerClaim: 'MAX_COMPARISONS_PER_CLAIM',
   };
 
@@ -117,6 +124,14 @@ export function loadValidatedBudgetConfig(
     raw['serviceDeadlineMs'] = iTimeout + 5000;
   }
 
+  // Keep the framing wall-clock reserve proportionate when a short pipeline timeout is configured
+  if (raw['framingReserveMs'] === undefined && raw['investigationTimeoutMs'] !== undefined) {
+    const iTimeout = raw['investigationTimeoutMs'] as number;
+    if (iTimeout <= 100000) {
+      raw['framingReserveMs'] = Math.min(30000, Math.floor(iTimeout * 0.3));
+    }
+  }
+
   // Auto-align protected budgets if total budget is explicitly scaled down
   if (raw['maxTotalBudget'] !== undefined && raw['protectedComparisonBudget'] === undefined) {
     const maxB = raw['maxTotalBudget'] as number;
@@ -132,4 +147,37 @@ export function loadValidatedBudgetConfig(
     throw new Error(`Invalid provider budget configuration: ${issues}`);
   }
   return result.data;
+}
+
+/**
+ * The effective deadline envelope for one investigation. Every entry point (web service,
+ * pipeline coordinator, CLI) must derive its deadlines from this single resolver.
+ *
+ * - serviceDeadlineMs: hard wall-clock limit; the caller aborts work and stops waiting.
+ * - pipelineDeadlineMs: soft limit; no new model request may start after it.
+ * - framingReserveMs: the tail of the pipeline window that only statement framing may use.
+ * - finalizationMarginMs: time between the soft and hard limits for deterministic report assembly.
+ *
+ * INVESTIGATION_DEADLINE_MS is an alias for the service deadline. The pipeline deadline is
+ * derived as service deadline minus 5 seconds unless INVESTIGATION_TIMEOUT_MS is set.
+ */
+export interface DeadlineEnvelope {
+  serviceDeadlineMs: number;
+  pipelineDeadlineMs: number;
+  framingReserveMs: number;
+  finalizationMarginMs: number;
+}
+
+export function resolveDeadlineEnvelope(
+  config: Pick<
+    ProductionBudgetConfig,
+    'serviceDeadlineMs' | 'investigationTimeoutMs' | 'framingReserveMs'
+  >,
+): DeadlineEnvelope {
+  return {
+    serviceDeadlineMs: config.serviceDeadlineMs,
+    pipelineDeadlineMs: config.investigationTimeoutMs,
+    framingReserveMs: config.framingReserveMs,
+    finalizationMarginMs: config.serviceDeadlineMs - config.investigationTimeoutMs,
+  };
 }

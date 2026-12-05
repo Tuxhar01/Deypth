@@ -5,7 +5,9 @@ import type {
   ILLMProvider,
   ISearchProvider,
   ISearchProviderResult,
+  FetchRequestOptions,
   ProviderModelConfig,
+  SearchRequestOptions,
 } from './interfaces';
 
 export interface RecordedLLMCall {
@@ -93,6 +95,7 @@ export class MockLLMProvider implements ILLMProvider {
 export interface RecordedSearchQuery {
   query: string;
   maxResults?: number;
+  options?: SearchRequestOptions;
   timestamp: string;
 }
 
@@ -125,8 +128,13 @@ export class MockSearchProvider implements ISearchProvider {
     this.searchHandler = options.searchHandler;
   }
 
-  async search(query: string, maxResults?: number): Promise<ISearchProviderResult[]> {
+  async search(
+    query: string,
+    maxResults?: number,
+    options?: SearchRequestOptions,
+  ): Promise<ISearchProviderResult[]> {
     this.recordedQueries.push({
+      options,
       query,
       maxResults,
       timestamp: new Date().toISOString(),
@@ -148,6 +156,7 @@ export class MockSearchProvider implements ISearchProvider {
 }
 
 export interface RecordedFetch {
+  options?: FetchRequestOptions;
   url: string;
   timeoutMs?: number;
   timestamp: string;
@@ -179,8 +188,13 @@ export class MockContentFetchProvider implements IContentFetchProvider {
     this.fetchHandler = options.fetchHandler;
   }
 
-  async fetchUrl(url: string, timeoutMs?: number): Promise<IFetchedContent> {
+  async fetchUrl(
+    url: string,
+    timeoutMs?: number,
+    options?: FetchRequestOptions,
+  ): Promise<IFetchedContent> {
     this.recordedFetches.push({
+      options,
       url,
       timeoutMs,
       timestamp: new Date().toISOString(),

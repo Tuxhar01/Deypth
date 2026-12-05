@@ -325,8 +325,11 @@ WHO marks milestone anniversary.`;
     expect(result.report.citations).toHaveLength(1);
     expect(result.comparisonMetrics?.failedComparisons).toBe(1);
     expect(result.comparisonMetrics?.successfulComparisons).toBe(1);
-    // Explicit partial failure notice attached to uncertainty notes
-    expect(result.report.uncertaintyNotes).toContain('Technical notice: 1 of 2 evidence source(s)');
+    // Provider failure is reported as a typed technical notice with the real cause
+    const providerNotice = result.report.technicalNotices?.find(
+      (n) => n.code === 'PROVIDER_UNAVAILABLE',
+    );
+    expect(providerNotice?.message).toContain('Technical notice: 1 of 2 evidence source(s)');
     expect(result.report.hasSufficientEvidence).toBe(true);
   });
 
@@ -457,7 +460,8 @@ The telescope primary mirror consists of 18 hexagonal gold-plated beryllium segm
 
     expect(claim.factualStatus).toBe('UNVERIFIABLE');
     expect(claim.framingStatus).toBe('UNDETERMINED');
-    expect(result.report.uncertaintyNotes).toContain('Conflicting credible evidence');
+    expect(claim.contextNotes).toContain('Conflicting credible evidence');
+    expect(result.report.uncertaintyNotes ?? '').not.toContain('Conflicting credible evidence');
   });
 
   // 8. Framing classification cannot override factual evidence

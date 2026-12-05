@@ -26,9 +26,32 @@ export function ClaimAssessmentCard({ claim, index }: ClaimAssessmentCardProps) 
     variant: 'neutral',
   };
 
+  // Name the real reason evidence was not evaluated: time reserve, provider failure, or request budget.
+  const unevaluatedCause = claim.uncertaintyReasons?.find((r) =>
+    r.code.startsWith('EVIDENCE_NOT_EVALUATED_'),
+  )?.code;
+  const unevaluated =
+    unevaluatedCause === 'EVIDENCE_NOT_EVALUATED_DEADLINE'
+      ? {
+          label: 'Unevaluated / Time Limit',
+          description:
+            'Candidate comparisons were not run because the time reserved for statement framing was reached before evidence could be evaluated.',
+        }
+      : unevaluatedCause === 'EVIDENCE_NOT_EVALUATED_PROVIDER'
+        ? {
+            label: 'Unevaluated / Provider Error',
+            description:
+              'Candidate comparisons failed because the AI provider was unavailable or timed out before evidence could be evaluated.',
+          }
+        : {
+            label: 'Unevaluated / Budget Limit',
+            description:
+              'Candidate comparisons were skipped due to budget preservation before evidence could be evaluated.',
+          };
+
   const factualDescription =
     claim.hasEvaluatedEvidence === false
-      ? 'Candidate comparisons were skipped due to budget preservation before evidence could be evaluated.'
+      ? unevaluated.description
       : isInternalContradiction
         ? 'Mathematical reasoning directly contradicts this claim: contradictory quantities or direction stated within the text (evaluated via internal numerical reasoning; no external citations required).'
         : factualMeta.description;
@@ -39,11 +62,8 @@ export function ClaimAssessmentCard({ claim, index }: ClaimAssessmentCardProps) 
         <span className="claim-index-badge">{`Claim #${index + 1}`}</span>
         <div className="claim-status-badges">
           {claim.hasEvaluatedEvidence === false ? (
-            <span
-              className="badge-status badge-neutral"
-              title="Candidate comparisons were skipped due to budget preservation before evidence could be evaluated."
-            >
-              Unevaluated / Budget Limit
+            <span className="badge-status badge-neutral" title={unevaluated.description}>
+              {unevaluated.label}
             </span>
           ) : (
             <>
@@ -92,7 +112,7 @@ export function ClaimAssessmentCard({ claim, index }: ClaimAssessmentCardProps) 
           <h4 className="assessment-label">Framing &amp; Context Evaluation</h4>
           <p className="assessment-explanation">
             {claim.hasEvaluatedEvidence === false
-              ? 'Framing evaluation was not performed because evidence comparison was omitted for this claim under the budget limit.'
+              ? 'Framing evaluation was not performed because evidence comparison was omitted for this claim.'
               : framingMeta.description}
           </p>
         </div>

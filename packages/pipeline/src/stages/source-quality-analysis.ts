@@ -8,6 +8,7 @@ import type {
   SourceQualityClassification,
   SourceTrustTier,
 } from '@ghostwriter/core';
+import { isEstablishedTier } from '../policy/evidence-policy';
 
 function matchesDomain(host: string, domain: string): boolean {
   return host === domain || host.endsWith('.' + domain);
@@ -96,13 +97,12 @@ export const INSTITUTIONAL_AUTHORITY_REGISTRY: Record<string, InstitutionalAutho
   },
 };
 
+/**
+ * Whether a tier can establish conclusions by itself. Delegates to the centralized evidence policy.
+ * Verified secondary sources return false here: they require corroboration.
+ */
 export function isAuthoritativeTrustTier(tier?: SourceTrustTier): boolean {
-  return (
-    tier === 'PRIMARY_OFFICIAL' ||
-    tier === 'PEER_REVIEWED_ACADEMIC' ||
-    tier === 'ESTABLISHED_RESEARCH_ORGANIZATION' ||
-    tier === 'REPUTABLE_NEWS_AGENCY'
-  );
+  return isEstablishedTier(tier);
 }
 
 export function classifyUrlTrustTier(url: string): {

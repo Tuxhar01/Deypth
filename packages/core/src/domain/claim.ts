@@ -45,6 +45,30 @@ export const TextSpanOffsetSchema = z
 export type TextSpanOffset = z.infer<typeof TextSpanOffsetSchema>;
 
 /**
+ * Why a claim could not receive a definitive factual conclusion. Reasons belong to the claim
+ * they explain and must never be promoted to investigation-level statements.
+ */
+export const ClaimUncertaintyCodeSchema = z.enum([
+  'INSUFFICIENT_EVIDENCE',
+  'CONFLICTING_EVIDENCE',
+  'UNCORROBORATED_SECONDARY_SOURCE',
+  'INELIGIBLE_SOURCES_ONLY',
+  'EVIDENCE_NOT_EVALUATED_BUDGET',
+  'EVIDENCE_NOT_EVALUATED_DEADLINE',
+  'EVIDENCE_NOT_EVALUATED_PROVIDER',
+  'EVIDENCE_TANGENTIAL',
+  'AMBIGUOUS_CLAIM',
+  'TEMPORAL_UNCERTAINTY',
+]);
+export type ClaimUncertaintyCode = z.infer<typeof ClaimUncertaintyCodeSchema>;
+
+export const ClaimUncertaintyReasonSchema = z.object({
+  code: ClaimUncertaintyCodeSchema,
+  message: z.string().min(1),
+});
+export type ClaimUncertaintyReason = z.infer<typeof ClaimUncertaintyReasonSchema>;
+
+/**
  * Atomic claim extracted from an input document.
  * Separates factual truth value from contextual framing status.
  */
@@ -60,6 +84,7 @@ export const AtomicClaimSchema = z.object({
   origin: ContentOriginSchema.default('MODEL_GENERATED').optional(),
   extractedAt: z.string().datetime().optional(),
   contextNotes: z.string().optional(),
+  uncertaintyReasons: z.array(ClaimUncertaintyReasonSchema).optional(),
 });
 
 export type AtomicClaim = z.infer<typeof AtomicClaimSchema>;

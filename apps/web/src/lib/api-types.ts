@@ -6,6 +6,8 @@ import {
   VerificationStatusSchema,
   StatementFramingEvidenceOutcomeSchema,
   PerClaimComparisonMetricsSchema,
+  ClaimUncertaintyReasonSchema,
+  TechnicalNoticeSchema,
   type PerClaimComparisonMetrics,
 } from '@ghostwriter/core';
 
@@ -93,6 +95,8 @@ export const FrontendClaimResultSchema = z.object({
   factualStatus: FactualStatusSchema,
   framingStatus: FramingStatusSchema,
   contextNotes: z.string().optional(),
+  /** Why this claim has no definitive conclusion. Belongs to this claim only. */
+  uncertaintyReasons: z.array(ClaimUncertaintyReasonSchema).optional(),
   hasEvaluatedEvidence: z.boolean().optional(),
 });
 
@@ -117,6 +121,10 @@ export const EvidenceCoverageSchema = z.object({
   contextualSourcesCount: z.number().int().nonnegative().optional(),
   totalEvaluatedSources: z.number().int().nonnegative().optional(),
   evaluatedContextualSourcesCount: z.number().int().nonnegative().optional(),
+  deadlineSkippedComparisons: z.number().int().nonnegative().optional(),
+  budgetSkippedComparisons: z.number().int().nonnegative().optional(),
+  /** False when evaluation, search or retrieval was cut short or failed. */
+  isComplete: z.boolean().optional(),
   perClaimMetrics: z.record(z.string().uuid(), PerClaimComparisonMetricsSchema).optional(),
 });
 
@@ -186,6 +194,7 @@ export const InvestigationResponseSchema = z.object({
   sources: z.array(FrontendSourceSummarySchema),
   citations: z.array(FrontendVerifiedCitationSchema),
   uncertaintyNotes: z.string().optional(),
+  technicalNotices: z.array(TechnicalNoticeSchema).optional(),
   evidenceCoverage: EvidenceCoverageSchema.optional(),
   statementFraming: FrontendStatementFramingSchema.optional(),
   hasSufficientEvidence: z.boolean(),

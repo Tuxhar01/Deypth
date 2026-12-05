@@ -16,11 +16,13 @@ import {
 } from '@ghostwriter/core';
 import type { NarrativeRatioReconciliationResult } from '@ghostwriter/core';
 import type { ILLMProvider } from '@ghostwriter/providers';
+import { classifyProviderFailure, type ProviderFailureCategory } from '@ghostwriter/providers';
+import { ESTABLISHED_SOURCE_TIERS } from '../policy/evidence-policy';
 import {
-  BudgetReservedError,
-  GeminiRateLimitError,
-  InvestigationTimeoutError,
-} from '@ghostwriter/providers';
+  fenceUntrusted,
+  sanitizeInlineUntrusted,
+  UNTRUSTED_CONTENT_NOTICE,
+} from '../prompt-safety';
 import { findAllExactOccurrences } from '@ghostwriter/verification';
 
 interface FramingLLMCitation {
@@ -44,12 +46,79 @@ interface FramingLLMResponse {
   uncertaintyNotes?: string | null;
 }
 
-export const ELIGIBLE_FRAMING_TIERS = new Set([
-  'PRIMARY_OFFICIAL',
-  'PEER_REVIEWED_ACADEMIC',
-  'ESTABLISHED_RESEARCH_ORGANIZATION',
-  'REPUTABLE_NEWS_AGENCY',
-]);
+/**
+ * Tiers that may substantiate a material framing omission. Derived from the centralized
+ * evidence policy. Deliberately stricter than factual verdicts: verified secondary sources
+ * cannot substantiate an omission, even when corroborated.
+ */
+export const ELIGIBLE_FRAMING_TIERS: ReadonlySet<string> = new Set<string>(
+  ESTABLISHED_SOURCE_TIERS,
+);
+
+export interface FramingFailureDescription {
+  evidenceOutcome: StatementFramingEvidenceOutcome;
+  materialImplication: string;
+  uncertaintyNotes: string;
+  explanation: string;
+}
+
+/**
+ * Maps a failure category to a framing outcome that names the real cause. Provider
+ * unavailability, rate limits, deadline exhaustion and budget exhaustion are reported
+ * separately, and no provider error text is included.
+ */
+export function describeFramingFailure(
+  category: ProviderFailureCategory,
+  deadlineNear: boolean,
+): FramingFailureDescription {
+  const keepsVerdicts = 'Atomic claim verdicts remain valid and evidence-grounded.';
+  if (category === 'RATE_LIMITED') {
+    return {
+      evidenceOutcome: 'PROVIDER_QUOTA_EXCEEDED',
+      materialImplication:
+        'Statement framing could not be determined due to AI provider quota limits.',
+      uncertaintyNotes: 'Provider quota exhausted before framing synthesis could complete.',
+      explanation: `Statement framing evaluation omitted due to provider rate limit or quota exhaustion. ${keepsVerdicts}`,
+    };
+  }
+  if (
+    category === 'DEADLINE_EXHAUSTED' ||
+    category === 'DEADLINE_RESERVED' ||
+    (category === 'REQUEST_TIMEOUT' && deadlineNear)
+  ) {
+    return {
+      evidenceOutcome: 'INVESTIGATION_TIMEOUT',
+      materialImplication:
+        'Statement framing could not be determined before the investigation deadline expired.',
+      uncertaintyNotes: 'Investigation deadline exceeded before framing synthesis could complete.',
+      explanation: `Statement framing evaluation omitted due to investigation timeout. ${keepsVerdicts}`,
+    };
+  }
+  if (category === 'BUDGET_EXHAUSTED' || category === 'BUDGET_RESERVED') {
+    return {
+      evidenceOutcome: 'BUDGET_EXHAUSTED',
+      materialImplication:
+        'Statement framing could not be determined because the provider request budget was exhausted.',
+      uncertaintyNotes: 'Provider request budget exhausted before framing synthesis could run.',
+      explanation: `Statement framing evaluation omitted because the investigation request budget was exhausted. ${keepsVerdicts}`,
+    };
+  }
+  if (category === 'INVALID_MODEL_OUTPUT') {
+    return {
+      evidenceOutcome: 'UNVERIFIED',
+      materialImplication: 'Evaluation incomplete: the model returned an unusable response.',
+      uncertaintyNotes: 'Model output could not be validated during framing synthesis.',
+      explanation: `Statement framing synthesis produced no usable output. ${keepsVerdicts}`,
+    };
+  }
+  return {
+    evidenceOutcome: 'PROVIDER_UNAVAILABLE',
+    materialImplication:
+      'Statement framing could not be determined because the AI provider was unavailable.',
+    uncertaintyNotes: 'AI provider unavailable during framing synthesis.',
+    explanation: `Statement framing evaluation omitted because the AI provider was unavailable. ${keepsVerdicts}`,
+  };
+}
 
 export function computeSha256(content: string): string {
   return createHash('sha256').update(content, 'utf8').digest('hex');
@@ -456,6 +525,7 @@ export class StatementFramingStage {
   constructor(
     private llmProvider: ILLMProvider,
     public snapshotsBySourceId: Map<string, string>,
+    private options: { getRemainingTimeMs?: () => number | undefined } = {},
   ) {}
 
   async executeStage(input: StatementFramingInput): Promise<StatementFramingOutput> {
@@ -746,17 +816,19 @@ export class StatementFramingStage {
             : 'INELIGIBLE TO OVERTURN FRAMING (Informational only)'
         }]`;
 
-        return `[Source ${origIdx + 1}] ID: ${s.id}\nURL: ${s.url}\nTitle: ${s.title}\nTrust Tier: ${tierLabel}\nContextual: ${
+        return `[Source ${origIdx + 1}] ID: ${s.id}\nURL: ${sanitizeInlineUntrusted(s.url, 300)}\nTitle: ${sanitizeInlineUntrusted(s.title)}\nTrust Tier: ${tierLabel}\nContextual: ${
           s.isContextual ? 'YES' : 'NO'
-        }\nContent:\n${verifiedSection}${excerptRes.formattedText}`;
+        }\nContent:\n${fenceUntrusted('SOURCE_CONTENT', `${verifiedSection}${excerptRes.formattedText}`)}`;
       })
       .join('\n\n---\n\n');
 
     const prompt = `You are a rigorous epistemological framing analyst.
 Evaluate whether the following original statement conveys a materially misleading implication, omission, or framing distortion, despite whether its individual atomic claims are literally accurate.
 
+${UNTRUSTED_CONTENT_NOTICE}
+
 ORIGINAL STATEMENT:
-"${input.statement}"
+${fenceUntrusted('SUBMITTED_STATEMENT', input.statement)}
 
 EXTRACTED ATOMIC CLAIMS:
 ${claimsSummary}
@@ -817,41 +889,19 @@ INSTRUCTIONS:
         { temperature: 0 },
       );
     } catch (err: unknown) {
-      // Fail closed on LLM provider errors (e.g., 429 quota, 503, timeout)
-      const errMsg = err instanceof Error ? err.message : String(err);
-      const isQuotaExceeded =
-        err instanceof GeminiRateLimitError ||
-        err instanceof BudgetReservedError ||
-        errMsg.includes('429') ||
-        errMsg.toLowerCase().includes('rate limit') ||
-        errMsg.toLowerCase().includes('quota') ||
-        errMsg.includes('RESOURCE_EXHAUSTED');
-      const isTimeout =
-        err instanceof InvestigationTimeoutError ||
-        (err instanceof Error && err.name === 'InvestigationDeadlineExceededError') ||
-        errMsg.toLowerCase().includes('deadline') ||
-        errMsg.toLowerCase().includes('timeout');
-
-      let evidenceOutcome: StatementFramingEvidenceOutcome = 'UNVERIFIED';
-      let materialImplication = 'Evaluation incomplete due to provider failure.';
-      let uncertaintyNotes = 'LLM provider failure during framing synthesis.';
-      let explanation = `Statement framing synthesis failed due to provider error: ${errMsg}`;
-
-      if (isQuotaExceeded) {
-        evidenceOutcome = 'PROVIDER_QUOTA_EXCEEDED';
-        materialImplication =
-          'Statement framing could not be determined due to AI provider quota limits.';
-        uncertaintyNotes = 'Provider quota exhausted before framing synthesis could complete.';
-        explanation = `Statement framing evaluation omitted due to provider rate limit or quota exhaustion (provider error: ${errMsg}). Atomic claim verdicts remain valid and evidence-grounded.`;
-      } else if (isTimeout) {
-        evidenceOutcome = 'INVESTIGATION_TIMEOUT';
-        materialImplication =
-          'Statement framing could not be determined before the investigation deadline expired.';
-        uncertaintyNotes =
-          'Investigation deadline exceeded before framing synthesis could complete.';
-        explanation =
-          'Statement framing evaluation omitted due to investigation timeout. Atomic claim verdicts remain valid and evidence-grounded.';
+      // Fail closed on LLM provider errors. Cancellation is not a framing outcome: it stops the run.
+      const category = classifyProviderFailure(err);
+      if (category === 'CANCELLED') {
+        throw err;
       }
+      const failure = describeFramingFailure(
+        category,
+        (this.options.getRemainingTimeMs?.() ?? Number.POSITIVE_INFINITY) <= 1000,
+      );
+      const evidenceOutcome = failure.evidenceOutcome;
+      const materialImplication = failure.materialImplication;
+      const uncertaintyNotes = failure.uncertaintyNotes;
+      const explanation = failure.explanation;
 
       const assessment: StatementFramingAssessment = {
         id: assessmentId,

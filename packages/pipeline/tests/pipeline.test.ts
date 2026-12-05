@@ -10,7 +10,7 @@ import { InvestigationPipeline } from '../src';
 describe('InvestigationPipeline', () => {
   it('runs end-to-end investigation with verified supporting citation', async () => {
     const statement = 'The Eiffel Tower is located on the Champ de Mars in Paris, France.';
-    const sourceUrl = 'https://en.wikipedia.org/wiki/Eiffel_Tower';
+    const sourceUrl = 'https://www.toureiffel.paris/en/the-monument';
     const sourceText = `Architectural Overview
 The Eiffel Tower is located on the Champ de Mars in Paris, France.
 It was constructed from 1887 to 1889 as the centerpiece of the 1889 World's Fair.
@@ -196,7 +196,7 @@ It has never been moved to any other country or city.`;
 
   it('correctly reports contradiction and marks claim FACTUALLY_INACCURATE', async () => {
     const statement = 'The Eiffel Tower was moved to Tokyo in 1985.';
-    const sourceUrl = 'https://en.wikipedia.org/wiki/Eiffel_Tower';
+    const sourceUrl = 'https://www.toureiffel.paris/en/the-monument';
     const sourceText = `Historical Records
 The Eiffel Tower has remained permanently in Paris, France since its construction in 1889.
 It has never been moved to Tokyo or any other city.`;

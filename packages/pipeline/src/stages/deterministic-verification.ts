@@ -5,6 +5,7 @@ import {
   INCREASE_REGEX,
   type DirectionalAssertion,
   type AtomicClaim,
+  type ClaimUncertaintyCode,
   type CitationRecord,
   type ClaimSourceComparison,
   type ClaimSourceComparisonMetrics,
@@ -20,6 +21,27 @@ import {
   ComparisonEnforcementEngine,
   DeterministicSpanVerifier,
 } from '@ghostwriter/verification';
+import {
+  assessFactualEvidence,
+  isFramingEligibleSource,
+  type EvidenceItem,
+} from '../policy/evidence-policy';
+
+/**
+ * Records why a claim could not be concluded, on the claim itself. Reasons are never promoted
+ * to investigation-level notes: they describe this claim only.
+ */
+function addUncertaintyReason(
+  claim: AtomicClaim,
+  code: ClaimUncertaintyCode,
+  message: string,
+): void {
+  const reasons = claim.uncertaintyReasons ?? [];
+  if (!reasons.some((r) => r.code === code && r.message === message)) {
+    reasons.push({ code, message });
+  }
+  claim.uncertaintyReasons = reasons;
+}
 
 export interface ExtendedVerificationInput extends DeterministicVerificationInput {
   comparisons: ClaimSourceComparison[];
@@ -33,27 +55,6 @@ export interface ExtendedVerificationOutput extends DeterministicVerificationOut
   enforcedComparisons: ClaimSourceComparison[];
   updatedClaims: AtomicClaim[];
   uncertaintyNotes?: string[];
-}
-
-function isAuthoritativeSource(source?: EvidenceSource): boolean {
-  if (!source) return false;
-  const tier = source.trustTier;
-  if (
-    tier === 'PRIMARY_OFFICIAL' ||
-    tier === 'PEER_REVIEWED_ACADEMIC' ||
-    tier === 'ESTABLISHED_RESEARCH_ORGANIZATION' ||
-    tier === 'REPUTABLE_NEWS_AGENCY'
-  ) {
-    return true;
-  }
-  if (
-    tier === 'SECONDARY_REPORTING' &&
-    source.quality?.hasEditorialProcess === true &&
-    source.quality?.domainVerification === 'VERIFIED_OUTLET'
-  ) {
-    return true;
-  }
-  return false;
 }
 
 export class DeterministicVerificationStage implements IDeterministicVerifier {
@@ -184,6 +185,7 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
 
     for (const claim of input.claims) {
       // Always initialize confidence with UNCALIBRATED status; never invent empirical calibration
+      claim.uncertaintyReasons = undefined;
       claim.confidence = {
         calibrationStatus: 'UNCALIBRATED',
         auditRationale:
@@ -236,12 +238,24 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
             claimMetrics?.hasEvaluatedEvidence === false);
 
         if (isBudgetOmitted) {
-          const omittedMsg =
+          // Name the real cause: deadline reserve, provider failure, or request budget.
+          let omittedCode: ClaimUncertaintyCode = 'EVIDENCE_NOT_EVALUATED_BUDGET';
+          let omittedMsg =
             'Evaluation omitted: Candidate source comparisons were skipped due to provider request budget preservation before evidence could be evaluated.';
+          if ((claimMetrics?.deadlineSkippedComparisons ?? 0) > 0) {
+            omittedCode = 'EVIDENCE_NOT_EVALUATED_DEADLINE';
+            omittedMsg =
+              'Evaluation omitted: Candidate source comparisons were not run because the wall-clock time reserved for statement framing was reached before evidence could be evaluated.';
+          } else if ((claimMetrics?.failedComparisons ?? 0) > 0) {
+            omittedCode = 'EVIDENCE_NOT_EVALUATED_PROVIDER';
+            omittedMsg =
+              'Evaluation incomplete: Candidate source comparisons failed because the AI provider was unavailable or timed out before evidence could be evaluated.';
+          }
           claim.contextNotes = claim.contextNotes
             ? `${claim.contextNotes}; ${omittedMsg}`
             : omittedMsg;
           stageUncertaintyNotes.push(omittedMsg);
+          addUncertaintyReason(claim, omittedCode, omittedMsg);
         } else {
           const hasTangential = allClaimComparisons.some(
             (c) =>
@@ -259,9 +273,16 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
                 : irrelevantMsg;
             }
             stageUncertaintyNotes.push(irrelevantMsg);
+            addUncertaintyReason(claim, 'EVIDENCE_TANGENTIAL', irrelevantMsg);
           } else if (isAmbiguous) {
-            stageUncertaintyNotes.push(
-              `Claim "${claim.claimText.slice(0, 60)}" is ambiguous or subjective and cannot be evaluated factually.`,
+            const ambiguousMsg = `Claim "${claim.claimText.slice(0, 60)}" is ambiguous or subjective and cannot be evaluated factually.`;
+            stageUncertaintyNotes.push(ambiguousMsg);
+            addUncertaintyReason(claim, 'AMBIGUOUS_CLAIM', ambiguousMsg);
+          } else {
+            addUncertaintyReason(
+              claim,
+              'INSUFFICIENT_EVIDENCE',
+              'No verified comparison evidence was available for this claim.',
             );
           }
         }
@@ -286,6 +307,7 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
             : temporalMsg;
         }
         stageUncertaintyNotes.push(temporalMsg);
+        addUncertaintyReason(claim, 'TEMPORAL_UNCERTAINTY', temporalMsg);
       }
 
       // Separate valid comparisons from tangential / insufficient quotations
@@ -304,79 +326,90 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
             : irrelevantMsg;
         }
         stageUncertaintyNotes.push(irrelevantMsg);
+        addUncertaintyReason(claim, 'EVIDENCE_TANGENTIAL', irrelevantMsg);
         continue;
       }
 
-      // Categorize valid comparisons by stance and source trustworthiness
-      const authoritativeSupport: ClaimSourceComparison[] = [];
-      const authoritativeContradict: ClaimSourceComparison[] = [];
-      const unverifiedSupport: ClaimSourceComparison[] = [];
-      const unverifiedContradict: ClaimSourceComparison[] = [];
-
+      // Build evidence items for the centralized policy. One comparison per source, and the
+      // verified quotation relied upon is attached so shared-origin signals can be checked.
+      const evidenceItems: EvidenceItem[] = [];
       for (const comp of validComparisons) {
         const source = sourceMap.get(comp.sourceId);
-        const isAuthoritative = isAuthoritativeSource(source);
-        const isSupport = comp.semanticStance === 'SUPPORTS';
-        const isContradict = comp.semanticStance === 'CONTRADICTS';
-
-        if (isSupport) {
-          if (isAuthoritative) {
-            authoritativeSupport.push(comp);
-          } else {
-            unverifiedSupport.push(comp);
-          }
-        } else if (isContradict) {
-          if (isAuthoritative) {
-            authoritativeContradict.push(comp);
-          } else {
-            unverifiedContradict.push(comp);
-          }
-        }
+        if (!source) continue;
+        evidenceItems.push({
+          stance: comp.semanticStance === 'SUPPORTS' ? 'SUPPORTS' : 'CONTRADICTS',
+          context: {
+            source,
+            snapshot: snapshotMap.get(source.id),
+            quote: comp.matchedSpans[0]?.exactText,
+          },
+        });
       }
+      const assessment = assessFactualEvidence(evidenceItems);
+      const establishingIds = new Set(assessment.establishingSourceIds);
+      const hasEstablishedContradiction =
+        assessment.outcome === 'CONTRADICTED' && establishingIds.size > 0;
 
       // 4b. If claim is inherently ambiguous/subjective and not objectively refuted, it cannot be certified accurate
-      if (isAmbiguous && authoritativeContradict.length === 0) {
+      if (isAmbiguous && !hasEstablishedContradiction) {
         claim.factualStatus = 'UNVERIFIABLE';
         claim.framingStatus = 'UNDETERMINED';
         const ambMsg = `Claim "${claim.claimText.slice(0, 60)}" is ambiguous or subjective and cannot be evaluated factually.`;
         if (!claim.contextNotes || !claim.contextNotes.includes(ambMsg)) {
           stageUncertaintyNotes.push(ambMsg);
         }
+        addUncertaintyReason(claim, 'AMBIGUOUS_CLAIM', ambMsg);
         continue;
       }
 
-      // 4c. Conflicting credible evidence: both authoritative support and authoritative contradiction exist
-      if (authoritativeSupport.length > 0 && authoritativeContradict.length > 0) {
+      // 4c. Conflicting eligible evidence: a definitive conclusion is not drawn from a disputed record
+      if (assessment.outcome === 'CONFLICTING') {
         claim.factualStatus = 'UNVERIFIABLE';
         claim.framingStatus = 'UNDETERMINED';
         const conflictMsg =
-          'Conflicting credible evidence: independent authoritative sources provide conflicting assertions on this claim; status is disputed and remains unverifiable.';
+          'Conflicting credible evidence: eligible sources provide conflicting assertions on this claim; status is disputed and remains unverifiable. Eligibility does not imply the sources are editorially independent.';
         claim.contextNotes = claim.contextNotes
           ? `${claim.contextNotes}; ${conflictMsg}`
           : conflictMsg;
         stageUncertaintyNotes.push(conflictMsg);
+        addUncertaintyReason(claim, 'CONFLICTING_EVIDENCE', conflictMsg);
       }
-      // 4d. Solely unverified/unreliable sources (reject unilateral factual verdicts from untrusted sources)
-      else if (
-        authoritativeSupport.length === 0 &&
-        authoritativeContradict.length === 0 &&
-        (unverifiedSupport.length > 0 || unverifiedContradict.length > 0)
-      ) {
+      // 4d. Evidence that cannot establish a definitive conclusion (symmetrical for support and contradiction)
+      else if (assessment.outcome === 'INSUFFICIENT') {
         claim.factualStatus = 'UNVERIFIABLE';
         claim.framingStatus = 'UNDETERMINED';
-        const unverifiedMsg =
-          'Evidence is solely from unverified, self-published, or third-party source(s) without editorial oversight; insufficient to certify factual truth.';
-        claim.contextNotes = claim.contextNotes
-          ? `${claim.contextNotes}; ${unverifiedMsg}`
-          : unverifiedMsg;
-        stageUncertaintyNotes.push(unverifiedMsg);
+        if (assessment.reason === 'UNCORROBORATED_SECONDARY_SOURCE') {
+          const uncorroboratedMsg =
+            assessment.blockedCorroborationSignals.length > 0
+              ? 'Verified secondary sources were found, but meaningful independent corroboration could not be established (shared-origin signals were detected); insufficient for a definitive conclusion.'
+              : 'Only a single verified secondary source addresses this claim; meaningful corroboration from a second verified source is required for a definitive conclusion.';
+          claim.contextNotes = claim.contextNotes
+            ? `${claim.contextNotes}; ${uncorroboratedMsg}`
+            : uncorroboratedMsg;
+          stageUncertaintyNotes.push(uncorroboratedMsg);
+          addUncertaintyReason(claim, 'UNCORROBORATED_SECONDARY_SOURCE', uncorroboratedMsg);
+        } else {
+          const unverifiedMsg =
+            'Evidence is solely from unverified, self-published, or third-party source(s) without editorial oversight; insufficient to certify factual truth.';
+          claim.contextNotes = claim.contextNotes
+            ? `${claim.contextNotes}; ${unverifiedMsg}`
+            : unverifiedMsg;
+          stageUncertaintyNotes.push(unverifiedMsg);
+          addUncertaintyReason(claim, 'INELIGIBLE_SOURCES_ONLY', unverifiedMsg);
+        }
       }
-      // 4e. Authoritative support with no authoritative contradiction
-      else if (authoritativeSupport.length > 0 && authoritativeContradict.length === 0) {
+      // 4e. Established support, or corroborated secondary support, with no eligible contradiction
+      else if (assessment.outcome === 'SUPPORTED') {
         claim.factualStatus = 'FACTUALLY_ACCURATE';
 
         const isComparisonVerifiedMaterialOmission = (comp: ClaimSourceComparison): boolean => {
           if (comp.comparisonStatus !== 'VERIFIED' || comp.semanticStance !== 'SUPPORTS') {
+            return false;
+          }
+
+          // Material omissions need framing-eligible evidence. This is stricter than factual
+          // verdicts: a corroborated secondary source cannot substantiate an omission.
+          if (!isFramingEligibleSource(sourceMap.get(comp.sourceId))) {
             return false;
           }
 
@@ -429,15 +462,18 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
           return true;
         };
 
-        const hasVerifiedMaterialOmission = authoritativeSupport.some(
+        const establishingSupport = validComparisons.filter(
+          (c) => c.semanticStance === 'SUPPORTS' && establishingIds.has(c.sourceId),
+        );
+        const hasVerifiedMaterialOmission = establishingSupport.some(
           isComparisonVerifiedMaterialOmission,
         );
 
         if (hasVerifiedMaterialOmission) {
           claim.framingStatus = 'MISLEADING_OMISSION';
         } else {
-          // Check if any authoritative support explicitly confirms accurate framing or evaluated absence of omission
-          const hasAffirmativeAccurateFraming = authoritativeSupport.some((comp) => {
+          // Check if any establishing support explicitly confirms accurate framing or evaluated absence of omission
+          const hasAffirmativeAccurateFraming = establishingSupport.some((comp) => {
             const framing = comp.framingMetadata ?? extractFramingMetadata(comp);
             if (!framing) return false;
             return (
@@ -454,8 +490,8 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
             : 'UNDETERMINED';
         }
       }
-      // 4f. Authoritative contradiction with no authoritative support
-      else if (authoritativeContradict.length > 0 && authoritativeSupport.length === 0) {
+      // 4f. Established contradiction, or corroborated secondary contradiction, with no eligible support
+      else if (assessment.outcome === 'CONTRADICTED') {
         claim.factualStatus = 'FACTUALLY_INACCURATE';
         // Invariant: An inaccurate claim is NOT a misleading omission.
         claim.framingStatus = 'UNDETERMINED';

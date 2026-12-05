@@ -1,11 +1,24 @@
 import type {
   EvidenceCollectionInput,
+  EvidenceCollectionMetrics,
   EvidenceCollectionOutput,
   EvidenceSource,
   IEvidenceCollector,
   PipelineError,
 } from '@ghostwriter/core';
 import type { IContentFetchProvider } from '@ghostwriter/providers';
+import {
+  classifyProviderFailure,
+  FetchTimeoutError,
+  SsrfSecurityError,
+} from '@ghostwriter/providers';
+
+export interface EvidenceCollectionRuntimeOptions {
+  /** Cancels in-flight fetches, including DNS resolution and redirect hops. */
+  signal?: AbortSignal;
+  /** Absolute deadline (epoch ms) for every fetch, covering its whole redirect chain. */
+  deadlineEpochMs?: number;
+}
 
 export function normalizeUrl(rawUrl: string): string {
   try {
@@ -27,9 +40,20 @@ export class EvidenceCollectionStage implements IEvidenceCollector {
 
   constructor(private fetchProvider: IContentFetchProvider) {}
 
-  async executeStage(input: EvidenceCollectionInput): Promise<EvidenceCollectionOutput> {
+  async executeStage(
+    input: EvidenceCollectionInput,
+    runtimeOptions?: EvidenceCollectionRuntimeOptions,
+  ): Promise<EvidenceCollectionOutput> {
     const sources: EvidenceSource[] = [];
     const errors: PipelineError[] = [];
+    const metrics: EvidenceCollectionMetrics = {
+      fetchesAttempted: 0,
+      fetchesSucceeded: 0,
+      fetchesFailed: 0,
+      fetchesTimedOut: 0,
+      fetchesCancelled: 0,
+      fetchesBlockedBySsrf: 0,
+    };
 
     // 1. Map normalized candidate URLs to their associated claim IDs and contextual flags.
     // Multiple candidates might share the same candidate URL or have different ones.
@@ -76,14 +100,24 @@ export class EvidenceCollectionStage implements IEvidenceCollector {
       retrievedAt: string;
       claimIds: Set<string>;
       isContextual: boolean;
+      pageMetadata?: EvidenceSource['pageMetadata'];
     }
 
     const fetchedResults: FetchedCandidateResult[] = [];
 
     await Promise.all(
       uniqueCandidateUrls.map(async (candUrl) => {
+        if (runtimeOptions?.signal?.aborted) {
+          metrics.fetchesCancelled++;
+          return;
+        }
+        metrics.fetchesAttempted++;
         try {
-          const fetched = await this.fetchProvider.fetchUrl(candUrl, timeout);
+          const fetched = await this.fetchProvider.fetchUrl(candUrl, timeout, {
+            signal: runtimeOptions?.signal,
+            deadlineEpochMs: runtimeOptions?.deadlineEpochMs,
+          });
+          metrics.fetchesSucceeded++;
           const normCand = normalizeUrl(candUrl);
           const normFetched = normalizeUrl(fetched.url);
 
@@ -112,8 +146,19 @@ export class EvidenceCollectionStage implements IEvidenceCollector {
             retrievedAt: fetched.retrievedAt,
             claimIds: combinedClaimIds,
             isContextual,
+            pageMetadata: fetched.pageMetadata,
           });
         } catch (err: unknown) {
+          const category = classifyProviderFailure(err);
+          if (err instanceof SsrfSecurityError) {
+            metrics.fetchesBlockedBySsrf++;
+          } else if (category === 'CANCELLED' || category === 'DEADLINE_EXHAUSTED') {
+            metrics.fetchesCancelled++;
+          } else if (err instanceof FetchTimeoutError) {
+            metrics.fetchesTimedOut++;
+          } else {
+            metrics.fetchesFailed++;
+          }
           errors.push({
             stage: 'EVIDENCE_COLLECTION',
             errorCode: 'FETCH_FAILED',
@@ -142,6 +187,7 @@ export class EvidenceCollectionStage implements IEvidenceCollector {
         claimIds: Set<string>;
         isContextual: boolean;
         title: string;
+        pageMetadata?: EvidenceSource['pageMetadata'];
       }
     >();
 
@@ -169,6 +215,7 @@ export class EvidenceCollectionStage implements IEvidenceCollector {
           claimIds: new Set(res.claimIds),
           isContextual: res.isContextual,
           title,
+          pageMetadata: res.pageMetadata,
         });
       }
     }
@@ -185,13 +232,14 @@ export class EvidenceCollectionStage implements IEvidenceCollector {
         trustTier: 'UNKNOWN_UNVERIFIED',
         discoveredForClaimIds: Array.from(merged.claimIds),
         isContextual: merged.isContextual,
+        ...(merged.pageMetadata ? { pageMetadata: merged.pageMetadata } : {}),
       };
 
       sources.push(source);
       this.snapshotsBySourceId.set(merged.sourceId, merged.body);
     }
 
-    return { sources, errors };
+    return { sources, errors, metrics };
   }
 
   async collectEvidence(urls: string[]): Promise<EvidenceSource[]> {

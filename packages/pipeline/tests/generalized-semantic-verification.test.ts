@@ -317,7 +317,9 @@ describe('Phase 2B: Generalized Semantic Evidence Verification (14-Scenario Matr
     const claim = result.report.claims[0]!;
 
     expect(claim.factualStatus).toBe('UNVERIFIABLE');
-    expect(result.report.uncertaintyNotes).toContain('Conflicting credible evidence');
+    expect(claim.contextNotes).toContain('Conflicting credible evidence');
+    expect(claim.uncertaintyReasons?.map((r) => r.code)).toContain('CONFLICTING_EVIDENCE');
+    expect(result.report.uncertaintyNotes ?? '').not.toContain('Conflicting credible evidence');
   });
 
   // -------------------------------------------------------------------------
@@ -731,7 +733,9 @@ describe('Phase 2B: Generalized Semantic Evidence Verification (14-Scenario Matr
     const claim = result.report.claims[0]!;
 
     expect(claim.factualStatus).toBe('UNVERIFIABLE');
-    expect(result.report.uncertaintyNotes).toContain('Conflicting credible evidence');
+    expect(claim.contextNotes).toContain('Conflicting credible evidence');
+    expect(claim.uncertaintyReasons?.map((r) => r.code)).toContain('CONFLICTING_EVIDENCE');
+    expect(result.report.uncertaintyNotes ?? '').not.toContain('Conflicting credible evidence');
   });
 
   // -------------------------------------------------------------------------

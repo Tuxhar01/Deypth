@@ -1,4 +1,5 @@
-import type { ISearchProvider, ISearchProviderResult } from './interfaces';
+import type { ISearchProvider, ISearchProviderResult, SearchRequestOptions } from './interfaces';
+import { combineRequestSignal, createAbortError } from './abort-utils';
 import { SearchAuthError, SearchProviderError } from './errors';
 
 interface BraveSearchResponse {
@@ -59,7 +60,12 @@ export class BraveSearchProvider implements ISearchProvider {
     return key;
   }
 
-  async search(query: string, maxResults: number = 5): Promise<ISearchProviderResult[]> {
+  async search(
+    query: string,
+    maxResults: number = 5,
+    options?: SearchRequestOptions,
+  ): Promise<ISearchProviderResult[]> {
+    if (options?.signal?.aborted) throw createAbortError(options.signal);
     const key = this.resolveApiKey();
     const count = Math.max(1, Math.min(maxResults, 20));
     const url = `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&count=${count}`;
@@ -71,9 +77,10 @@ export class BraveSearchProvider implements ISearchProvider {
           Accept: 'application/json',
           'X-Subscription-Token': key,
         },
-        signal: AbortSignal.timeout(this.defaultTimeoutMs),
+        signal: combineRequestSignal(options?.timeoutMs ?? this.defaultTimeoutMs, options?.signal),
       });
     } catch (err: unknown) {
+      if (options?.signal?.aborted) throw createAbortError(options.signal);
       throw new SearchProviderError(
         this.name,
         `Network error during Brave search: ${err instanceof Error ? err.message : String(err)}`,
@@ -135,7 +142,12 @@ export class TavilySearchProvider implements ISearchProvider {
     return key;
   }
 
-  async search(query: string, maxResults: number = 5): Promise<ISearchProviderResult[]> {
+  async search(
+    query: string,
+    maxResults: number = 5,
+    options?: SearchRequestOptions,
+  ): Promise<ISearchProviderResult[]> {
+    if (options?.signal?.aborted) throw createAbortError(options.signal);
     const key = this.resolveApiKey();
     const count = Math.max(1, Math.min(maxResults, 20));
     const url = 'https://api.tavily.com/search';
@@ -152,9 +164,10 @@ export class TavilySearchProvider implements ISearchProvider {
           query,
           max_results: count,
         }),
-        signal: AbortSignal.timeout(this.defaultTimeoutMs),
+        signal: combineRequestSignal(options?.timeoutMs ?? this.defaultTimeoutMs, options?.signal),
       });
     } catch (err: unknown) {
+      if (options?.signal?.aborted) throw createAbortError(options.signal);
       throw new SearchProviderError(
         this.name,
         `Network error during Tavily search: ${err instanceof Error ? err.message : String(err)}`,
@@ -216,7 +229,12 @@ export class SerperSearchProvider implements ISearchProvider {
     return key;
   }
 
-  async search(query: string, maxResults: number = 5): Promise<ISearchProviderResult[]> {
+  async search(
+    query: string,
+    maxResults: number = 5,
+    options?: SearchRequestOptions,
+  ): Promise<ISearchProviderResult[]> {
+    if (options?.signal?.aborted) throw createAbortError(options.signal);
     const key = this.resolveApiKey();
     const count = Math.max(1, Math.min(maxResults, 20));
     const url = 'https://google.serper.dev/search';
@@ -233,9 +251,10 @@ export class SerperSearchProvider implements ISearchProvider {
           q: query,
           num: count,
         }),
-        signal: AbortSignal.timeout(this.defaultTimeoutMs),
+        signal: combineRequestSignal(options?.timeoutMs ?? this.defaultTimeoutMs, options?.signal),
       });
     } catch (err: unknown) {
+      if (options?.signal?.aborted) throw createAbortError(options.signal);
       throw new SearchProviderError(
         this.name,
         `Network error during Serper search: ${err instanceof Error ? err.message : String(err)}`,

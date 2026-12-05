@@ -46,6 +46,19 @@ export class BudgetReservedError extends ProviderError {
   }
 }
 
+/**
+ * Raised when a non-framing request would run into the wall-clock window reserved for
+ * statement framing and report finalization. It is a skip, not a provider failure.
+ */
+export class FramingTimeReservedError extends BudgetReservedError {
+  constructor(
+    message: string = 'Request skipped to preserve wall-clock time reserved for statement framing',
+  ) {
+    super(message);
+    this.name = 'FramingTimeReservedError';
+  }
+}
+
 export class BudgetExhaustedError extends ProviderError {
   constructor(message: string = 'Total investigation provider request budget exhausted') {
     super(message, false);

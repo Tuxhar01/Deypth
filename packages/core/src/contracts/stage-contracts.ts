@@ -10,6 +10,7 @@ import {
   EvidenceCoverageSchema,
   InvestigationReportSchema,
   PerClaimComparisonMetricsSchema,
+  TechnicalNoticeSchema,
   type PerClaimComparisonMetrics,
 } from '../domain/report';
 import {
@@ -79,8 +80,27 @@ export const SourceDiscoveryInputSchema = z.object({
 });
 export type SourceDiscoveryInput = z.infer<typeof SourceDiscoveryInputSchema>;
 
+/**
+ * Counts describing discovery. Contains no query text, URLs or user content.
+ */
+export const SourceDiscoveryMetricsSchema = z.object({
+  searchesAttempted: z.number().int().nonnegative(),
+  searchesSucceeded: z.number().int().nonnegative(),
+  searchesFailed: z.number().int().nonnegative(),
+  searchesSkippedForDeadline: z.number().int().nonnegative(),
+  searchesCancelled: z.number().int().nonnegative(),
+  queryGenerationFailures: z.number().int().nonnegative(),
+  recoveryQueriesAttempted: z.number().int().nonnegative(),
+  recoveryQueriesSucceeded: z.number().int().nonnegative(),
+  recoveryCandidatesAdded: z.number().int().nonnegative(),
+  recoverySuppressedForDeadline: z.number().int().nonnegative(),
+  candidatesDiscovered: z.number().int().nonnegative(),
+});
+export type SourceDiscoveryMetrics = z.infer<typeof SourceDiscoveryMetricsSchema>;
+
 export const SourceDiscoveryOutputSchema = z.object({
   candidates: z.array(DiscoveredSourceCandidateSchema),
+  metrics: SourceDiscoveryMetricsSchema.optional(),
 });
 export type SourceDiscoveryOutput = z.infer<typeof SourceDiscoveryOutputSchema>;
 
@@ -94,9 +114,20 @@ export const EvidenceCollectionInputSchema = z.object({
 });
 export type EvidenceCollectionInput = z.infer<typeof EvidenceCollectionInputSchema>;
 
+export const EvidenceCollectionMetricsSchema = z.object({
+  fetchesAttempted: z.number().int().nonnegative(),
+  fetchesSucceeded: z.number().int().nonnegative(),
+  fetchesFailed: z.number().int().nonnegative(),
+  fetchesTimedOut: z.number().int().nonnegative(),
+  fetchesCancelled: z.number().int().nonnegative(),
+  fetchesBlockedBySsrf: z.number().int().nonnegative(),
+});
+export type EvidenceCollectionMetrics = z.infer<typeof EvidenceCollectionMetricsSchema>;
+
 export const EvidenceCollectionOutputSchema = z.object({
   sources: z.array(EvidenceSourceSchema),
   errors: z.array(PipelineErrorSchema).default([]),
+  metrics: EvidenceCollectionMetricsSchema.optional(),
 });
 export type EvidenceCollectionOutput = z.infer<typeof EvidenceCollectionOutputSchema>;
 
@@ -124,6 +155,8 @@ export const ComparisonFailureRecordSchema = z.object({
   isTimeout: z.boolean(),
   isRateLimit: z.boolean(),
   isDemandSpike: z.boolean(),
+  /** Cause category (for example RATE_LIMITED, REQUEST_TIMEOUT, PROVIDER_UNAVAILABLE). */
+  category: z.string().optional(),
 });
 export type ComparisonFailureRecord = z.infer<typeof ComparisonFailureRecordSchema>;
 
@@ -137,6 +170,12 @@ export const ClaimSourceComparisonMetricsSchema = z.object({
   earlyStoppingCount: z.number().default(0).optional(),
   budgetReservedCount: z.number().default(0).optional(),
   isBudgetExhausted: z.boolean().default(false),
+  /** Comparisons skipped because the framing wall-clock reserve or the deadline was reached. */
+  deadlineSkippedCount: z.number().default(0).optional(),
+  /** Comparisons skipped or not retried because protected request capacity was reached. */
+  budgetSkippedCount: z.number().default(0).optional(),
+  /** Comparisons that ended with no result because the investigation was cancelled. */
+  cancelledCount: z.number().default(0).optional(),
   failureReasons: z.array(ComparisonFailureRecordSchema),
   perClaimMetrics: z.record(z.string().uuid(), PerClaimComparisonMetricsSchema).optional(),
 });
@@ -220,6 +259,7 @@ export const ReportReconstructionInputSchema = z.object({
   timelineEvents: z.array(TimelineEventSchema).default([]),
   hasSufficientEvidence: z.boolean(),
   uncertaintyNotes: z.string().optional(),
+  technicalNotices: z.array(TechnicalNoticeSchema).optional(),
   evidenceCoverage: EvidenceCoverageSchema.optional(),
   statementFraming: StatementFramingAssessmentSchema.optional(),
 });

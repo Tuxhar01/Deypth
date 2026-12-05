@@ -8,6 +8,7 @@ import type {
 import type { ILLMProvider } from '@ghostwriter/providers';
 import { GeminiAuthError } from '@ghostwriter/providers';
 import { findAllExactOccurrences, findAllNormalizedOccurrences } from '@ghostwriter/verification';
+import { fenceUntrusted, UNTRUSTED_CONTENT_NOTICE } from '../prompt-safety';
 
 interface ExtractedClaimItem {
   claimText: string;
@@ -36,8 +37,10 @@ Rules:
    - ONLY mark "isAmbiguous": true if an assertion is inherently subjective (e.g., "Mars is the most interesting planet"), an unquantifiable value judgment ("Product X is superior"), or so fundamentally vague that empirical verification is conceptually impossible (e.g., "Things will improve in due course").
    - If an assertion is genuinely ambiguous or subjective, mark "isAmbiguous": true and describe why in "ambiguityReason".
 
+${UNTRUSTED_CONTENT_NOTICE}
+
 Text:
-"${input.rawContent}"`;
+${fenceUntrusted('INPUT_TEXT', input.rawContent)}`;
 
     const schemaDescription = `{
   "claims": [
