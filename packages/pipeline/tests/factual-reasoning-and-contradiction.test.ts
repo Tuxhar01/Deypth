@@ -21,7 +21,11 @@ import {
 } from '../src/stages/claim-source-comparison';
 import { DeterministicVerificationStage } from '../src/stages/deterministic-verification';
 import { StatementFramingStage, ELIGIBLE_FRAMING_TIERS } from '../src/stages/statement-framing';
-import { SourceQualityAnalysisStage } from '../src/stages/source-quality-analysis';
+import {
+  SourceQualityAnalysisStage,
+  classifyUrlTrustTier,
+  isAuthoritativeTrustTier,
+} from '../src/stages/source-quality-analysis';
 import { SourceDiscoveryStage } from '../src/stages/source-discovery';
 
 function computeSha256(text: string): string {
@@ -1386,5 +1390,681 @@ describe('Phase 4B.7: Factual Reasoning, Contradiction Detection, and Evidence A
     expect(accurateCount).toBe(1);
     expect(inaccurateCount).toBe(1);
     expect(unverifiableCount).toBe(1);
+  });
+
+  // Scenario 17: De-anchored search queries and fair-share query interleaving without starvation
+  it('Scenario 17: de-anchors search queries and applies fair-share query interleaving without starvation', async () => {
+    let capturedPrompt = '';
+    const queriedSearches: string[] = [];
+
+    const mockLlm = {
+      generateStructured: async (prompt: string) => {
+        capturedPrompt = prompt;
+        return {
+          claims: [
+            {
+              claimId: 'claim-sydney',
+              queries: [
+                'Sydney Opera House located in Melbourne Victoria',
+                'Sydney Opera House location city',
+              ],
+            },
+          ],
+        };
+      },
+    } as unknown as ILLMProvider;
+
+    const mockSearch: ISearchProvider = {
+      name: 'mock-search',
+      search: async (query: string) => {
+        queriedSearches.push(query);
+        if (query.includes('Melbourne')) {
+          // Anchored query returns 5 non-authoritative blog/travel results
+          return [
+            {
+              url: 'https://travel-blog.com/sydney-melbourne-1',
+              title: 'Blog 1',
+              snippet: 'Travel notes',
+            },
+            {
+              url: 'https://travel-blog.com/sydney-melbourne-2',
+              title: 'Blog 2',
+              snippet: 'Travel notes',
+            },
+            {
+              url: 'https://travel-blog.com/sydney-melbourne-3',
+              title: 'Blog 3',
+              snippet: 'Travel notes',
+            },
+            {
+              url: 'https://travel-blog.com/sydney-melbourne-4',
+              title: 'Blog 4',
+              snippet: 'Travel notes',
+            },
+            {
+              url: 'https://travel-blog.com/sydney-melbourne-5',
+              title: 'Blog 5',
+              snippet: 'Travel notes',
+            },
+          ];
+        } else {
+          // De-anchored query returns official institutional and authoritative records
+          return [
+            {
+              url: 'https://www.sydneyoperahouse.com/about',
+              title: 'Official Opera House',
+              snippet: 'Located in Sydney, NSW.',
+            },
+            {
+              url: 'https://www.nsw.gov.au/sydney-opera-house',
+              title: 'NSW Government',
+              snippet: 'Heritage site in Sydney.',
+            },
+          ];
+        }
+      },
+    };
+
+    const discoverer = new SourceDiscoveryStage(mockLlm, mockSearch);
+    const output = await discoverer.executeStage({
+      claimIds: ['claim-sydney'],
+      maxCandidatesPerClaim: 5,
+      claims: [
+        {
+          id: 'claim-sydney',
+          documentId: 'doc-sydney',
+          claimText: 'The Sydney Opera House is located in Melbourne, Australia.',
+          factualStatus: 'UNVERIFIABLE',
+          framingStatus: 'UNDETERMINED',
+          origin: 'USER_INPUT',
+        },
+      ],
+    });
+
+    expect(capturedPrompt).toContain('Neutral / Contradiction-Oriented Entity-Property Query');
+    // Both queries MUST have been searched
+    expect(queriedSearches).toContain('Sydney Opera House located in Melbourne Victoria');
+    expect(queriedSearches).toContain('Sydney Opera House location city');
+
+    // Candidates must be collected up to maxCandidatesPerClaim (5)
+    expect(output.candidates.length).toBe(5);
+
+    // Fair-share interleaving ensures the official/institutional source from Query 2 is included
+    const candidateUrls = output.candidates.map((c) => c.candidateUrl);
+    expect(candidateUrls).toContain('https://www.sydneyoperahouse.com/about');
+    expect(output.candidates.every((c) => c.claimId === 'claim-sydney')).toBe(true);
+  });
+
+  // Scenario 18: Prioritizes authoritative institutional candidates in comparison scheduling
+  it('Scenario 18: prioritizes authoritative institutional candidates in comparison scheduling over non-authoritative sources', async () => {
+    const mockLlm = new MockLLMProvider();
+    const claimId = 'claim-solar';
+    const srcOfficialId = crypto.randomUUID();
+    const srcBlogId = crypto.randomUUID();
+
+    const officialText = 'Official energy registry records show solar generation was 12% in 2023.';
+    const blogText = 'Solar enthusiast claims solar provided 90% of electricity.';
+
+    const snapshots = new Map<string, string>();
+    snapshots.set(srcOfficialId, officialText);
+    snapshots.set(srcBlogId, blogText);
+
+    const stage = new ClaimSourceComparisonStage(mockLlm, snapshots, {
+      maxComparisonsPerClaim: 1, // Only 1 comparison allowed
+    });
+
+    const sources: EvidenceSource[] = [
+      {
+        id: srcBlogId,
+        url: 'https://solar-enthusiast-blog.com/germany-energy',
+        title: 'Solar Blog',
+        retrievedAt: new Date().toISOString(),
+        snapshotHashSha256: computeSha256(blogText),
+        origin: 'EXTERNAL_UNTRUSTED',
+        trustTier: 'UNKNOWN_UNVERIFIED',
+      },
+      {
+        id: srcOfficialId,
+        url: 'https://destatis.de/solar-2023',
+        title: 'Federal Statistical Office',
+        retrievedAt: new Date().toISOString(),
+        snapshotHashSha256: computeSha256(officialText),
+        origin: 'EXTERNAL_UNTRUSTED',
+        trustTier: 'PRIMARY_OFFICIAL',
+      },
+    ];
+
+    const claim: AtomicClaim = {
+      id: claimId,
+      documentId: 'doc-solar',
+      claimText: 'Solar power provided 90% of Germany electricity generation in 2023.',
+      factualStatus: 'UNVERIFIABLE',
+      framingStatus: 'UNDETERMINED',
+      origin: 'USER_INPUT',
+    };
+
+    const candidates = [
+      {
+        id: crypto.randomUUID(),
+        claimId,
+        queryUsed: 'solar power germany 2023',
+        candidateUrl: 'https://destatis.de/solar-2023',
+        searchEngineRank: 1,
+        snippet: 'Official records',
+        discoveredAt: new Date().toISOString(),
+        origin: 'EXTERNAL_UNTRUSTED' as const,
+      },
+      {
+        id: crypto.randomUUID(),
+        claimId,
+        queryUsed: 'solar power germany 2023',
+        candidateUrl: 'https://solar-enthusiast-blog.com/germany-energy',
+        searchEngineRank: 2,
+        snippet: 'Blog notes',
+        discoveredAt: new Date().toISOString(),
+        origin: 'EXTERNAL_UNTRUSTED' as const,
+      },
+    ];
+
+    const result = await stage.executeStage({
+      claims: [claim],
+      sources,
+      candidates,
+    });
+
+    // The single comparison scheduled MUST be the official institutional source!
+    expect(result.comparisons.length).toBe(1);
+    expect(result.comparisons[0]?.sourceId).toBe(srcOfficialId);
+    expect(
+      isAuthoritativeTrustTier(classifyUrlTrustTier('https://www.energy.gov/solar-2023').trustTier),
+    ).toBe(true);
+    expect(
+      isAuthoritativeTrustTier(
+        classifyUrlTrustTier('https://solar-enthusiast-blog.com/germany-energy').trustTier,
+      ),
+    ).toBe(false);
+  });
+
+  // Scenario 19: Retains relevant contradictory evidence as eligible and classifies claim as FACTUALLY_INACCURATE
+  it('Scenario 19: retains relevant contradictory evidence as eligible and classifies refuted claim as FACTUALLY_INACCURATE', async () => {
+    const claimId = crypto.randomUUID();
+    const sourceId = crypto.randomUUID();
+    const spanId = crypto.randomUUID();
+    const snapshotText =
+      'Perseverance touched down safely on Mars in Jezero Crater on February 18, 2021.';
+
+    const claim: AtomicClaim = {
+      id: claimId,
+      documentId: 'doc-perseverance',
+      claimText: 'NASA Perseverance rover successfully landed on Earth Moon.',
+      factualStatus: 'UNVERIFIABLE',
+      framingStatus: 'UNDETERMINED',
+      origin: 'USER_INPUT',
+    };
+
+    const source: EvidenceSource = {
+      id: sourceId,
+      url: 'https://science.nasa.gov/mission/perseverance-mars/',
+      title: 'NASA Perseverance Mars Mission',
+      retrievedAt: new Date().toISOString(),
+      snapshotHashSha256: computeSha256(snapshotText),
+      origin: 'EXTERNAL_UNTRUSTED',
+      trustTier: 'PRIMARY_OFFICIAL',
+      quality: {
+        sourceId,
+        trustTier: 'PRIMARY_OFFICIAL',
+        domainVerification: 'OFFICIAL_DOMAIN',
+        hasEditorialProcess: true,
+        classificationRationale: 'Official US Government science agency',
+      },
+    };
+
+    const comp: ClaimSourceComparison = {
+      id: 'comp-1',
+      claimId,
+      sourceId,
+      comparisonStatus: 'VERIFIED',
+      semanticStance: 'CONTRADICTS',
+      matchedSpans: [
+        {
+          id: spanId,
+          sourceId,
+          exactText: snapshotText,
+          startOffset: 0,
+          endOffset: snapshotText.length,
+          spanHashSha256: computeSha256(snapshotText),
+        },
+      ],
+      omittedOriginalSpans: [],
+      divergenceNotes:
+        'Primary official record confirms rover landed on Mars, contradicting the asserted Moon landing.',
+    };
+
+    const stage = new DeterministicVerificationStage();
+    const output = await stage.executeExtendedStage({
+      claims: [claim],
+      comparisons: [comp],
+      sources: [source],
+      spans: comp.matchedSpans,
+      snapshotsBySourceId: { [sourceId]: snapshotText },
+    });
+
+    expect(output.updatedClaims[0]?.factualStatus).toBe('FACTUALLY_INACCURATE');
+    expect(output.updatedClaims[0]?.framingStatus).toBe('UNDETERMINED');
+  });
+
+  // Scenario 20: Safely abstains to UNVERIFIABLE when only low-credibility/unverified sources are retrieved
+  it('Scenario 20: safely abstains to UNVERIFIABLE when only low-credibility/unverified sources are retrieved', async () => {
+    const claimId = crypto.randomUUID();
+    const src1Id = crypto.randomUUID();
+    const src2Id = crypto.randomUUID();
+    const spanId = crypto.randomUUID();
+    const snap1 = 'A secret underground chamber was allegedly built under Central Park in 1890.';
+    const snap2 = 'Forum post discussing rumors of Central Park vaults.';
+
+    const claim: AtomicClaim = {
+      id: claimId,
+      documentId: 'doc-rumor',
+      claimText: 'A secret subterranean temple was constructed under Central Park in 1890.',
+      factualStatus: 'UNVERIFIABLE',
+      framingStatus: 'UNDETERMINED',
+      origin: 'USER_INPUT',
+    };
+
+    const sources: EvidenceSource[] = [
+      {
+        id: src1Id,
+        url: 'https://urban-myths-blog.com/ny',
+        title: 'Myths Blog',
+        retrievedAt: new Date().toISOString(),
+        snapshotHashSha256: computeSha256(snap1),
+        origin: 'EXTERNAL_UNTRUSTED',
+        trustTier: 'UNKNOWN_UNVERIFIED',
+      },
+      {
+        id: src2Id,
+        url: 'https://twitter.com/user/status/123',
+        title: 'Social Post',
+        retrievedAt: new Date().toISOString(),
+        snapshotHashSha256: computeSha256(snap2),
+        origin: 'EXTERNAL_UNTRUSTED',
+        trustTier: 'SELF_PUBLISHED_OR_SOCIAL',
+      },
+    ];
+
+    const comp: ClaimSourceComparison = {
+      id: 'comp-rumor',
+      claimId,
+      sourceId: src1Id,
+      comparisonStatus: 'VERIFIED',
+      semanticStance: 'CONTRADICTS',
+      matchedSpans: [
+        {
+          id: spanId,
+          sourceId: src1Id,
+          exactText: snap1,
+          startOffset: 0,
+          endOffset: snap1.length,
+          spanHashSha256: computeSha256(snap1),
+        },
+      ],
+      omittedOriginalSpans: [],
+      divergenceNotes: 'Blog post claims no records exist.',
+    };
+
+    const stage = new DeterministicVerificationStage();
+    const output = await stage.executeExtendedStage({
+      claims: [claim],
+      comparisons: [comp],
+      sources,
+      spans: comp.matchedSpans,
+      snapshotsBySourceId: { [src1Id]: snap1, [src2Id]: snap2 },
+    });
+
+    // Must safely abstain to UNVERIFIABLE! Deypth never convicts or certifies from unverified sources alone.
+    expect(output.updatedClaims[0]?.factualStatus).toBe('UNVERIFIABLE');
+    expect(output.updatedClaims[0]?.contextNotes).toContain(
+      'Evidence is solely from unverified, self-published, or third-party source(s)',
+    );
+  });
+
+  // Scenario 21: Bounded authoritative recovery triggers only when initial queries yield zero authoritative sources
+  it('Scenario 21: bounded authoritative recovery triggers only when initial queries yield zero authoritative sources', async () => {
+    let searchCalls = 0;
+    const executedQueries: string[] = [];
+
+    const mockLlm = {
+      generateStructured: async () => ({
+        claims: [
+          {
+            claimId: 'claim-hubble',
+            queries: [
+              'Hubble Space Telescope launch 1975',
+              'Hubble Space Telescope launch date year',
+            ],
+          },
+        ],
+      }),
+    } as unknown as ILLMProvider;
+
+    const mockSearch: ISearchProvider = {
+      name: 'mock-search',
+      search: async (query: string) => {
+        searchCalls++;
+        executedQueries.push(query);
+        if (query.includes('official records')) {
+          // Bounded recovery query returns authoritative official registry source
+          return [
+            {
+              url: 'https://science.nasa.gov/mission/hubble/launch-record',
+              title: 'NASA Hubble Launch Manifest',
+              snippet: 'Launched on April 24, 1990 aboard STS-31.',
+            },
+          ];
+        }
+        // Initial queries return only low-credibility blogs
+        return [
+          {
+            url: 'https://space-hobbyist-blog.com/hubble-history',
+            title: 'Hobbyist Blog',
+            snippet: 'Article speculating on early Hubble proposals.',
+          },
+        ];
+      },
+    };
+
+    const discoverer = new SourceDiscoveryStage(mockLlm, mockSearch);
+    const output = await discoverer.executeStage({
+      claimIds: ['claim-hubble'],
+      maxCandidatesPerClaim: 5,
+      claims: [
+        {
+          id: 'claim-hubble',
+          documentId: 'doc-hubble',
+          claimText: 'The Hubble Space Telescope was launched in 1975.',
+          factualStatus: 'UNVERIFIABLE',
+          framingStatus: 'UNDETERMINED',
+          origin: 'USER_INPUT',
+        },
+      ],
+    });
+
+    // 2 initial queries + 1 bounded recovery query = 3 search calls
+    expect(searchCalls).toBe(3);
+    expect(executedQueries.some((q) => q.includes('official records'))).toBe(true);
+
+    // Candidates must contain the authoritative source obtained via recovery
+    const urls = output.candidates.map((c) => c.candidateUrl);
+    expect(urls).toContain('https://science.nasa.gov/mission/hubble/launch-record');
+
+    // Subtest: If initial query already returns an authoritative source, recovery search is NOT executed
+    let searchCalls2 = 0;
+    const mockSearchWithOfficial: ISearchProvider = {
+      name: 'mock-search-with-official',
+      search: async () => {
+        searchCalls2++;
+        return [
+          {
+            url: 'https://science.nasa.gov/mission/hubble/',
+            title: 'NASA Official',
+            snippet: 'Official records',
+          },
+        ];
+      },
+    };
+
+    const discoverer2 = new SourceDiscoveryStage(mockLlm, mockSearchWithOfficial);
+    await discoverer2.executeStage({
+      claimIds: ['claim-hubble'],
+      maxCandidatesPerClaim: 5,
+      claims: [
+        {
+          id: 'claim-hubble',
+          documentId: 'doc-hubble',
+          claimText: 'The Hubble Space Telescope was launched in 1975.',
+          factualStatus: 'UNVERIFIABLE',
+          framingStatus: 'UNDETERMINED',
+          origin: 'USER_INPUT',
+        },
+      ],
+    });
+
+    // Exactly 2 initial queries executed; 0 recovery queries because authoritative source was already found!
+    expect(searchCalls2).toBe(2);
+  });
+
+  // Scenario 22: Preserves hard budget limits and avoids extra LLM calls during candidate retrieval
+  it('Scenario 22: preserves hard budget limits and avoids extra LLM calls during candidate retrieval', async () => {
+    let llmCallCount = 0;
+    const mockLlm = {
+      generateStructured: async () => {
+        llmCallCount++;
+        return {
+          claims: [
+            {
+              claimId: 'c1',
+              queries: ['query 1', 'query 2'],
+            },
+          ],
+        };
+      },
+    } as unknown as ILLMProvider;
+
+    const mockSearch: ISearchProvider = {
+      name: 'mock-search',
+      search: async () => [
+        { url: 'https://unverified-1.com', title: '1', snippet: '1' },
+        { url: 'https://unverified-2.com', title: '2', snippet: '2' },
+        { url: 'https://unverified-3.com', title: '3', snippet: '3' },
+        { url: 'https://unverified-4.com', title: '4', snippet: '4' },
+        { url: 'https://unverified-5.com', title: '5', snippet: '5' },
+        { url: 'https://unverified-6.com', title: '6', snippet: '6' },
+      ],
+    };
+
+    const discoverer = new SourceDiscoveryStage(mockLlm, mockSearch);
+    const output = await discoverer.executeStage({
+      claimIds: ['c1'],
+      maxCandidatesPerClaim: 5,
+      claims: [
+        {
+          id: 'c1',
+          documentId: 'd1',
+          claimText: 'Sample assertion',
+          factualStatus: 'UNVERIFIABLE',
+          framingStatus: 'UNDETERMINED',
+          origin: 'USER_INPUT',
+        },
+      ],
+    });
+
+    // Exactly 1 batch LLM call across the whole stage
+    expect(llmCallCount).toBe(1);
+    // Hard candidate cap per claim must be strictly respected
+    expect(output.candidates.length).toBeLessThanOrEqual(5);
+  });
+
+  // Scenario 23: Attributes internal mathematical contradictions to internal reasoning without alleging external evidence refutation
+  it('Scenario 23: attributes internal mathematical contradictions to internal reasoning without alleging external evidence refutation', async () => {
+    const mockLlm = new MockLLMProvider();
+    const stage = new StatementFramingStage(mockLlm, new Map());
+
+    const statement = 'Regional manufacturing output fell by 40% from 100 units to 160 units.';
+    const claims: AtomicClaim[] = [
+      {
+        id: 'c1',
+        documentId: 'd1',
+        claimText: 'Regional manufacturing output was 100 units initially.',
+        factualStatus: 'FACTUALLY_ACCURATE',
+        framingStatus: 'ACCURATELY_FRAMED',
+        origin: 'USER_INPUT',
+      },
+      {
+        id: 'c2',
+        documentId: 'd1',
+        claimText: 'Regional manufacturing output reached 160 units.',
+        factualStatus: 'UNVERIFIABLE',
+        framingStatus: 'UNDETERMINED',
+        origin: 'USER_INPUT',
+      },
+      {
+        id: 'c3',
+        documentId: 'd1',
+        claimText: 'This represents a fall of 40%.',
+        factualStatus: 'FACTUALLY_INACCURATE',
+        framingStatus: 'UNDETERMINED',
+        origin: 'USER_INPUT',
+        contextNotes:
+          'Internal numerical contradiction: Values indicate an increase of 60 (+60.00%), which contradicts the asserted decrease/fall.',
+      },
+    ];
+
+    const dummySource: EvidenceSource = {
+      id: 'src-dummy',
+      url: 'https://example.com/source',
+      title: 'Example Source',
+      retrievedAt: new Date().toISOString(),
+      snapshotHashSha256: computeSha256('dummy text'),
+      origin: 'EXTERNAL_UNTRUSTED',
+      trustTier: 'PRIMARY_OFFICIAL',
+    };
+
+    const result = await stage.executeStage({
+      statement,
+      documentId: 'd1',
+      claims,
+      sources: [dummySource],
+      comparisons: [],
+      verifications: [],
+    });
+
+    expect(result.assessment.evidenceOutcome).toBe('PREMISE_INACCURATE');
+    expect(result.assessment.framingClassification).toBe('UNDETERMINED');
+    expect(result.assessment.explanation).toContain(
+      'one or more atomic factual claims contain an internal mathematical contradiction',
+    );
+    // Invariant: Must NOT claim subclaims were refuted by evidence when it was an internal mathematical contradiction
+    expect(result.assessment.explanation).not.toContain('were refuted by evidence');
+    expect(result.assessment.materialImplication).toContain(
+      'evaluated via internal numerical reasoning without external refutation',
+    );
+  });
+
+  // Scenario 24: Preserves numerical ratio reconciliation abstention and does not inject unverified fractions
+  it('Scenario 24: preserves numerical ratio reconciliation abstention and does not inject unverified fractions', () => {
+    const narrativeWithUnsupportedFraction =
+      'The facility operated at 50% capacity with 200 workers present.';
+    const evidenceSnapshots = [
+      'The facility had 120 total rooms available for storage operations.',
+    ];
+
+    // Numbers 50% (0.50) cannot be formed from 200 and 120 (ratio 200/120 = 1.66)
+    const reconciled = reconcileNarrativeRatios(
+      narrativeWithUnsupportedFraction,
+      evidenceSnapshots,
+    );
+
+    // Reconcile must safely abstain and return the narrative without fabricating entities
+    expect(reconciled.sanitizedNarrative).toBe(narrativeWithUnsupportedFraction);
+
+    const validation = validateRatioAgainstNarrative(1178, 2240, 'about one-third of those aboard');
+    expect(validation.isConsistent).toBe(false);
+  });
+
+  // Scenario 25: Ensures quotation verification verifies snapshot character containment without implying semantic truth
+  it('Scenario 25: ensures quotation verification verifies snapshot character containment without implying semantic truth', () => {
+    const originalSnapshot =
+      'The maritime vessel had an estimated complement of 2,240 souls aboard on departure.';
+    const exactQuotation = '2,240 souls aboard on departure';
+    const computedHash = computeSha256(originalSnapshot);
+
+    const startIndex = originalSnapshot.indexOf(exactQuotation);
+    const endIndex = startIndex + exactQuotation.length;
+    const extractedSlice = originalSnapshot.slice(startIndex, endIndex);
+
+    expect(extractedSlice).toBe(exactQuotation);
+    expect(computedHash).toHaveLength(64);
+
+    // Cryptographic hash verifies immutable snapshot character integrity
+    const tamperedSnapshot = originalSnapshot.replace('2,240', '1,500');
+    expect(computeSha256(tamperedSnapshot)).not.toBe(computedHash);
+  });
+
+  // Scenario 26: Respects global recovery cap, tight deadline, and AbortSignal cancellation
+  it('Scenario 26: enforces global recovery cap, tight deadline suppression, and AbortSignal cancellation', async () => {
+    let searchCalls = 0;
+    const mockLlm = {
+      generateStructured: async () => ({
+        claims: [
+          { claimId: 'c1', queries: ['claim 1 q1', 'claim 1 q2'] },
+          { claimId: 'c2', queries: ['claim 2 q1', 'claim 2 q2'] },
+          { claimId: 'c3', queries: ['claim 3 q1', 'claim 3 q2'] },
+        ],
+      }),
+    } as unknown as ILLMProvider;
+
+    const mockSearch: ISearchProvider = {
+      name: 'mock-search',
+      search: async () => {
+        searchCalls++;
+        return [{ url: 'https://hobby-blog.example.com/post', title: 'Blog', snippet: 'text' }];
+      },
+    };
+
+    const discoverer = new SourceDiscoveryStage(mockLlm, mockSearch);
+    const claims: AtomicClaim[] = [
+      {
+        id: 'c1',
+        documentId: 'd1',
+        claimText: 'Assertion one',
+        factualStatus: 'UNVERIFIABLE',
+        framingStatus: 'UNDETERMINED',
+        origin: 'USER_INPUT',
+      },
+      {
+        id: 'c2',
+        documentId: 'd1',
+        claimText: 'Assertion two',
+        factualStatus: 'UNVERIFIABLE',
+        framingStatus: 'UNDETERMINED',
+        origin: 'USER_INPUT',
+      },
+      {
+        id: 'c3',
+        documentId: 'd1',
+        claimText: 'Assertion three',
+        factualStatus: 'UNVERIFIABLE',
+        framingStatus: 'UNDETERMINED',
+        origin: 'USER_INPUT',
+      },
+    ];
+
+    // 1. Global recovery cap (maxRecoveryQueriesTotal = 1 across 3 claims)
+    await discoverer.executeStage(
+      { claimIds: ['c1', 'c2', 'c3'], claims, maxCandidatesPerClaim: 3 },
+      { maxRecoveryQueriesTotal: 1 },
+    );
+    // 6 initial queries (2 per claim) + 1 capped recovery query = 7 search calls total
+    expect(searchCalls).toBe(7);
+
+    // 2. Tight deadline (< 10,000ms remaining) suppresses recovery search completely
+    searchCalls = 0;
+    await discoverer.executeStage(
+      { claimIds: ['c1', 'c2', 'c3'], claims, maxCandidatesPerClaim: 3 },
+      { deadlineEpochMs: Date.now() + 2000 },
+    );
+    expect(searchCalls).toBe(6);
+
+    // 3. Aborted signal stops before executing LLM or search calls
+    searchCalls = 0;
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      discoverer.executeStage(
+        { claimIds: ['c1'], claims: [claims[0]!], maxCandidatesPerClaim: 3 },
+        { signal: controller.signal },
+      ),
+    ).rejects.toThrow('aborted');
+    expect(searchCalls).toBe(0);
   });
 });

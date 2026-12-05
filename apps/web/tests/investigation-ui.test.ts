@@ -4,7 +4,10 @@ import { renderToString } from 'react-dom/server';
 import HomePage from '../src/app/page';
 import { ClaimInput } from '../src/components/ClaimInput';
 import { InvestigationProgress } from '../src/components/InvestigationProgress';
-import { InvestigationSummary } from '../src/components/InvestigationSummary';
+import {
+  InvestigationSummary,
+  formatInvestigationSummaryText,
+} from '../src/components/InvestigationSummary';
 import { ClaimAssessmentCard } from '../src/components/ClaimAssessmentCard';
 import { EvidenceCitationCard } from '../src/components/EvidenceCitationCard';
 import { SourceCard } from '../src/components/SourceCard';
@@ -940,5 +943,84 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
     // Live verification badges
     expect(html).toContain('Exact Match Verified');
     expect(html).toContain('Quotation verified against captured source');
+  });
+
+  // 28. Claim Numbering Consistency Between UI and Clipboard
+  it('28. Claim numbering consistency: accurately numbers Claim #3 in clipboard copy text when Claim #1 and #2 precede it', () => {
+    const multiClaimResponse: InvestigationResponse = {
+      ...mockCompletedResponse,
+      claims: [
+        {
+          id: 'c1',
+          claimText: 'First accurate claim premise.',
+          factualStatus: 'FACTUALLY_ACCURATE',
+          framingStatus: 'ACCURATELY_FRAMED',
+        },
+        {
+          id: 'c2',
+          claimText: 'Second unverifiable claim premise.',
+          factualStatus: 'UNVERIFIABLE',
+          framingStatus: 'UNDETERMINED',
+        },
+        {
+          id: 'c3',
+          claimText: 'Third contradictory directional claim assertion.',
+          factualStatus: 'FACTUALLY_INACCURATE',
+          framingStatus: 'UNDETERMINED',
+          contextNotes:
+            'Internal numerical contradiction: Values indicate an increase of 190M (+15.70%), which contradicts the asserted decrease.',
+        },
+      ],
+    };
+
+    const html = renderToString(
+      React.createElement(InvestigationSummary, {
+        response: multiClaimResponse,
+        onReset: () => {},
+      }),
+    );
+
+    // Visual report cards must display Claim #1, Claim #2, and Claim #3
+    expect(html).toContain('Claim #1');
+    expect(html).toContain('Claim #2');
+    expect(html).toContain('Claim #3');
+
+    // Actual production clipboard formatter must use original 1-based index (Claim #3), NOT filtered index (Claim #1)
+    const clipboardText = formatInvestigationSummaryText(multiClaimResponse);
+
+    expect(clipboardText).toContain('Claim Contradiction Note: Claim #3');
+    expect(clipboardText).not.toContain('Claim Contradiction Note: Claim #1');
+  });
+
+  // 29. NO_OMISSION_OBSERVED is presented with sample bounds
+  it('29. NO_OMISSION_OBSERVED: presents sample observation bounds without implying exhaustive framing completeness', () => {
+    const noOmissionResponse: InvestigationResponse = {
+      ...mockCompletedResponse,
+      statementFraming: {
+        id: 'f-sample-1',
+        statement: 'Sample statement evaluated for omissions',
+        proposedFraming: 'ACCURATELY_FRAMED',
+        materialImplication: 'No omissions found within sample.',
+        evidenceOutcome: 'NO_OMISSION_OBSERVED',
+        supportingSourceIds: [mockSource.id],
+        contextualSourceIds: [mockSource.id],
+        verifiedSpans: [],
+        framingClassification: 'ACCURATELY_FRAMED',
+        explanation: 'No material omission was observed in sample.',
+        isVerified: false,
+      },
+    };
+
+    const html = renderToString(
+      React.createElement(InvestigationSummary, {
+        response: noOmissionResponse,
+        onReset: () => {},
+      }),
+    );
+    const clipboardText = formatInvestigationSummaryText(noOmissionResponse);
+
+    expect(html).toContain('No Omission Observed');
+    expect(html).toContain('Limited observation over evaluated sample');
+    expect(clipboardText).toContain('not an exhaustive guarantee of complete framing');
   });
 });

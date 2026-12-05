@@ -280,12 +280,18 @@ export class InvestigationPipeline {
     // Stage 4: Source Discovery
     const discoveryStage = new SourceDiscoveryStage(this.llmProvider, this.searchProvider);
     const { candidates } = await recordStage('SOURCE_DISCOVERY', async () =>
-      discoveryStage.executeStage({
-        claimIds: claims.map((c) => c.id),
-        claims,
-        statement: document.rawContent,
-        maxCandidatesPerClaim: this.maxCandidatesPerClaim,
-      }),
+      discoveryStage.executeStage(
+        {
+          claimIds: claims.map((c) => c.id),
+          claims,
+          statement: document.rawContent,
+          maxCandidatesPerClaim: this.maxCandidatesPerClaim,
+        },
+        {
+          signal: runOptions.signal,
+          deadlineEpochMs: runOptions.deadlineMs ? startEpoch + runOptions.deadlineMs : undefined,
+        },
+      ),
     );
 
     // Stage 5: Evidence Collection

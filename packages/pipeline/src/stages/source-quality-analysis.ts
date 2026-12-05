@@ -96,118 +96,139 @@ export const INSTITUTIONAL_AUTHORITY_REGISTRY: Record<string, InstitutionalAutho
   },
 };
 
+export function isAuthoritativeTrustTier(tier?: SourceTrustTier): boolean {
+  return (
+    tier === 'PRIMARY_OFFICIAL' ||
+    tier === 'PEER_REVIEWED_ACADEMIC' ||
+    tier === 'ESTABLISHED_RESEARCH_ORGANIZATION' ||
+    tier === 'REPUTABLE_NEWS_AGENCY'
+  );
+}
+
+export function classifyUrlTrustTier(url: string): {
+  trustTier: SourceTrustTier;
+  domainVerification: DomainVerificationStatus;
+  hasEditorialProcess: boolean;
+} {
+  let trustTier: SourceTrustTier = 'UNKNOWN_UNVERIFIED';
+  let domainVerification: DomainVerificationStatus = 'UNVERIFIED_THIRD_PARTY';
+  let hasEditorialProcess = false;
+
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+
+    // Check curated institutional authority registry first
+    const instMatch = Object.values(INSTITUTIONAL_AUTHORITY_REGISTRY).find((entry) =>
+      matchesDomain(host, entry.hostname),
+    );
+
+    // Explicitly guard against third-party census aggregators/scrapers claiming official status
+    const isThirdPartyCensusAggregator =
+      matchesDomain(host, 'census2011.co.in') ||
+      matchesDomain(host, 'indiacensus.net') ||
+      (host.includes('census') &&
+        !host.endsWith('.gov') &&
+        !matchesDomain(host, 'gov.in') &&
+        !matchesDomain(host, 'nic.in') &&
+        !matchesDomain(host, 'gov.uk'));
+
+    if (isThirdPartyCensusAggregator) {
+      trustTier = 'UNKNOWN_UNVERIFIED';
+      domainVerification = 'UNVERIFIED_THIRD_PARTY';
+      hasEditorialProcess = false;
+    } else if (instMatch) {
+      trustTier = instMatch.trustTier;
+      domainVerification = instMatch.domainVerification;
+      hasEditorialProcess = true;
+    } else if (
+      host === 'gov' ||
+      host.endsWith('.gov') ||
+      host === 'mil' ||
+      host.endsWith('.mil') ||
+      host === 'int' ||
+      host.endsWith('.int') ||
+      matchesDomain(host, 'gov.uk') ||
+      matchesDomain(host, 'gov.ie') ||
+      matchesDomain(host, 'gov.in') ||
+      matchesDomain(host, 'nic.in') ||
+      matchesDomain(host, 'gouv.fr') ||
+      matchesDomain(host, 'nhs.uk') ||
+      matchesDomain(host, 'un.org')
+    ) {
+      trustTier = 'PRIMARY_OFFICIAL';
+      domainVerification = 'OFFICIAL_DOMAIN';
+      hasEditorialProcess = true;
+    } else if (host === 'edu' || host.endsWith('.edu') || matchesDomain(host, 'nature.com')) {
+      trustTier = 'PEER_REVIEWED_ACADEMIC';
+      domainVerification = 'VERIFIED_OUTLET';
+      hasEditorialProcess = true;
+    } else if (
+      matchesDomain(host, 'ourworldindata.org') ||
+      matchesDomain(host, 'pewresearch.org')
+    ) {
+      trustTier = 'ESTABLISHED_RESEARCH_ORGANIZATION';
+      domainVerification = 'VERIFIED_OUTLET';
+      hasEditorialProcess = true;
+    } else if (matchesDomain(host, 'arxiv.org')) {
+      // arXiv hosts scientific preprints prior to formal peer review; verified platform but lacks peer-reviewed certification
+      trustTier = 'SECONDARY_REPORTING';
+      domainVerification = 'UNVERIFIED_THIRD_PARTY';
+      hasEditorialProcess = false;
+    } else if (
+      matchesDomain(host, 'reuters.com') ||
+      matchesDomain(host, 'apnews.com') ||
+      matchesDomain(host, 'bbc.com') ||
+      matchesDomain(host, 'bbc.co.uk') ||
+      matchesDomain(host, 'nytimes.com') ||
+      matchesDomain(host, 'washingtonpost.com')
+    ) {
+      trustTier = 'REPUTABLE_NEWS_AGENCY';
+      domainVerification = 'VERIFIED_OUTLET';
+      hasEditorialProcess = true;
+    } else if (matchesDomain(host, 'wikipedia.org') || matchesDomain(host, 'britannica.com')) {
+      trustTier = 'SECONDARY_REPORTING';
+      domainVerification = 'VERIFIED_OUTLET';
+      hasEditorialProcess = true;
+    } else if (
+      matchesDomain(host, 'twitter.com') ||
+      matchesDomain(host, 'x.com') ||
+      matchesDomain(host, 'reddit.com') ||
+      matchesDomain(host, 'medium.com') ||
+      matchesDomain(host, 'substack.com') ||
+      matchesDomain(host, 'blogspot.com') ||
+      matchesDomain(host, 'wordpress.com') ||
+      matchesDomain(host, 'facebook.com') ||
+      matchesDomain(host, 'instagram.com') ||
+      matchesDomain(host, 'linkedin.com') ||
+      matchesDomain(host, 'tiktok.com') ||
+      matchesDomain(host, 'youtube.com')
+    ) {
+      trustTier = 'SELF_PUBLISHED_OR_SOCIAL';
+      domainVerification = 'UNVERIFIED_THIRD_PARTY';
+      hasEditorialProcess = false;
+    } else {
+      trustTier = 'UNKNOWN_UNVERIFIED';
+      domainVerification = 'UNVERIFIED_THIRD_PARTY';
+      hasEditorialProcess = false;
+    }
+  } catch {
+    trustTier = 'UNKNOWN_UNVERIFIED';
+    domainVerification = 'UNVERIFIED_THIRD_PARTY';
+  }
+
+  return { trustTier, domainVerification, hasEditorialProcess };
+}
+
 export class SourceQualityAnalysisStage implements ISourceQualityAnalyzer {
   async executeStage(input: SourceQualityAnalysisInput): Promise<SourceQualityAnalysisOutput> {
     const lineageRecords: SourceLineage[] = [];
     const qualityClassifications: SourceQualityClassification[] = [];
 
     for (const source of input.sources) {
-      let trustTier: SourceTrustTier = 'UNKNOWN_UNVERIFIED';
-      let domainVerification: DomainVerificationStatus = 'UNVERIFIED_THIRD_PARTY';
-      let hasEditorialProcess = false;
-
-      try {
-        const parsed = new URL(source.url);
-        const host = parsed.hostname.toLowerCase();
-
-        // Check curated institutional authority registry first
-        const instMatch = Object.values(INSTITUTIONAL_AUTHORITY_REGISTRY).find((entry) =>
-          matchesDomain(host, entry.hostname),
-        );
-
-        // Explicitly guard against third-party census aggregators/scrapers claiming official status
-        const isThirdPartyCensusAggregator =
-          matchesDomain(host, 'census2011.co.in') ||
-          matchesDomain(host, 'indiacensus.net') ||
-          (host.includes('census') &&
-            !host.endsWith('.gov') &&
-            !matchesDomain(host, 'gov.in') &&
-            !matchesDomain(host, 'nic.in') &&
-            !matchesDomain(host, 'gov.uk'));
-
-        if (isThirdPartyCensusAggregator) {
-          trustTier = 'UNKNOWN_UNVERIFIED';
-          domainVerification = 'UNVERIFIED_THIRD_PARTY';
-          hasEditorialProcess = false;
-        } else if (instMatch) {
-          trustTier = instMatch.trustTier;
-          domainVerification = instMatch.domainVerification;
-          hasEditorialProcess = true;
-        } else if (
-          host === 'gov' ||
-          host.endsWith('.gov') ||
-          host === 'mil' ||
-          host.endsWith('.mil') ||
-          host === 'int' ||
-          host.endsWith('.int') ||
-          matchesDomain(host, 'gov.uk') ||
-          matchesDomain(host, 'gov.ie') ||
-          matchesDomain(host, 'gov.in') ||
-          matchesDomain(host, 'nic.in') ||
-          matchesDomain(host, 'gouv.fr') ||
-          matchesDomain(host, 'nhs.uk') ||
-          matchesDomain(host, 'un.org')
-        ) {
-          trustTier = 'PRIMARY_OFFICIAL';
-          domainVerification = 'OFFICIAL_DOMAIN';
-          hasEditorialProcess = true;
-        } else if (host === 'edu' || host.endsWith('.edu') || matchesDomain(host, 'nature.com')) {
-          trustTier = 'PEER_REVIEWED_ACADEMIC';
-          domainVerification = 'VERIFIED_OUTLET';
-          hasEditorialProcess = true;
-        } else if (
-          matchesDomain(host, 'ourworldindata.org') ||
-          matchesDomain(host, 'pewresearch.org')
-        ) {
-          trustTier = 'ESTABLISHED_RESEARCH_ORGANIZATION';
-          domainVerification = 'VERIFIED_OUTLET';
-          hasEditorialProcess = true;
-        } else if (matchesDomain(host, 'arxiv.org')) {
-          // arXiv hosts scientific preprints prior to formal peer review; verified platform but lacks peer-reviewed certification
-          trustTier = 'SECONDARY_REPORTING';
-          domainVerification = 'UNVERIFIED_THIRD_PARTY';
-          hasEditorialProcess = false;
-        } else if (
-          matchesDomain(host, 'reuters.com') ||
-          matchesDomain(host, 'apnews.com') ||
-          matchesDomain(host, 'bbc.com') ||
-          matchesDomain(host, 'bbc.co.uk') ||
-          matchesDomain(host, 'nytimes.com') ||
-          matchesDomain(host, 'washingtonpost.com')
-        ) {
-          trustTier = 'REPUTABLE_NEWS_AGENCY';
-          domainVerification = 'VERIFIED_OUTLET';
-          hasEditorialProcess = true;
-        } else if (matchesDomain(host, 'wikipedia.org') || matchesDomain(host, 'britannica.com')) {
-          trustTier = 'SECONDARY_REPORTING';
-          domainVerification = 'VERIFIED_OUTLET';
-          hasEditorialProcess = true;
-        } else if (
-          matchesDomain(host, 'twitter.com') ||
-          matchesDomain(host, 'x.com') ||
-          matchesDomain(host, 'reddit.com') ||
-          matchesDomain(host, 'medium.com') ||
-          matchesDomain(host, 'substack.com') ||
-          matchesDomain(host, 'blogspot.com') ||
-          matchesDomain(host, 'wordpress.com') ||
-          matchesDomain(host, 'facebook.com') ||
-          matchesDomain(host, 'instagram.com') ||
-          matchesDomain(host, 'linkedin.com') ||
-          matchesDomain(host, 'tiktok.com') ||
-          matchesDomain(host, 'youtube.com')
-        ) {
-          trustTier = 'SELF_PUBLISHED_OR_SOCIAL';
-          domainVerification = 'UNVERIFIED_THIRD_PARTY';
-          hasEditorialProcess = false;
-        } else {
-          trustTier = 'UNKNOWN_UNVERIFIED';
-          domainVerification = 'UNVERIFIED_THIRD_PARTY';
-          hasEditorialProcess = false;
-        }
-      } catch {
-        trustTier = 'UNKNOWN_UNVERIFIED';
-        domainVerification = 'UNVERIFIED_THIRD_PARTY';
-      }
+      const { trustTier, domainVerification, hasEditorialProcess } = classifyUrlTrustTier(
+        source.url,
+      );
 
       const quality: SourceQualityClassification = {
         sourceId: source.id,

@@ -310,7 +310,7 @@ export const STATEMENT_FRAMING_OUTCOME_META: Record<
   NO_OMISSION_OBSERVED: {
     label: 'No Omission Observed',
     description:
-      'No material omission or framing distortion was observed within the evaluated sample of contextual evidence.',
+      'No material omission or framing distortion was observed within the evaluated sample of contextual evidence (limited observation over evaluated sample; does not guarantee exhaustive or complete framing accuracy).',
   },
   SOURCE_UNREACHABLE: {
     label: 'Source Unreachable',
@@ -344,7 +344,7 @@ export const STATEMENT_FRAMING_OUTCOME_META: Record<
   CRYPTOGRAPHICALLY_VERIFIED: {
     label: 'Cryptographically Verified',
     description:
-      'Contextual evidence quotation was verified character-by-character against immutable snapshot SHA-256 hash.',
+      'Contextual evidence quotation was verified character-by-character against immutable snapshot SHA-256 hash (verifies quotation accuracy in captured snapshot, not cryptographic proof of semantic truth).',
   },
   PREMISE_INACCURATE: {
     label: 'Premise Inaccurate',

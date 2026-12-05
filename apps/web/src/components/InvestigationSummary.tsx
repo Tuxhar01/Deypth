@@ -17,6 +17,75 @@ export interface InvestigationSummaryProps {
   onReset: () => void;
 }
 
+/**
+ * Formats an investigation result into a canonical clipboard summary string,
+ * ensuring claim indices match the 1-based numbering rendered in the UI.
+ */
+export function formatInvestigationSummaryText(response: InvestigationResponse): string {
+  const durationSec = (response.durationMs / 1000).toFixed(1);
+  const primaryClaim = response.claims[0];
+  const accurateCount = response.claims.filter(
+    (c) => c.factualStatus === 'FACTUALLY_ACCURATE',
+  ).length;
+  const inaccurateCount = response.claims.filter(
+    (c) => c.factualStatus === 'FACTUALLY_INACCURATE',
+  ).length;
+  const unverifiableCount = response.claims.filter(
+    (c) => c.factualStatus === 'UNVERIFIABLE',
+  ).length;
+
+  return [
+    `DEYPTH INVESTIGATION REPORT`,
+    `Generated: ${response.generatedAt}`,
+    `Submitted Statement: "${response.submittedText}"`,
+    `Status: ${response.status}`,
+    `Extracted Claims: ${response.claims.length}`,
+    response.claims.length > 1
+      ? `Claim Findings: ${accurateCount} accurate, ${inaccurateCount} inaccurate, ${unverifiableCount} unverifiable`
+      : `Claim Finding: ${primaryClaim?.factualStatus ?? 'N/A'}`,
+    `Sources Retrieved: ${response.sources.length}`,
+    response.evidenceCoverage
+      ? `Evidence Coverage: ${response.evidenceCoverage.evaluatedSources}/${response.evidenceCoverage.atomicSourcesCount ?? response.evidenceCoverage.totalDiscoveredSources} atomic sources evaluated (${response.evidenceCoverage.skippedComparisons} comparisons omitted; ${response.sources.length} total retrieved)`
+      : `Evidence Coverage: ${response.sources.length}/${response.sources.length} sources evaluated`,
+    `Verified Citations: ${response.citations.length}`,
+    `Evidence Sufficient: ${response.hasSufficientEvidence ? (response.evidenceCoverage?.isBudgetExhausted ? 'Yes (Partial Coverage — Budget Capped)' : 'Yes') : 'No'}`,
+    `Duration: ${durationSec}s`,
+    `Model: ${response.modelProvenance.actualModel}`,
+    `Summary: ${response.summary}`,
+    response.statementFraming
+      ? `Statement Framing: ${response.statementFraming.framingClassification} (Evidence Outcome: ${response.statementFraming.evidenceOutcome} — ${
+          response.statementFraming.evidenceOutcome === 'NO_OMISSION_OBSERVED'
+            ? 'No material omission or framing distortion was observed within the evaluated sample of contextual evidence (sample observation; not an exhaustive guarantee of complete framing)'
+            : response.statementFraming.evidenceOutcome === 'CRYPTOGRAPHICALLY_VERIFIED'
+              ? `${response.statementFraming.explanation} [Quotation verified against captured snapshot text; proves snapshot containment, not semantic truth]`
+              : response.statementFraming.explanation
+        })${
+          response.statementFraming.proposedFraming !==
+          response.statementFraming.framingClassification
+            ? ` [Proposed Category: ${response.statementFraming.proposedFraming} — unconfirmed]`
+            : ''
+        }`
+      : '',
+    response.statementFraming?.missingContext
+      ? response.statementFraming.isVerified &&
+        response.statementFraming.semanticSupportVerified &&
+        response.statementFraming.framingClassification !== 'UNDETERMINED'
+        ? `Substantiated Missing Context: ${response.statementFraming.missingContext}`
+        : `Proposed Missing Context (Unsubstantiated): ${response.statementFraming.missingContext} [Not substantiated by eligible evidence]`
+      : '',
+    ...response.claims.flatMap((c, idx) =>
+      c.contextNotes?.toLowerCase().includes('internal numerical contradiction')
+        ? [
+            `Claim Contradiction Note: Claim #${idx + 1} (${c.claimText.slice(0, 50)}...): Evaluated via internal mathematical reasoning (no external citations required)`,
+          ]
+        : [],
+    ),
+    response.uncertaintyNotes ? `Uncertainty Notes: ${response.uncertaintyNotes}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
 export function InvestigationSummary({ response, onReset }: InvestigationSummaryProps) {
   const [copied, setCopied] = useState(false);
 
@@ -61,53 +130,7 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
 
   const handleCopySummary = async () => {
     try {
-      const textToCopy = [
-        `DEYPTH INVESTIGATION REPORT`,
-        `Generated: ${response.generatedAt}`,
-        `Submitted Statement: "${response.submittedText}"`,
-        `Status: ${response.status}`,
-        `Extracted Claims: ${response.claims.length}`,
-        response.claims.length > 1
-          ? `Claim Findings: ${accurateCount} accurate, ${inaccurateCount} inaccurate, ${unverifiableCount} unverifiable`
-          : `Claim Finding: ${primaryClaim?.factualStatus ?? 'N/A'}`,
-        `Sources Retrieved: ${response.sources.length}`,
-        response.evidenceCoverage
-          ? `Evidence Coverage: ${response.evidenceCoverage.evaluatedSources}/${response.evidenceCoverage.atomicSourcesCount ?? response.evidenceCoverage.totalDiscoveredSources} atomic sources evaluated (${response.evidenceCoverage.skippedComparisons} comparisons omitted; ${response.sources.length} total retrieved)`
-          : `Evidence Coverage: ${response.sources.length}/${response.sources.length} sources evaluated`,
-        `Verified Citations: ${response.citations.length}`,
-        `Evidence Sufficient: ${response.hasSufficientEvidence ? (response.evidenceCoverage?.isBudgetExhausted ? 'Yes (Partial Coverage — Budget Capped)' : 'Yes') : 'No'}`,
-        `Duration: ${durationSec}s`,
-        `Model: ${response.modelProvenance.actualModel}`,
-        `Summary: ${response.summary}`,
-        response.statementFraming
-          ? `Statement Framing: ${response.statementFraming.framingClassification} (Evidence Outcome: ${response.statementFraming.evidenceOutcome} — ${
-              response.statementFraming.evidenceOutcome === 'NO_OMISSION_OBSERVED'
-                ? 'No material omission or framing distortion was observed within the evaluated sample of contextual evidence'
-                : response.statementFraming.explanation
-            })${
-              response.statementFraming.proposedFraming !==
-              response.statementFraming.framingClassification
-                ? ` [Proposed Category: ${response.statementFraming.proposedFraming} — unconfirmed]`
-                : ''
-            }`
-          : '',
-        response.statementFraming?.missingContext
-          ? response.statementFraming.isVerified &&
-            response.statementFraming.semanticSupportVerified &&
-            response.statementFraming.framingClassification !== 'UNDETERMINED'
-            ? `Substantiated Missing Context: ${response.statementFraming.missingContext}`
-            : `Proposed Missing Context (Unsubstantiated): ${response.statementFraming.missingContext} [Not substantiated by eligible evidence]`
-          : '',
-        ...response.claims
-          .filter((c) => c.contextNotes?.toLowerCase().includes('internal numerical contradiction'))
-          .map(
-            (c, i) =>
-              `Claim Contradiction Note: Claim #${i + 1} (${c.claimText.slice(0, 50)}...): Evaluated via internal mathematical reasoning (no external citations required)`,
-          ),
-        response.uncertaintyNotes ? `Uncertainty Notes: ${response.uncertaintyNotes}` : '',
-      ]
-        .filter(Boolean)
-        .join('\n');
+      const textToCopy = formatInvestigationSummaryText(response);
 
       await navigator.clipboard.writeText(textToCopy);
       setCopied(true);
@@ -299,7 +322,7 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
                       title={
                         response.isDemoExample
                           ? 'Passage verified within deterministic offline fixture'
-                          : 'Quotation verified deterministically against captured source snapshot using SHA-256'
+                          : 'Quotation verified deterministically against captured source snapshot using SHA-256 (proves snapshot text containment, not semantic truth)'
                       }
                     >
                       {response.isDemoExample &&
@@ -321,6 +344,14 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
                   <span className="hierarchy-sublabel">Framing Assessment &amp; Explanation:</span>
                   <p className="statement-framing-explanation">
                     {response.statementFraming.explanation}
+                    {response.statementFraming.evidenceOutcome === 'NO_OMISSION_OBSERVED' &&
+                      !response.statementFraming.explanation
+                        .toLowerCase()
+                        .includes('not an exhaustive') &&
+                      !response.statementFraming.explanation
+                        .toLowerCase()
+                        .includes('does not guarantee') &&
+                      ' (Limited observation over evaluated sample; does not guarantee exhaustive or complete framing accuracy.)'}
                   </p>
                 </div>
 

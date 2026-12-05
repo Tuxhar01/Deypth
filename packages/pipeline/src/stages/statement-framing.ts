@@ -517,6 +517,7 @@ export class StatementFramingStage {
     // 2. Check if all underlying factual claims are completely unverified
     const allUnverifiable =
       input.claims.length > 0 &&
+      input.verifications &&
       input.verifications.length > 0 &&
       input.verifications.every((v) => !v.status.includes('VERIFIED'));
 
@@ -549,19 +550,55 @@ export class StatementFramingStage {
     );
 
     if (factuallyInaccurateClaims.length > 0) {
-      const inaccurateTexts = factuallyInaccurateClaims.map((c) => `"${c.claimText}"`).join(', ');
+      const contradictionClaims = factuallyInaccurateClaims.filter(
+        (c) =>
+          c.contextNotes?.toLowerCase().includes('internal numerical contradiction') ||
+          c.contextNotes?.toLowerCase().includes('internal contradiction'),
+      );
+      const externallyRefutedClaims = factuallyInaccurateClaims.filter(
+        (c) =>
+          !c.contextNotes?.toLowerCase().includes('internal numerical contradiction') &&
+          !c.contextNotes?.toLowerCase().includes('internal contradiction'),
+      );
+
+      let materialImplication: string;
+      let explanation: string;
+
+      if (contradictionClaims.length > 0 && externallyRefutedClaims.length === 0) {
+        const contradictionDetails = contradictionClaims
+          .map((c) =>
+            c.contextNotes ? `"${c.claimText}" (${c.contextNotes})` : `"${c.claimText}"`,
+          )
+          .join('; ');
+        materialImplication = `Atomic subclaim(s) contain internal mathematical contradiction(s) evaluated via internal numerical reasoning without external refutation (${contradictionDetails}).`;
+        explanation = `Statement framing analysis deferred because one or more atomic factual claims contain an internal mathematical contradiction (${contradictionDetails}); factual inaccuracy takes precedence.`;
+      } else if (contradictionClaims.length > 0 && externallyRefutedClaims.length > 0) {
+        const refutedTexts = externallyRefutedClaims.map((c) => `"${c.claimText}"`).join(', ');
+        const contradictionDetails = contradictionClaims
+          .map((c) =>
+            c.contextNotes ? `"${c.claimText}" (${c.contextNotes})` : `"${c.claimText}"`,
+          )
+          .join('; ');
+        materialImplication = `Atomic subclaim(s) refuted by evidence (${refutedTexts}) and contain internal mathematical contradiction(s) (${contradictionDetails}).`;
+        explanation = `Statement framing analysis deferred because atomic subclaim(s) are refuted by evidence (${refutedTexts}) and contain an internal mathematical contradiction (${contradictionDetails}); factual inaccuracy takes precedence.`;
+      } else {
+        const inaccurateTexts = externallyRefutedClaims.map((c) => `"${c.claimText}"`).join(', ');
+        materialImplication = `Atomic subclaim(s) were refuted by evidence (${inaccurateTexts}).`;
+        explanation = `Statement framing analysis deferred because one or more atomic factual claims are refuted by evidence (${inaccurateTexts}); factual inaccuracy takes precedence.`;
+      }
+
       const assessment: StatementFramingAssessment = {
         id: assessmentId,
         statement: input.statement,
         documentId: input.documentId,
         proposedFraming: 'UNDETERMINED',
-        materialImplication: `Atomic subclaim(s) were refuted by evidence (${inaccurateTexts}).`,
+        materialImplication,
         evidenceOutcome: 'PREMISE_INACCURATE',
         supportingSourceIds,
         contextualSourceIds: [],
         verifiedSpans: [],
         framingClassification: 'UNDETERMINED',
-        explanation: `Statement framing analysis deferred because one or more atomic factual claims are refuted by evidence (${inaccurateTexts}); factual inaccuracy takes precedence.`,
+        explanation,
         isVerified: false,
         semanticSupportVerified: false,
         contextualCoverageStatus: 'NONE',
