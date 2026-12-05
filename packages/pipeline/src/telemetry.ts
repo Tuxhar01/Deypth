@@ -1,3 +1,4 @@
+import type { RoutingTelemetry, SearchRoutingTelemetry } from '@ghostwriter/providers';
 import type {
   ClaimSourceComparisonMetrics,
   EvidenceCollectionMetrics,
@@ -39,6 +40,8 @@ export interface InvestigationTelemetry {
   };
   discovery?: SourceDiscoveryMetrics;
   evidenceCollection?: EvidenceCollectionMetrics;
+  /** Model and search routing counts. Provider and model ids and counts only. */
+  routing?: { llm?: RoutingTelemetry; search?: SearchRoutingTelemetry };
   comparisons: {
     sources: number;
     attempted: number;
@@ -46,6 +49,8 @@ export interface InvestigationTelemetry {
     failed: number;
     skipped: number;
     deadlineSkipped: number;
+    timeReservedSkipped: number;
+    rateWindowSkipped: number;
     budgetSkipped: number;
     failuresByCategory: Record<string, number>;
   };
@@ -54,6 +59,8 @@ export interface InvestigationTelemetry {
     remainingRequestBudgetAtStart?: number;
     remainingTimeMsAtStart?: number;
     outcome?: StatementFramingEvidenceOutcome;
+    /** True when deterministic analysis released the capacity held for framing. */
+    reservationsReleased?: boolean;
   };
   technicalNoticeCodes: string[];
   finalStatus: InvestigationOutcomeStatus;
@@ -115,6 +122,7 @@ export function buildInvestigationTelemetry(params: {
   evidenceCollection?: EvidenceCollectionMetrics;
   comparison?: ClaimSourceComparisonMetrics;
   framing: InvestigationTelemetry['framing'];
+  routing?: InvestigationTelemetry['routing'];
   technicalNotices: TechnicalNotice[];
   finalStatus: InvestigationOutcomeStatus;
   deploymentCommit?: string;
@@ -154,6 +162,7 @@ export function buildInvestigationTelemetry(params: {
     },
     ...(params.discovery ? { discovery: params.discovery } : {}),
     ...(params.evidenceCollection ? { evidenceCollection: params.evidenceCollection } : {}),
+    ...(params.routing ? { routing: params.routing } : {}),
     comparisons: {
       sources: cmp?.totalSources ?? 0,
       attempted: cmp?.attemptedComparisons ?? 0,
@@ -161,6 +170,8 @@ export function buildInvestigationTelemetry(params: {
       failed: cmp?.failedComparisons ?? 0,
       skipped: cmp?.skippedComparisons ?? 0,
       deadlineSkipped: cmp?.deadlineSkippedCount ?? 0,
+      timeReservedSkipped: cmp?.timeReservedSkippedCount ?? 0,
+      rateWindowSkipped: cmp?.rateWindowSkippedCount ?? 0,
       budgetSkipped: cmp?.budgetSkippedCount ?? 0,
       failuresByCategory,
     },

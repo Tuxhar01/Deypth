@@ -31,6 +31,9 @@ Internal contradictions are computed deterministically from submitted values and
 - A different domain or publisher does not establish independence. Domain diversity is a scheduling heuristic.
 - Canonical links, hyperlinks, attribution statements and text overlap are signals. They withhold corroboration credit. They must not be treated as confirmed editorial dependence, and their absence does not prove independence.
 - Framing and material-omission eligibility is stricter: only established sources.
+- Official hosts are recognised only by whole-label suffix match against a curated list of registry-restricted government suffixes (`policy/official-sources.ts`). A host that merely looks governmental is not official. Recognition says who published a page, not that it is correct.
+- Scheduling priority (`candidateSchedulingPriority`) decides what to fetch first. It grants no authority.
+- A claim decided only by an internal numerical contradiction skips atomic comparisons. Contextual sources are still compared.
 - Never weaken evidence requirements to force a verdict. Never force a demo verdict.
 
 ## Framing

@@ -5,7 +5,16 @@ import {
   GeminiAuthError,
   GeminiRateLimitError,
   InvestigationTimeoutError,
+  ConfidentialityBlockedError,
   MalformedModelOutputError,
+  ModelOutputSchemaError,
+  NoQualifiedProviderError,
+  ProviderAuthError,
+  ProviderPaymentRequiredError,
+  ProviderRateLimitError,
+  ProvidersExhaustedError,
+  ProviderQuotaExhaustedError,
+  RateWindowWaitError,
   SearchAuthError,
 } from './errors';
 
@@ -21,6 +30,11 @@ export const PROVIDER_FAILURE_CATEGORIES = [
   'DEADLINE_RESERVED',
   'BUDGET_EXHAUSTED',
   'DEADLINE_EXHAUSTED',
+  'RATE_WINDOW_WAIT',
+  'QUOTA_EXHAUSTED',
+  'PROVIDERS_EXHAUSTED',
+  'NO_QUALIFIED_PROVIDER',
+  'CONFIDENTIALITY_BLOCKED',
   'CANCELLED',
   'AUTHENTICATION',
   'RATE_LIMITED',
@@ -36,6 +50,7 @@ export const PROVIDER_CAUSED_FAILURE_CATEGORIES: ReadonlySet<ProviderFailureCate
   'REQUEST_TIMEOUT',
   'INVALID_MODEL_OUTPUT',
   'PROVIDER_UNAVAILABLE',
+  'PROVIDERS_EXHAUSTED',
 ]);
 
 export function isProviderCausedFailure(category: ProviderFailureCategory): boolean {
@@ -50,8 +65,22 @@ export function classifyProviderFailure(err: unknown): ProviderFailureCategory {
   if (err instanceof FramingTimeReservedError) return 'DEADLINE_RESERVED';
   if (err instanceof BudgetReservedError) return 'BUDGET_RESERVED';
   if (err instanceof BudgetExhaustedError) return 'BUDGET_EXHAUSTED';
+  if (err instanceof RateWindowWaitError) return 'RATE_WINDOW_WAIT';
+  if (err instanceof ProviderQuotaExhaustedError) return 'QUOTA_EXHAUSTED';
   if (err instanceof InvestigationTimeoutError) return 'DEADLINE_EXHAUSTED';
-  if (err instanceof GeminiAuthError || err instanceof SearchAuthError) return 'AUTHENTICATION';
+  if (err instanceof ConfidentialityBlockedError) return 'CONFIDENTIALITY_BLOCKED';
+  if (err instanceof NoQualifiedProviderError) return 'NO_QUALIFIED_PROVIDER';
+  if (err instanceof ProvidersExhaustedError) return 'PROVIDERS_EXHAUSTED';
+  if (err instanceof ProviderPaymentRequiredError) return 'QUOTA_EXHAUSTED';
+  if (err instanceof ProviderRateLimitError) return 'RATE_LIMITED';
+  if (err instanceof ModelOutputSchemaError) return 'INVALID_MODEL_OUTPUT';
+  if (
+    err instanceof GeminiAuthError ||
+    err instanceof SearchAuthError ||
+    err instanceof ProviderAuthError
+  ) {
+    return 'AUTHENTICATION';
+  }
 
   const name = err instanceof Error ? err.name : '';
   const message = err instanceof Error ? err.message : String(err);

@@ -426,7 +426,9 @@ describe('Phase 5A: framing keeps its wall-clock window and reports are never lo
     expect(result.comparisonMetrics?.deadlineSkippedCount ?? 0).toBeGreaterThan(0);
     expect(result.comparisonMetrics?.failedComparisons).toBe(0);
     expect(result.comparisonMetrics?.successfulComparisons).toBeGreaterThan(0);
-    expect(result.technicalNotices?.map((n) => n.code)).toContain('DEADLINE_EXHAUSTED');
+    // Reservation-driven skips are TIME_RESERVED. They are not an exhausted deadline.
+    expect(result.technicalNotices?.map((n) => n.code)).toContain('TIME_RESERVED');
+    expect(result.technicalNotices?.map((n) => n.code)).not.toContain('DEADLINE_EXHAUSTED');
     expect(result.technicalNotices?.map((n) => n.code)).not.toContain('PROVIDER_UNAVAILABLE');
 
     // Framing still received a model call with time left, and its outcome is not a timeout

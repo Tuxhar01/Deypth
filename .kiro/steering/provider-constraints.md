@@ -32,6 +32,11 @@ Confidential content may only reach services with a verified zero-retention, no-
 
 Fallback attempts count against the same investigation budget. Retries never consume capacity reserved for framing. Framing keeps protected request capacity and wall-clock time. Retry ownership is single: the coordinator retries and the inner provider does not.
 
-## Router design (Phase 5B)
+## Router (Phase 5B, built)
 
-Build on `routing-contracts.ts`: capability-aware chains, per-provider limiters, circuit breakers, structured-output validation, per-call provenance, and an explicit outcome when every provider is unavailable. Record provenance per call. Do not mix providers silently in a report.
+`providers/src/routing`: capability-aware chains, per-quota-group limiters, circuit breakers, Zod output validation with one counted repair, per-call provenance and an explicit `PROVIDERS_EXHAUSTED` outcome. A model serves a task only with a qualification record for its exact provider, model, task and prompt version. Unknown policy fails closed for confidential content. Do not mix providers silently: the API reports `providersUsed`.
+
+- Qualification is activation. Configuring a key never activates a model. Only a reviewed record added to `LLM_QUALIFICATION_FILE` does.
+- Cloudflare models share one account limiter. Gemini limits are per model. OpenRouter accepts only `:free` model ids.
+- Thresholds in `evaluation/src/qualification.ts` are placeholders until calibrated. A passing run is a proposal.
+- Live evaluation and qualification need approval of `docs/live-qualification-plan.md`.

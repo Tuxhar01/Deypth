@@ -1,3 +1,4 @@
+import { LLM_TASKS } from '../llm-task-config';
 import { createHash } from 'node:crypto';
 import type {
   ProposedFramingCategory,
@@ -72,7 +73,11 @@ export function describeFramingFailure(
   deadlineNear: boolean,
 ): FramingFailureDescription {
   const keepsVerdicts = 'Atomic claim verdicts remain valid and evidence-grounded.';
-  if (category === 'RATE_LIMITED') {
+  if (
+    category === 'RATE_LIMITED' ||
+    category === 'RATE_WINDOW_WAIT' ||
+    category === 'QUOTA_EXHAUSTED'
+  ) {
     return {
       evidenceOutcome: 'PROVIDER_QUOTA_EXCEEDED',
       materialImplication:
@@ -886,7 +891,7 @@ INSTRUCTIONS:
       llmRes = await this.llmProvider.generateStructured<FramingLLMResponse>(
         prompt,
         schemaDescription,
-        { temperature: 0 },
+        { temperature: 0, ...LLM_TASKS.framing },
       );
     } catch (err: unknown) {
       // Fail closed on LLM provider errors. Cancellation is not a framing outcome: it stops the run.

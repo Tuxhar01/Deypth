@@ -209,3 +209,7 @@ If Render Free is unavailable, deploy to Railway Free Trial:
 3. **HTTP 429 `GLOBAL_ALLOWANCE_EXHAUSTED`**:
    - Cause: The container has reached 25 total investigations.
    - Solution: In Render Dashboard, click **Manual Deploy** $\rightarrow$ **Restart Service** to reset the allowance.
+
+## Phase 5B environment
+
+See `.env.example` for the full list. New variables are all optional: `SEARCH_FAILOVER`, `*_MONTHLY_LIMIT`, `LLM_ROUTER_ENABLED`, `GEMINI_FALLBACK_MODELS`, `CLOUDFLARE_*`, `GROQ_*`, `OPENROUTER_*`, `LLM_QUALIFICATION_FILE`, `CONFIDENTIAL_ROUTING_ENABLED`, `PASSAGE_MODE`, `PASSAGE_MAX_CHARS`. The deadline envelope is unchanged. With two or more search keys set (production has Serper and Tavily), search failover turns on at the next deploy. Set `SEARCH_FAILOVER=off` to keep a single provider.

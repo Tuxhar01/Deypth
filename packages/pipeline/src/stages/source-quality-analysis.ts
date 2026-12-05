@@ -9,6 +9,7 @@ import type {
   SourceTrustTier,
 } from '@ghostwriter/core';
 import { isEstablishedTier } from '../policy/evidence-policy';
+import { isOfficialGovernmentHost } from '../policy/official-sources';
 
 function matchesDomain(host: string, domain: string): boolean {
   return host === domain || host.endsWith('.' + domain);
@@ -127,11 +128,7 @@ export function classifyUrlTrustTier(url: string): {
     const isThirdPartyCensusAggregator =
       matchesDomain(host, 'census2011.co.in') ||
       matchesDomain(host, 'indiacensus.net') ||
-      (host.includes('census') &&
-        !host.endsWith('.gov') &&
-        !matchesDomain(host, 'gov.in') &&
-        !matchesDomain(host, 'nic.in') &&
-        !matchesDomain(host, 'gov.uk'));
+      (host.includes('census') && !isOfficialGovernmentHost(host));
 
     if (isThirdPartyCensusAggregator) {
       trustTier = 'UNKNOWN_UNVERIFIED';
@@ -141,21 +138,7 @@ export function classifyUrlTrustTier(url: string): {
       trustTier = instMatch.trustTier;
       domainVerification = instMatch.domainVerification;
       hasEditorialProcess = true;
-    } else if (
-      host === 'gov' ||
-      host.endsWith('.gov') ||
-      host === 'mil' ||
-      host.endsWith('.mil') ||
-      host === 'int' ||
-      host.endsWith('.int') ||
-      matchesDomain(host, 'gov.uk') ||
-      matchesDomain(host, 'gov.ie') ||
-      matchesDomain(host, 'gov.in') ||
-      matchesDomain(host, 'nic.in') ||
-      matchesDomain(host, 'gouv.fr') ||
-      matchesDomain(host, 'nhs.uk') ||
-      matchesDomain(host, 'un.org')
-    ) {
+    } else if (isOfficialGovernmentHost(host)) {
       trustTier = 'PRIMARY_OFFICIAL';
       domainVerification = 'OFFICIAL_DOMAIN';
       hasEditorialProcess = true;

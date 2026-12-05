@@ -9,165 +9,21 @@ import {
 } from './errors';
 import { DEFAULT_PRODUCTION_BUDGET_CONFIG, type ProductionBudgetConfig } from './config';
 import { classifyProviderFailure, type ProviderFailureCategory } from './failure-classification';
+import { ProviderQuotaLimiter, type ProviderQuotaLimiterOptions } from './quota-limiter';
 
 export { DEFAULT_PRODUCTION_BUDGET_CONFIG, type ProductionBudgetConfig };
 
 /** Per-call timeout applied when a caller supplies none and a deadline must still be enforced. */
 export const DEFAULT_LLM_CALL_TIMEOUT_MS = 25000;
 
-export interface SharedProviderLimiterOptions {
-  /** Maximum physical requests allowed within the rolling window. Optional. */
-  maxRequestsPerWindow?: number;
-  /** Duration of the rolling window in ms. Default: 60,000ms */
-  rollingWindowMs?: number;
-  /** Minimum delay in ms between consecutive physical request dispatches (pacing interval). Default: 250ms */
-  minIntervalMs?: number;
-}
+export type SharedProviderLimiterOptions = ProviderQuotaLimiterOptions;
 
 /**
- * Throws if waiting `waitMs` would cross the hard deadline (timeout) or the wall-clock window
- * reserved for statement framing (reservation skip). The two cases are different failures:
- * the first is an exhausted deadline, the second is an internal decision to protect framing.
+ * Process-wide shared rate limiter for LLM provider dispatches (single-instance Node.js).
+ * It keeps rolling-window grants, pacing, daily and token counts and the provider cooldown across
+ * investigations. It holds no investigation-local budget, cancellation or telemetry state.
  */
-function assertWaitFitsDeadline(
-  now: number,
-  waitMs: number,
-  deadlineMs: number | undefined,
-  reservedTailMs: number,
-  description: string,
-): void {
-  if (deadlineMs === undefined) return;
-  if (now + waitMs >= deadlineMs) {
-    throw new InvestigationTimeoutError(
-      `Investigation deadline would be exceeded waiting ${waitMs}ms for ${description}.`,
-    );
-  }
-  if (reservedTailMs > 0 && now + waitMs >= deadlineMs - reservedTailMs) {
-    throw new FramingTimeReservedError(
-      `Waiting ${waitMs}ms for ${description} would consume the wall-clock time reserved for statement framing.`,
-    );
-  }
-}
-
-/**
- * Process-wide shared rate limiter for LLM provider dispatches.
- * Intended for single-instance Node.js deployments.
- * Maintains rolling-window physical dispatch timestamps, inter-request pacing,
- * and global provider cooldown across sequential investigations.
- * Does NOT hold investigation-local budget, cancellation, or telemetry state.
- */
-export class SharedProviderLimiter {
-  private dispatchTimestamps: number[] = [];
-  private lastDispatchTime = 0;
-  private cooldownUntil = 0;
-  readonly maxRequestsPerWindow?: number;
-  readonly rollingWindowMs: number;
-  readonly minIntervalMs: number;
-
-  constructor(options: SharedProviderLimiterOptions = {}) {
-    this.maxRequestsPerWindow = options.maxRequestsPerWindow;
-    this.rollingWindowMs = Math.max(1000, options.rollingWindowMs ?? 60000);
-    this.minIntervalMs = Math.max(0, options.minIntervalMs ?? 250);
-  }
-
-  getTimestamps(): number[] {
-    const now = Date.now();
-    const windowStart = now - this.rollingWindowMs;
-    this.dispatchTimestamps = this.dispatchTimestamps.filter((t) => t > windowStart);
-    return [...this.dispatchTimestamps];
-  }
-
-  getCooldownUntil(): number {
-    return this.cooldownUntil;
-  }
-
-  setCooldown(untilMs: number): void {
-    if (untilMs > this.cooldownUntil) {
-      this.cooldownUntil = untilMs;
-    }
-  }
-
-  recordPhysicalDispatch(timestamp: number = Date.now()): void {
-    this.lastDispatchTime = timestamp;
-    this.dispatchTimestamps.push(timestamp);
-  }
-
-  async acquireDispatchPermission(params: {
-    deadlineMs?: number;
-    /** Tail of the deadline window this caller may not wait into (framing reserve). */
-    reservedTailMs?: number;
-    signal?: AbortSignal;
-    sleepFn: (ms: number) => Promise<void>;
-  }): Promise<{ rateLimitWaitMs: number; pacedWaitMs: number }> {
-    const { deadlineMs, signal, sleepFn } = params;
-    const reservedTailMs = Math.max(0, params.reservedTailMs ?? 0);
-    let rateLimitWaitMs = 0;
-    let pacedWaitMs = 0;
-
-    while (true) {
-      if (signal?.aborted) {
-        const err = new Error('Investigation cancelled while waiting for provider rate limiter');
-        err.name = 'AbortError';
-        throw err;
-      }
-
-      const now = Date.now();
-
-      // 1. Check provider-wide cooldown (e.g. from 429 Retry-After)
-      if (this.cooldownUntil > now) {
-        const cooldownWait = this.cooldownUntil - now;
-        assertWaitFitsDeadline(now, cooldownWait, deadlineMs, reservedTailMs, 'provider cooldown');
-        rateLimitWaitMs += cooldownWait;
-        await sleepFn(cooldownWait);
-        continue;
-      }
-
-      // 2. Enforce rolling-window limit if configured
-      if (this.maxRequestsPerWindow && this.maxRequestsPerWindow > 0) {
-        const windowStart = now - this.rollingWindowMs;
-        this.dispatchTimestamps = this.dispatchTimestamps.filter((t) => t > windowStart);
-
-        if (this.dispatchTimestamps.length >= this.maxRequestsPerWindow) {
-          const oldest = this.dispatchTimestamps[0]!;
-          const waitMs = oldest + this.rollingWindowMs - now + 5;
-          if (waitMs > 0) {
-            assertWaitFitsDeadline(
-              now,
-              waitMs,
-              deadlineMs,
-              reservedTailMs,
-              'rolling rate-limit window',
-            );
-            rateLimitWaitMs += waitMs;
-            await sleepFn(waitMs);
-            continue;
-          }
-        }
-      }
-
-      // 3. Enforce minInterval pacing between consecutive physical dispatches
-      if (this.minIntervalMs > 0 && this.lastDispatchTime > 0) {
-        const elapsed = now - this.lastDispatchTime;
-        if (elapsed < this.minIntervalMs) {
-          const paceDelay = this.minIntervalMs - elapsed;
-          assertWaitFitsDeadline(now, paceDelay, deadlineMs, reservedTailMs, 'request pacing');
-          pacedWaitMs += paceDelay;
-          await sleepFn(paceDelay);
-        }
-      }
-
-      // Both cooldown, rolling-window, and pacing satisfied
-      return { rateLimitWaitMs, pacedWaitMs };
-    }
-  }
-
-  resetForTesting(): void {
-    this.dispatchTimestamps = [];
-    this.lastDispatchTime = 0;
-    this.cooldownUntil = 0;
-  }
-}
-
+export class SharedProviderLimiter extends ProviderQuotaLimiter {}
 export interface ProviderBudgetCoordinatorOptions {
   /** Maximum number of concurrent requests executing simultaneously across the pipeline. Default: 2 */
   maxConcurrency?: number;
@@ -197,8 +53,14 @@ export interface ProviderBudgetCoordinatorOptions {
   maxRequestsPerWindow?: number;
   /** Duration of the rolling window in ms. Default: 60,000ms */
   rollingWindowMs?: number;
-  /** Shared process-wide provider rate limiter. Optional. If omitted, coordinator uses private pacing and rolling-window tracking. */
-  sharedLimiter?: SharedProviderLimiter;
+  /**
+   * Rolling-window slots that only framing-class requests may use, so other priorities cannot fill
+   * the provider window and starve framing. Clamped so other priorities keep at least one slot.
+   * Default 0 for direct constructions. Production wiring sets 1.
+   */
+  reservedFramingWindowSlots?: number;
+  /** Shared process-wide provider rate limiter. Optional. If omitted, the coordinator uses a private limiter with the same logic. */
+  sharedLimiter?: ProviderQuotaLimiter;
   /** Sleep function for testability with simulated time. */
   sleepFn?: (ms: number) => Promise<void>;
 }
@@ -260,15 +122,16 @@ export class ProviderBudgetCoordinator {
   readonly reservedForFraming: number;
   readonly maxRequestsPerWindow?: number;
   readonly rollingWindowMs: number;
-  readonly sharedLimiter?: SharedProviderLimiter;
+  readonly sharedLimiter?: ProviderQuotaLimiter;
+  readonly reservedFramingWindowSlots: number;
+  private readonly limiter: ProviderQuotaLimiter;
+  private framingReservationsReleased = false;
   readonly sleepFn: (ms: number) => Promise<void>;
   private isCustomSleep: boolean;
   private _deadlineMs?: number;
 
   private activeConcurrency = 0;
   private peakConcurrency = 0;
-  private lastDispatchTime = 0;
-  private dispatchTimestamps: number[] = [];
   private waitQueue: Array<() => void> = [];
 
   private telemetry: ProviderBudgetTelemetry = {
@@ -316,11 +179,42 @@ export class ProviderBudgetCoordinator {
     );
     this.maxRequestsPerWindow = options.maxRequestsPerWindow;
     this.rollingWindowMs = Math.max(1000, options.rollingWindowMs ?? 60000);
+    this.reservedFramingWindowSlots = Math.max(0, options.reservedFramingWindowSlots ?? 0);
     this.sharedLimiter = options.sharedLimiter;
+    this.limiter =
+      options.sharedLimiter ??
+      new ProviderQuotaLimiter({
+        maxRequestsPerWindow: this.maxRequestsPerWindow,
+        rollingWindowMs: this.rollingWindowMs,
+        minIntervalMs: this.minIntervalMs,
+      });
     this.isCustomSleep = Boolean(options.sleepFn);
     this.sleepFn = options.sleepFn ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   }
 
+  /** Request budget currently held back for framing. Zero once the reservation has been released. */
+  get effectiveReservedForFraming(): number {
+    return this.framingReservationsReleased ? 0 : this.reservedForFraming;
+  }
+
+  /**
+   * Releases the capacity held for statement framing: the request-budget reserve, the wall-clock
+   * tail and the rolling-window slot. Call it only when deterministic analysis has established that
+   * framing needs no model call, for example because a claim has an internal numerical contradiction.
+   * Idempotent. Never call it merely because time or budget is short.
+   */
+  releaseFramingReservations(): void {
+    this.framingReservationsReleased = true;
+  }
+
+  /** Re-arms the framing reservations at the start of a new investigation run. */
+  restoreFramingReservations(): void {
+    this.framingReservationsReleased = false;
+  }
+
+  get areFramingReservationsReleased(): boolean {
+    return this.framingReservationsReleased;
+  }
   get deadlineMs(): number | undefined {
     return this._deadlineMs;
   }
@@ -351,7 +245,7 @@ export class ProviderBudgetCoordinator {
   canAffordPreliminary(): boolean {
     if (this.maxTotalBudget === undefined) return true;
     const remaining = this.maxTotalBudget - this.telemetry.physicalAttempts;
-    return remaining > this.protectedComparisonBudget + this.reservedForFraming;
+    return remaining > this.protectedComparisonBudget + this.effectiveReservedForFraming;
   }
 
   /**
@@ -361,7 +255,7 @@ export class ProviderBudgetCoordinator {
   canAffordComparison(): boolean {
     if (this.maxTotalBudget === undefined) return true;
     const remaining = this.maxTotalBudget - this.telemetry.physicalAttempts;
-    return remaining > this.reservedForFraming;
+    return remaining > this.effectiveReservedForFraming;
   }
 
   /**
@@ -387,6 +281,7 @@ export class ProviderBudgetCoordinator {
   }
 
   private reservedTailMs(priority: RequestPriority): number {
+    if (this.framingReservationsReleased) return 0;
     return priority === 'FRAMING' || priority === 'CRITICAL' ? 0 : this.framingReserveMs;
   }
 
@@ -504,62 +399,6 @@ export class ProviderBudgetCoordinator {
     }
   }
 
-  private async enforceRollingWindow(
-    priority: RequestPriority,
-    signal?: AbortSignal,
-  ): Promise<void> {
-    if (!this.maxRequestsPerWindow || this.maxRequestsPerWindow <= 0) return;
-
-    while (true) {
-      if (signal?.aborted) {
-        const err = new Error('Investigation cancelled while waiting for rate limit window');
-        err.name = 'AbortError';
-        throw err;
-      }
-
-      const now = Date.now();
-      const windowStart = now - this.rollingWindowMs;
-      this.dispatchTimestamps = this.dispatchTimestamps.filter((t) => t > windowStart);
-
-      if (this.dispatchTimestamps.length < this.maxRequestsPerWindow) {
-        return;
-      }
-
-      const oldestTimestamp = this.dispatchTimestamps[0]!;
-      const waitMs = oldestTimestamp + this.rollingWindowMs - now + 5;
-
-      if (waitMs > 0) {
-        this.assertWaitFits(now, waitMs, priority, 'rolling rate-limit window');
-
-        this.telemetry.rateLimitWaitMs += waitMs;
-        this.telemetry.totalWaitTimeMs += waitMs;
-        await this.sleepWithAbort(waitMs, signal);
-      }
-    }
-  }
-
-  private assertWaitFits(
-    now: number,
-    waitMs: number,
-    priority: RequestPriority,
-    description: string,
-  ): void {
-    try {
-      assertWaitFitsDeadline(
-        now,
-        waitMs,
-        this._deadlineMs,
-        this.reservedTailMs(priority),
-        description,
-      );
-    } catch (err) {
-      if (err instanceof FramingTimeReservedError) {
-        this.telemetry.timeReservedSkips++;
-      }
-      throw err;
-    }
-  }
-
   private calculateDelay(attempt: number, retryDelayMs?: number | null): number {
     if (typeof retryDelayMs === 'number' && Number.isFinite(retryDelayMs)) {
       return Math.min(Math.max(retryDelayMs, 0), this.maxDelayMs);
@@ -589,17 +428,17 @@ export class ProviderBudgetCoordinator {
       const remaining = max - this.telemetry.physicalAttempts;
       if (
         priority === 'PRELIMINARY' &&
-        remaining <= this.protectedComparisonBudget + this.reservedForFraming
+        remaining <= this.protectedComparisonBudget + this.effectiveReservedForFraming
       ) {
         this.telemetry.budgetExclusions++;
         this.telemetry.blockedRequests++;
         throw new BudgetReservedError(
-          `Preliminary request skipped: remaining provider budget (${remaining}) is reserved to protect factual comparisons (${this.protectedComparisonBudget}) and framing synthesis (${this.reservedForFraming}).`,
+          `Preliminary request skipped: remaining provider budget (${remaining}) is reserved to protect factual comparisons (${this.protectedComparisonBudget}) and framing synthesis (${this.effectiveReservedForFraming}).`,
         );
       }
       if (
         (priority === 'NORMAL' || priority === 'COMPARISON') &&
-        remaining <= this.reservedForFraming
+        remaining <= this.effectiveReservedForFraming
       ) {
         this.telemetry.budgetExclusions++;
         this.telemetry.blockedRequests++;
@@ -634,6 +473,137 @@ export class ProviderBudgetCoordinator {
     this.telemetry.attemptOutcomes[outcome] = (this.telemetry.attemptOutcomes[outcome] ?? 0) + 1;
   }
 
+  private isFramingClass(priority: RequestPriority): boolean {
+    return priority === 'FRAMING' || priority === 'CRITICAL';
+  }
+
+  /** Waits for a limiter grant and folds the waits into telemetry. */
+  private async acquireGrant(
+    limiter: ProviderQuotaLimiter,
+    priority: RequestPriority,
+    signal?: AbortSignal,
+    estimatedTokens?: number,
+  ) {
+    try {
+      const grant = await limiter.acquire({
+        deadlineMs: this._deadlineMs,
+        reservedTailMs: this.reservedTailMs(priority),
+        signal,
+        sleepFn: (ms) => this.sleepWithAbort(ms, signal),
+        reservedWindowSlots: this.framingReservationsReleased ? 0 : this.reservedFramingWindowSlots,
+        mayUseReservedSlots: this.isFramingClass(priority),
+        estimatedTokens,
+      });
+      const waited = grant.rateLimitWaitMs + grant.pacedWaitMs;
+      if (waited > 0) {
+        this.telemetry.rateLimitWaitMs += waited;
+        this.telemetry.totalWaitTimeMs += waited;
+      }
+      return grant;
+    } catch (err) {
+      if (err instanceof FramingTimeReservedError) this.telemetry.timeReservedSkips++;
+      throw err;
+    }
+  }
+
+  /**
+   * Counts one logical operation (one caller request) for routers that dispatch each physical
+   * attempt themselves with dispatchOnce().
+   */
+  beginLogicalOperation(): void {
+    this.telemetry.logicalOperations++;
+  }
+
+  /** Records how a router-owned logical operation ended. */
+  endLogicalOperation(ok: boolean): void {
+    if (ok) {
+      this.telemetry.successfulOperations++;
+      this.telemetry.completedRequests = this.telemetry.successfulOperations;
+    } else {
+      this.telemetry.failedOperations++;
+      this.telemetry.failedRequests = this.telemetry.failedOperations;
+    }
+  }
+
+  /**
+   * Runs exactly one physical attempt: concurrency slot, limiter grant, atomic admission against
+   * the investigation budget and deadline, then the task. There is no retry loop. The caller (the
+   * provider router) owns retry and failover, so every physical attempt, including failover and
+   * schema-repair attempts, is counted here once and nested retry multiplication cannot occur.
+   * `limiter` selects the provider quota group for this attempt.
+   */
+  async dispatchOnce<T>(
+    task: () => Promise<T>,
+    priority: RequestPriority,
+    options: {
+      signal?: AbortSignal;
+      limiter?: ProviderQuotaLimiter;
+      estimatedTokens?: number;
+      /** Zero-based index of this attempt inside the logical operation. */
+      attempt?: number;
+      /** Called with the failure category after a failed attempt, before the error is rethrown. */
+      onFailure?: (err: unknown, category: ProviderFailureCategory) => void;
+    } = {},
+  ): Promise<T> {
+    const { signal } = options;
+    const attempt = options.attempt ?? 0;
+    if (signal?.aborted) {
+      this.telemetry.cancelledOperations++;
+      const err = new Error('Investigation cancelled before request execution');
+      err.name = 'AbortError';
+      throw err;
+    }
+    this.admitDispatch(priority, attempt);
+    try {
+      await this.acquireSlot(signal);
+    } catch (err) {
+      if (signal?.aborted) this.telemetry.cancelledOperations++;
+      throw err;
+    }
+    try {
+      const grant = await this.acquireGrant(
+        options.limiter ?? this.limiter,
+        priority,
+        signal,
+        options.estimatedTokens,
+      );
+      if (signal?.aborted) {
+        grant.release();
+        this.telemetry.cancelledOperations++;
+        const err = new Error('Investigation cancelled while waiting for provider capacity');
+        err.name = 'AbortError';
+        throw err;
+      }
+      try {
+        this.admitDispatch(priority, attempt);
+      } catch (admitErr) {
+        grant.release();
+        throw admitErr;
+      }
+      this.telemetry.physicalAttempts++;
+      this.telemetry.attemptedRequests = this.telemetry.physicalAttempts;
+      this.telemetry.attemptsByPriority[priority] =
+        (this.telemetry.attemptsByPriority[priority] ?? 0) + 1;
+      if (attempt > 0) {
+        this.telemetry.retryAttempts++;
+        this.telemetry.retriedRequests = this.telemetry.retryAttempts;
+      }
+      try {
+        const result = await task();
+        this.recordAttemptOutcome('SUCCESS');
+        return result;
+      } catch (err) {
+        const category = classifyProviderFailure(err);
+        this.recordAttemptOutcome(category);
+        if (category === 'RATE_LIMITED') this.telemetry.rateLimitHits++;
+        if (category === 'CANCELLED') this.telemetry.cancelledOperations++;
+        options.onFailure?.(err, category);
+        throw err;
+      }
+    } finally {
+      this.releaseSlot();
+    }
+  }
   async execute<T>(
     task: () => Promise<T>,
     priority: RequestPriority = 'NORMAL',
@@ -675,52 +645,13 @@ export class ProviderBudgetCoordinator {
           throw err;
         }
 
-        // Rate limit and pacing enforcement. These waits are bounded by the deadline and, for
-        // non-framing priorities, by the framing time reserve.
-        if (this.sharedLimiter) {
-          let waitResult: { rateLimitWaitMs: number; pacedWaitMs: number };
-          try {
-            waitResult = await this.sharedLimiter.acquireDispatchPermission({
-              deadlineMs: this._deadlineMs,
-              reservedTailMs: this.reservedTailMs(priority),
-              signal: options?.signal,
-              sleepFn: (ms) => this.sleepWithAbort(ms, options?.signal),
-            });
-          } catch (err) {
-            if (err instanceof FramingTimeReservedError) {
-              this.telemetry.timeReservedSkips++;
-            }
-            throw err;
-          }
-          if (waitResult.rateLimitWaitMs > 0) {
-            this.telemetry.rateLimitWaitMs += waitResult.rateLimitWaitMs;
-            this.telemetry.totalWaitTimeMs += waitResult.rateLimitWaitMs;
-          }
-          if (waitResult.pacedWaitMs > 0) {
-            this.telemetry.rateLimitWaitMs += waitResult.pacedWaitMs;
-            this.telemetry.totalWaitTimeMs += waitResult.pacedWaitMs;
-          }
-        } else {
-          // Rolling-window rate limit enforcement
-          if (this.maxRequestsPerWindow !== undefined && this.maxRequestsPerWindow > 0) {
-            await this.enforceRollingWindow(priority, options?.signal);
-          }
-
-          // Inter-request pacing interval
-          if (this.minIntervalMs > 0 && this.lastDispatchTime > 0) {
-            const now = Date.now();
-            const elapsed = now - this.lastDispatchTime;
-            if (elapsed < this.minIntervalMs) {
-              const pacingWait = this.minIntervalMs - elapsed;
-              this.telemetry.rateLimitWaitMs += pacingWait;
-              this.telemetry.totalWaitTimeMs += pacingWait;
-              await this.sleepWithAbort(pacingWait, options?.signal);
-            }
-          }
-        }
+        // Rate-limit and pacing grant. Waits are bounded by the hard deadline and, for
+        // non-framing priorities, by the framing time reserve. The grant is recorded atomically.
+        const grant = await this.acquireGrant(this.limiter, priority, options?.signal);
 
         // Cancellation can arrive while waiting
         if (options?.signal?.aborted) {
+          grant.release();
           this.telemetry.cancelledOperations++;
           const err = new Error('Investigation cancelled during retry execution');
           err.name = 'AbortError';
@@ -731,6 +662,7 @@ export class ProviderBudgetCoordinator {
         try {
           this.admitDispatch(priority, attempt);
         } catch (admitErr) {
+          grant.release();
           if (
             attempt > 0 &&
             lastError !== undefined &&
@@ -744,13 +676,6 @@ export class ProviderBudgetCoordinator {
             throw lastError;
           }
           throw admitErr;
-        }
-
-        const dispatchNow = Date.now();
-        this.lastDispatchTime = dispatchNow;
-        this.dispatchTimestamps.push(dispatchNow);
-        if (this.sharedLimiter) {
-          this.sharedLimiter.recordPhysicalDispatch(dispatchNow);
         }
         this.telemetry.physicalAttempts++;
         this.telemetry.attemptedRequests = this.telemetry.physicalAttempts;
@@ -820,7 +745,7 @@ export class ProviderBudgetCoordinator {
             const remaining = this.maxTotalBudget - this.telemetry.physicalAttempts;
             if (
               priority === 'PRELIMINARY' &&
-              remaining <= this.protectedComparisonBudget + this.reservedForFraming
+              remaining <= this.protectedComparisonBudget + this.effectiveReservedForFraming
             ) {
               this.telemetry.budgetExclusions++;
               this.telemetry.blockedRequests++;
@@ -828,12 +753,12 @@ export class ProviderBudgetCoordinator {
               this.telemetry.failedRequests = this.telemetry.failedOperations;
               this.telemetry.retriesBlockedByReservation++;
               throw new BudgetReservedError(
-                `Preliminary retry aborted: remaining provider budget (${remaining}) is reserved for protected comparisons (${this.protectedComparisonBudget}) and framing (${this.reservedForFraming}).`,
+                `Preliminary retry aborted: remaining provider budget (${remaining}) is reserved for protected comparisons (${this.protectedComparisonBudget}) and framing (${this.effectiveReservedForFraming}).`,
               );
             }
             if (
               (priority === 'NORMAL' || priority === 'COMPARISON') &&
-              remaining <= this.reservedForFraming
+              remaining <= this.effectiveReservedForFraming
             ) {
               this.telemetry.retriesBlockedByReservation++;
               this.telemetry.failedOperations++;

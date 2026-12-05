@@ -52,6 +52,10 @@ export const ClaimUncertaintyCodeSchema = z.enum([
   'INSUFFICIENT_EVIDENCE',
   'CONFLICTING_EVIDENCE',
   'UNCORROBORATED_SECONDARY_SOURCE',
+  /** A bounded search for a second qualifying source ran and found none. */
+  'CORROBORATION_NOT_FOUND',
+  /** The search for a second qualifying source was not run (budget, time or cancellation). */
+  'CORROBORATION_SEARCH_NOT_RUN',
   'INELIGIBLE_SOURCES_ONLY',
   'EVIDENCE_NOT_EVALUATED_BUDGET',
   'EVIDENCE_NOT_EVALUATED_DEADLINE',

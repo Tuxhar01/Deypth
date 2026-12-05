@@ -158,9 +158,10 @@ export class TavilySearchProvider implements ISearchProvider {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          // Tavily documents Bearer authentication. The key is never placed in the body.
+          Authorization: `Bearer ${key}`,
         },
         body: JSON.stringify({
-          api_key: key,
           query,
           max_results: count,
         }),

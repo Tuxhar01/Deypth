@@ -95,11 +95,15 @@ export const SourceDiscoveryMetricsSchema = z.object({
   recoveryCandidatesAdded: z.number().int().nonnegative(),
   recoverySuppressedForDeadline: z.number().int().nonnegative(),
   candidatesDiscovered: z.number().int().nonnegative(),
+  /** Candidates held in reserve after authority-aware scheduling. */
+  reserveCandidatesHeld: z.number().int().nonnegative().optional(),
 });
 export type SourceDiscoveryMetrics = z.infer<typeof SourceDiscoveryMetricsSchema>;
 
 export const SourceDiscoveryOutputSchema = z.object({
   candidates: z.array(DiscoveredSourceCandidateSchema),
+  /** Lower-priority candidates kept for bounded recovery when a scheduled fetch fails. */
+  reserveCandidates: z.array(DiscoveredSourceCandidateSchema).optional(),
   metrics: SourceDiscoveryMetricsSchema.optional(),
 });
 export type SourceDiscoveryOutput = z.infer<typeof SourceDiscoveryOutputSchema>;
@@ -172,6 +176,18 @@ export const ClaimSourceComparisonMetricsSchema = z.object({
   isBudgetExhausted: z.boolean().default(false),
   /** Comparisons skipped because the framing wall-clock reserve or the deadline was reached. */
   deadlineSkippedCount: z.number().default(0).optional(),
+  /** Subset of deadlineSkippedCount skipped to protect the framing time reserve (not the hard deadline). */
+  timeReservedSkippedCount: z.number().default(0).optional(),
+  /** Comparisons not run because the provider rate window could not be waited out before the deadline. */
+  rateWindowSkippedCount: z.number().default(0).optional(),
+  /** Comparisons whose excerpt came from bounded passage selection. */
+  boundedPassageCalls: z.number().default(0).optional(),
+  /** Bounded comparisons that did not show the whole snapshot to the model. */
+  truncatedPassageCalls: z.number().default(0).optional(),
+  /** Characters of snapshots not shown to the model across bounded comparisons. */
+  passageOmittedChars: z.number().default(0).optional(),
+  /** Claims settled by internal numerical contradiction, whose atomic comparisons were skipped. */
+  deterministicallyResolvedClaims: z.number().default(0).optional(),
   /** Comparisons skipped or not retried because protected request capacity was reached. */
   budgetSkippedCount: z.number().default(0).optional(),
   /** Comparisons that ended with no result because the investigation was cancelled. */

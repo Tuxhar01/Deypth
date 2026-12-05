@@ -13,7 +13,7 @@ TypeScript pnpm monorepo. Zod validates at runtime boundaries. Next.js 15 and Re
 - `@ghostwriter/providers`: LLM (Gemini), search adapters, SSRF-safe fetch, budget coordinator, failure classification, Phase 5B routing contracts.
 - `@ghostwriter/pipeline`: stages, evidence policy, deadline plan, telemetry, status derivation.
 - `@ghostwriter/db`: repositories and migrations.
-- `@ghostwriter/evaluation`: schema only. Datasets are pending.
+- `@ghostwriter/evaluation`: versioned datasets (36 end-to-end, 16 comparison, 8 framing, dev and held-out), scorers, qualification stages and budget estimator. Runner and CLIs are in `scripts/`. Labels are a DRAFT pending owner review.
 - `apps/web`: API routes, investigation service, UI.
 
 ## Pipeline
@@ -41,8 +41,17 @@ The coordinator admits every physical attempt, including retries, with one synch
 - Report additions are additive and optional. Do not introduce incompatible verdict enums without reviewing every consumer and migration.
 - Phase 5B provider routing builds on `routing-contracts.ts`. Do not implement the router inside a stage.
 
+## Phase 5B state
+
+- **Window protection for framing.** Done. `ProviderQuotaLimiter` reserves rolling-window slots for framing (production 1). Grants are recorded atomically and every condition is re-checked after each wait. A window wait that cannot fit before the hard deadline is `RATE_WINDOW_WAIT`, not an exhausted deadline. Reservation-driven skips are `TIME_RESERVED` notices.
+- **One accounting mechanism.** `dispatchOnce` admits and counts every physical attempt. The router owns retry, repair and failover. Adapters make one request. `releaseFramingReservations` runs only when deterministic analysis shows framing needs no model call (internal numerical contradiction).
+- **Corroboration-seeking retrieval.** Done: one bounded search per claim, two per investigation, no model-written query, different registered domain, established or verified-secondary hosts only. Outcome is on the claim (`CORROBORATION_NOT_FOUND`, `CORROBORATION_SEARCH_NOT_RUN`). Counts are in `evidenceCoverage.retrieval`.
+- **Provider router.** Built (`providers/src/routing`), wired into the service only when an alternative route is configured or `LLM_ROUTER_ENABLED=true`. Only the incumbent Gemini baseline is qualified. No other model serves any task until a reviewed record exists. Do not implement routing inside a stage.
+- **Passage selector.** Built, off by default (`PASSAGE_MODE=bounded` is a separate prompt version).
+- **Persistence fidelity.** Still outstanding. Reports retrieved from the database must match the live response before persistence is enabled in production.
+
 ## Mandatory upcoming work (recorded, not yet implemented)
 
-- **Corroboration-seeking retrieval.** When a single verified secondary source would otherwise decide a claim, run one bounded, budget-counted search for a second qualifying source. Without it, such claims report `UNCORROBORATED_SECONDARY_SOURCE`.
-- **Persistence fidelity.** Reports retrieved from the database must match the live response: per-claim uncertainty reasons, technical notices, coverage completeness, real source evaluation status and the derived overall status. Today retrieval hard-codes "evaluated" and drops these fields. This must be done before persistence is enabled in production.
-- **Rate-window protection for framing (pending approval).** The framing time reserve does not protect framing from waiting on the rolling provider rate limit. A full window can starve framing even with time reserved. Candidate fix: reserve one rolling-window slot for framing so other priorities cannot fill the window.
+- **Persistence fidelity.** Reports retrieved from the database must match the live response: per-claim uncertainty reasons, technical notices, coverage completeness (including `retrieval`), real source evaluation status and the derived overall status. Today retrieval hard-codes "evaluated" and drops these fields. This must be done before persistence is enabled in production.
+- **Live qualification.** Needs owner review of the dataset labels, threshold calibration against the incumbent, and approval of `docs/live-qualification-plan.md`.
+- **Confidential routing.** Embeddings, caches, logs and storage are not validated. Keep it off.

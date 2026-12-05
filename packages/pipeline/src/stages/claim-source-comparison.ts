@@ -1,3 +1,6 @@
+import { DEFAULT_PASSAGE_MAX_CHARS, selectPassages, type PassageMode } from '../passage-selector';
+import { LLM_TASKS } from '../llm-task-config';
+import { hasInternalNumericalContradiction } from '../deterministic-framing';
 import { createHash } from 'node:crypto';
 import type {
   AtomicClaim,
@@ -511,6 +514,9 @@ export interface ComparisonStageOptions {
   concurrency?: number;
   maxComparisonsPerClaim?: number;
   budgetCoordinator?: ProviderBudgetCoordinator;
+  /** FULL_EXCERPT (default) or BOUNDED passage selection. Bounded needs its own qualification. */
+  passageMode?: PassageMode;
+  passageMaxChars?: number;
 }
 
 export class ClaimSourceComparisonStage implements IClaimSourceComparator {
@@ -530,6 +536,8 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
   private maxConcurrency: number;
   private maxComparisonsPerClaim: number;
   private budgetCoordinator?: ProviderBudgetCoordinator;
+  private passageMode: PassageMode = 'FULL_EXCERPT';
+  private passageMaxChars = DEFAULT_PASSAGE_MAX_CHARS;
 
   constructor(
     private llmProvider: ILLMProvider,
@@ -565,6 +573,8 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
           ? Math.max(1, Math.min(10, maxConcurrencyOrOptions.maxComparisonsPerClaim))
           : defaultMaxComparisons;
       this.budgetCoordinator = maxConcurrencyOrOptions.budgetCoordinator;
+      this.passageMode = maxConcurrencyOrOptions.passageMode ?? 'FULL_EXCERPT';
+      this.passageMaxChars = maxConcurrencyOrOptions.passageMaxChars ?? DEFAULT_PASSAGE_MAX_CHARS;
     } else {
       this.maxConcurrency = defaultConcurrency;
       this.maxComparisonsPerClaim = defaultMaxComparisons;
@@ -745,8 +755,20 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
     for (const claim of input.claims) {
       const claimKeywords = extractClaimKeywords(claim.claimText);
 
+      // A claim with an internal numerical contradiction is settled deterministically, and a
+      // source cannot change that. Atomic comparisons for it are skipped to save model calls.
+      // Contextual sources are still compared, so contextual investigation is not suppressed.
+      const resolvedDeterministically = hasInternalNumericalContradiction(claim.claimText);
+      if (resolvedDeterministically) {
+        this.metrics.deterministicallyResolvedClaims =
+          (this.metrics.deterministicallyResolvedClaims ?? 0) + 1;
+      }
+      const claimEligibleSources = resolvedDeterministically
+        ? eligibleSources.filter((s) => s.isContextual)
+        : eligibleSources;
+
       // Score each eligible source for this claim
-      const scoredSources = eligibleSources.map((source) => {
+      const scoredSources = claimEligibleSources.map((source) => {
         const snapshotText = this.snapshotsBySourceId.get(source.id)!;
         const isLineage = isLineageSource(source, claim.id, input.candidates);
         const lineageScore = isLineage ? 1000 : 0;
@@ -960,7 +982,10 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
 
         // Records a comparison that was not performed for an internal reason (reservation,
         // exhausted budget, deadline). These are skips, never provider failures.
-        const recordSkip = (reason: 'BUDGET_RESERVED' | 'BUDGET_EXHAUSTED' | 'DEADLINE'): null => {
+        const recordSkip = (
+          reason:
+            'BUDGET_RESERVED' | 'BUDGET_EXHAUSTED' | 'DEADLINE' | 'TIME_RESERVED' | 'RATE_WINDOW',
+        ): null => {
           this.metrics.skippedComparisons++;
           this.metrics.unevaluatedCandidateCount++;
           this.metrics.isBudgetExhausted = true;
@@ -971,14 +996,24 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
           }
           let matchResult: SafeComparisonDiagnostic['matchResult'];
           let snippet: string;
-          if (reason === 'DEADLINE') {
+          if (reason === 'DEADLINE' || reason === 'TIME_RESERVED' || reason === 'RATE_WINDOW') {
             this.metrics.deadlineSkippedCount = (this.metrics.deadlineSkippedCount ?? 0) + 1;
+            if (reason === 'TIME_RESERVED') {
+              this.metrics.timeReservedSkippedCount =
+                (this.metrics.timeReservedSkippedCount ?? 0) + 1;
+            } else if (reason === 'RATE_WINDOW') {
+              this.metrics.rateWindowSkippedCount = (this.metrics.rateWindowSkippedCount ?? 0) + 1;
+            }
             if (perClaim) {
               perClaim.deadlineSkippedComparisons = (perClaim.deadlineSkippedComparisons ?? 0) + 1;
             }
             matchResult = 'DEADLINE_SKIPPED';
             snippet =
-              'Comparison skipped: the wall-clock time reserved for statement framing was reached.';
+              reason === 'TIME_RESERVED'
+                ? 'Comparison skipped: the wall-clock time reserved for statement framing was reached.'
+                : reason === 'RATE_WINDOW'
+                  ? 'Comparison skipped: provider request capacity (rate window or quota) was not available before the deadline.'
+                  : 'Comparison skipped: the investigation deadline was reached.';
           } else {
             this.metrics.budgetSkippedCount = (this.metrics.budgetSkippedCount ?? 0) + 1;
             this.metrics.budgetReservedCount = (this.metrics.budgetReservedCount ?? 0) + 1;
@@ -1009,7 +1044,7 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
         if (this.budgetCoordinator && !this.budgetCoordinator.canAffordNonCritical()) {
           return recordSkip(
             this.budgetCoordinator.isFramingTimeReserved('COMPARISON')
-              ? 'DEADLINE'
+              ? 'TIME_RESERVED'
               : 'BUDGET_RESERVED',
           );
         }
@@ -1017,7 +1052,23 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
         this.metrics.attemptedComparisons++;
 
         // Use smart bounded excerpt selection
-        const excerpt = extractRelevantExcerpt(snapshotText, claim.claimText, 25000);
+        let excerpt: string;
+        let boundedNote = '';
+        if (this.passageMode === 'BOUNDED') {
+          const selection = selectPassages(snapshotText, claim.claimText, {
+            maxChars: this.passageMaxChars,
+          });
+          excerpt = selection.excerptText;
+          this.metrics.boundedPassageCalls = (this.metrics.boundedPassageCalls ?? 0) + 1;
+          if (selection.truncated) {
+            this.metrics.truncatedPassageCalls = (this.metrics.truncatedPassageCalls ?? 0) + 1;
+            this.metrics.passageOmittedChars =
+              (this.metrics.passageOmittedChars ?? 0) + selection.omittedChars;
+            boundedNote = ' (selected passages only; omitted text is marked)';
+          }
+        } else {
+          excerpt = extractRelevantExcerpt(snapshotText, claim.claimText, 25000);
+        }
 
         const prompt = `You are a forensic evidence comparison agent.
 Analyze whether the source excerpt below provides evidence regarding this claim.
@@ -1026,7 +1077,7 @@ ${UNTRUSTED_CONTENT_NOTICE}
 
 Claim: "${claim.claimText}"
 Source: ${sanitizeInlineUntrusted(source.title)} (${sanitizeInlineUntrusted(source.url, 300)})
-Excerpt:
+Excerpt:${boundedNote}
 ${fenceUntrusted('SOURCE_EXCERPT', excerpt)}
 
 Instructions:
@@ -1122,7 +1173,15 @@ Instructions:
           response = await this.llmProvider.generateStructured<ComparisonModelResponse>(
             prompt,
             schemaDescription,
-            { temperature: 0, timeoutMs: 25000 },
+            {
+              temperature: 0,
+              timeoutMs: 25000,
+              ...LLM_TASKS.comparison,
+              // Bounded passages change what the model sees, so they are a different prompt version.
+              ...(this.passageMode === 'BOUNDED'
+                ? { promptVersion: `${LLM_TASKS.comparison.promptVersion}+bounded` }
+                : {}),
+            },
           );
           this.metrics.successfulComparisons++;
           if (this.metrics.perClaimMetrics?.[claim.id]) {
@@ -1137,9 +1196,10 @@ Instructions:
           // Reservation, budget and deadline decisions are skips. A plain cancellation stops the stage.
           const category = classifyProviderFailure(err);
           if (category === 'BUDGET_RESERVED') return recordSkip('BUDGET_RESERVED');
-          if (category === 'DEADLINE_RESERVED' || category === 'DEADLINE_EXHAUSTED') {
-            return recordSkip('DEADLINE');
-          }
+          if (category === 'DEADLINE_RESERVED') return recordSkip('TIME_RESERVED');
+          if (category === 'DEADLINE_EXHAUSTED') return recordSkip('DEADLINE');
+          if (category === 'RATE_WINDOW_WAIT') return recordSkip('RATE_WINDOW');
+          if (category === 'QUOTA_EXHAUSTED') return recordSkip('RATE_WINDOW');
           if (category === 'BUDGET_EXHAUSTED') return recordSkip('BUDGET_EXHAUSTED');
           if (category === 'CANCELLED') {
             this.metrics.cancelledCount = (this.metrics.cancelledCount ?? 0) + 1;

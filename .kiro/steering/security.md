@@ -22,6 +22,12 @@ The controls that actually bound damage are deterministic: verbatim span verific
 - The only free-form telemetry input is the deployed commit, accepted only as hexadecimal.
 - Error responses must not echo provider messages or submitted text.
 
+## Provider calls
+
+- Provider and search errors carry a status and category only. Response bodies are never copied into errors, logs or reports.
+- Confidential content never reaches a route without a verified data policy, and never falls back to a public route. Search vendors count as routes.
+- Router telemetry holds provider ids, model ids and counts only.
+
 ## Access control
 
 Demo access key is required in production and compared in constant time. Per-IP throttling and the process allowance are in memory and single instance. Private investigation retrieval requires a hashed access token. `TRUST_PROXY` must reflect the real proxy.

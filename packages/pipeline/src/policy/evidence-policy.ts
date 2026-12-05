@@ -67,6 +67,36 @@ export function isEligibleEvidenceSource(source?: ClassifiableSource): boolean {
   return classifyEvidenceSource(source) !== 'UNVERIFIED';
 }
 
+/**
+ * Scheduling priority for fetching and comparing candidates: lower is earlier. This is a
+ * heuristic about which candidates to spend limited fetches on. It never grants authority:
+ * eligibility is decided only by classifyEvidenceSource and assessFactualEvidence.
+ */
+export function candidateSchedulingPriority(classification: {
+  trustTier?: SourceTrustTier | string;
+  domainVerification?: string;
+  hasEditorialProcess?: boolean;
+}): 0 | 1 | 2 | 3 {
+  if (isEstablishedTier(classification.trustTier)) return 0;
+  if (
+    classification.trustTier === 'SECONDARY_REPORTING' &&
+    classification.hasEditorialProcess === true &&
+    classification.domainVerification === 'VERIFIED_OUTLET'
+  ) {
+    return 1;
+  }
+  if (classification.trustTier === 'SELF_PUBLISHED_OR_SOCIAL') return 3;
+  return 2;
+}
+
+/** Whether a candidate may serve as a second source in a corroboration search. */
+export function isCorroborationCandidateTier(classification: {
+  trustTier?: SourceTrustTier | string;
+  domainVerification?: string;
+  hasEditorialProcess?: boolean;
+}): boolean {
+  return candidateSchedulingPriority(classification) <= 1;
+}
 // ---------------------------------------------------------------------------
 // Shared-origin and attribution signals
 // ---------------------------------------------------------------------------
@@ -108,14 +138,16 @@ const MIN_IDENTICAL_QUOTE_LENGTH = 120;
 const ATTRIBUTION_SCAN_CHARS = 30000;
 const ATTRIBUTION_WINDOW_CHARS = 100;
 
-function normalizeLinkTarget(url: string): string {
+/** Identity of a link target. Only the host is case-insensitive. */
+export function normalizeLinkTarget(url: string): string {
   try {
     const parsed = new URL(url);
     let path = parsed.pathname;
     if (path.length > 1 && path.endsWith('/')) path = path.slice(0, -1);
-    return `${parsed.hostname.toLowerCase()}${path}${parsed.search}`.toLowerCase();
+    // Only the host is case-insensitive. Paths and queries are case-sensitive.
+    return `${parsed.hostname.toLowerCase()}${path}${parsed.search}`;
   } catch {
-    return url.trim().toLowerCase();
+    return url.trim();
   }
 }
 

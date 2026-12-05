@@ -18,6 +18,9 @@ export const STATUS_DRIVING_NOTICE_CODES: ReadonlySet<TechnicalNoticeCode> = new
   'REQUEST_TIMEOUT',
   'DEADLINE_EXHAUSTED',
   'BUDGET_EXHAUSTED',
+  'PROVIDERS_EXHAUSTED',
+  'NO_QUALIFIED_PROVIDER',
+  'CONFIDENTIALITY_BLOCKED',
 ]);
 
 export interface TechnicalNoticeInput {
@@ -56,6 +59,33 @@ export function buildTechnicalNotices(input: TechnicalNoticeInput): TechnicalNot
         providerUnavailable,
       );
     }
+    const routing: Array<[string, TechnicalNoticeCode, string]> = [
+      [
+        'PROVIDERS_EXHAUSTED',
+        'PROVIDERS_EXHAUSTED',
+        'every eligible AI provider failed or was unavailable',
+      ],
+      [
+        'NO_QUALIFIED_PROVIDER',
+        'NO_QUALIFIED_PROVIDER',
+        'no AI provider is qualified for this task',
+      ],
+      [
+        'CONFIDENTIALITY_BLOCKED',
+        'CONFIDENTIALITY_BLOCKED',
+        'no AI route with a verified confidentiality policy is available',
+      ],
+    ];
+    for (const [category, code, cause] of routing) {
+      const n = byCategory[category] ?? 0;
+      if (n > 0) {
+        push(
+          code,
+          `Technical notice: ${n} evidence comparison(s) could not be completed because ${cause}.`,
+          n,
+        );
+      }
+    }
     if ((byCategory['RATE_LIMITED'] ?? 0) > 0) {
       const n = byCategory['RATE_LIMITED']!;
       push(
@@ -72,12 +102,28 @@ export function buildTechnicalNotices(input: TechnicalNoticeInput): TechnicalNot
         n,
       );
     }
-    if ((cmp.deadlineSkippedCount ?? 0) > 0) {
-      const n = cmp.deadlineSkippedCount!;
+    const timeReserved = cmp.timeReservedSkippedCount ?? 0;
+    const rateWindow = cmp.rateWindowSkippedCount ?? 0;
+    const hardDeadline = Math.max(0, (cmp.deadlineSkippedCount ?? 0) - timeReserved - rateWindow);
+    if (hardDeadline > 0) {
       push(
         'DEADLINE_EXHAUSTED',
-        `Coverage notice: ${n} candidate comparison(s) were not run because the wall-clock time reserved for statement framing was reached.`,
-        n,
+        `Technical notice: ${hardDeadline} candidate comparison(s) were not run because the investigation deadline was reached.`,
+        hardDeadline,
+      );
+    }
+    if (timeReserved > 0) {
+      push(
+        'TIME_RESERVED',
+        `Coverage notice: ${timeReserved} candidate comparison(s) were not run to keep wall-clock time for statement framing. The investigation deadline itself was not reached.`,
+        timeReserved,
+      );
+    }
+    if (rateWindow > 0) {
+      push(
+        'PROVIDER_RATE_LIMITED',
+        `Technical notice: ${rateWindow} candidate comparison(s) were not run because provider request capacity (rate window or quota) was not available before the deadline.`,
+        rateWindow,
       );
     }
     if ((cmp.budgetSkippedCount ?? 0) > 0) {

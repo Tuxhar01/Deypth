@@ -38,6 +38,10 @@ export const TechnicalNoticeCodeSchema = z.enum([
   'DEADLINE_EXHAUSTED',
   'BUDGET_EXHAUSTED',
   'BUDGET_RESERVED',
+  'TIME_RESERVED',
+  'PROVIDERS_EXHAUSTED',
+  'NO_QUALIFIED_PROVIDER',
+  'CONFIDENTIALITY_BLOCKED',
   'SEARCH_INCOMPLETE',
   'FETCH_INCOMPLETE',
   'CANCELLED',
@@ -50,6 +54,31 @@ export const TechnicalNoticeSchema = z.object({
   count: z.number().int().nonnegative().optional(),
 });
 export type TechnicalNotice = z.infer<typeof TechnicalNoticeSchema>;
+
+/**
+ * What retrieval did. Counts only: no URLs, queries or provider text. Absence of a source here
+ * is a statement about this retrieval run, not about whether such a source exists.
+ */
+export const RetrievalCoverageSchema = z.object({
+  candidatesDiscovered: z.number().int().nonnegative(),
+  /** Candidates held back as reserves when discovery scheduled its first fetches. */
+  reserveCandidates: z.number().int().nonnegative(),
+  fetchesAttempted: z.number().int().nonnegative(),
+  fetchesSucceeded: z.number().int().nonnegative(),
+  fetchesFailed: z.number().int().nonnegative(),
+  /** Sources retrieved whose host the source policy treats as established. */
+  establishedSourcesRetrieved: z.number().int().nonnegative(),
+  /** Fetches made to replace promising authoritative candidates whose fetch failed. */
+  recoveryFetchesAttempted: z.number().int().nonnegative(),
+  recoveryFetchesSucceeded: z.number().int().nonnegative(),
+  /** Claims for which a corroboration search was triggered, run and satisfied. */
+  corroborationClaimsTriggered: z.number().int().nonnegative(),
+  corroborationSearchesRun: z.number().int().nonnegative(),
+  corroborationSourcesFetched: z.number().int().nonnegative(),
+  corroborationNotFound: z.number().int().nonnegative(),
+  corroborationNotRun: z.number().int().nonnegative(),
+});
+export type RetrievalCoverage = z.infer<typeof RetrievalCoverageSchema>;
 
 export const EvidenceCoverageSchema = z.object({
   totalDiscoveredSources: z.number().int().nonnegative(),
@@ -64,6 +93,8 @@ export const EvidenceCoverageSchema = z.object({
   deadlineSkippedComparisons: z.number().int().nonnegative().optional(),
   /** Comparisons not run or retried because protected request capacity was reached. */
   budgetSkippedComparisons: z.number().int().nonnegative().optional(),
+  /** Retrieval counters for this run. Additive and optional. */
+  retrieval: RetrievalCoverageSchema.optional(),
   /** False when any evaluation, search or fetch was cut short or failed. */
   isComplete: z.boolean().optional(),
   perClaimMetrics: z.record(z.string().uuid(), PerClaimComparisonMetricsSchema).optional(),

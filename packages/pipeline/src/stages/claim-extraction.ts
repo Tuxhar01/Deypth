@@ -1,3 +1,4 @@
+import { LLM_TASKS } from '../llm-task-config';
 import type {
   AtomicClaim,
   ClaimExtractionInput,
@@ -58,7 +59,7 @@ ${fenceUntrusted('INPUT_TEXT', input.rawContent)}`;
       extractionResult = await this.llmProvider.generateStructured<ExtractionResponse>(
         prompt,
         schemaDescription,
-        { temperature: 0 },
+        { temperature: 0, ...LLM_TASKS.claimExtraction },
       );
     } catch (err: unknown) {
       if (err instanceof GeminiAuthError) {

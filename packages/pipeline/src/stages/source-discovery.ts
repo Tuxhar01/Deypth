@@ -1,3 +1,4 @@
+import { LLM_TASKS } from '../llm-task-config';
 import type {
   AtomicClaim,
   DiscoveredSourceCandidate,
@@ -15,6 +16,7 @@ import {
 import { normalizeUrl } from './evidence-collection';
 import { classifyUrlTrustTier, isAuthoritativeTrustTier } from './source-quality-analysis';
 import { fenceUntrusted, UNTRUSTED_CONTENT_NOTICE } from '../prompt-safety';
+import { resolveSearchWidth, scheduleCandidates } from '../retrieval-scheduling';
 
 export interface SourceDiscoveryRuntimeOptions {
   /** Cancels in-flight searches and stops further work. */
@@ -26,6 +28,9 @@ export interface SourceDiscoveryRuntimeOptions {
   deadlineEpochMs?: number;
   maxRecoveryQueriesTotal?: number;
 }
+
+/** Upper bound for one search request. The effective timeout is also clamped to the stage window. */
+export const SEARCH_REQUEST_TIMEOUT_CAP_MS = 15000;
 
 /** Minimum time that must remain in the discovery window for a recovery search to start. */
 export const RECOVERY_MIN_REMAINING_MS = 10000;
@@ -54,6 +59,7 @@ export function createEmptyDiscoveryMetrics(): SourceDiscoveryMetrics {
     recoveryCandidatesAdded: 0,
     recoverySuppressedForDeadline: 0,
     candidatesDiscovered: 0,
+    reserveCandidatesHeld: 0,
   };
 }
 
@@ -96,8 +102,17 @@ export class SourceDiscoveryStage implements ISourceDiscoverer {
 
     metrics.searchesAttempted++;
     try {
+      // A search may not outlive the discovery window it belongs to.
+      const windowMs =
+        runtimeOptions?.deadlineEpochMs !== undefined
+          ? runtimeOptions.deadlineEpochMs - Date.now()
+          : undefined;
       const results = await this.searchProvider.search(query, maxResults, {
         signal: runtimeOptions?.signal,
+        timeoutMs: Math.max(
+          1000,
+          Math.min(SEARCH_REQUEST_TIMEOUT_CAP_MS, windowMs ?? SEARCH_REQUEST_TIMEOUT_CAP_MS),
+        ),
       });
       metrics.searchesSucceeded++;
       return results;
@@ -127,6 +142,8 @@ export class SourceDiscoveryStage implements ISourceDiscoverer {
     const candidates: DiscoveredSourceCandidate[] = [];
     const metrics = createEmptyDiscoveryMetrics();
     const maxPerClaim = input.maxCandidatesPerClaim ?? 5;
+    const searchWidth = resolveSearchWidth(maxPerClaim);
+    const reserveCandidates: DiscoveredSourceCandidate[] = [];
     const maxRecoveryTotal = runtimeOptions?.maxRecoveryQueriesTotal ?? 2;
     let recoveryQueriesExecuted = 0;
 
@@ -163,7 +180,7 @@ Respond with the exact claimId for each claim.`;
           const res = await this.llmProvider.generateStructured<BatchQueryGenResponse>(
             prompt,
             schemaDescription,
-            { temperature: 0 },
+            { temperature: 0, ...LLM_TASKS.queryGeneration },
           );
 
           if (res.claims && Array.isArray(res.claims)) {
@@ -209,7 +226,7 @@ Respond with the exact claimId for each claim.`;
         for (const query of initialQueries) {
           const searchResults = await this.guardedSearch(
             query,
-            maxPerClaim,
+            searchWidth,
             runtimeOptions,
             metrics,
           );
@@ -218,17 +235,18 @@ Respond with the exact claimId for each claim.`;
           }
         }
 
-        // Interleave candidates fairly across queries up to maxPerClaim, deduplicating URLs
-        const claimCandidates: DiscoveredSourceCandidate[] = [];
+        // Interleave results fairly across queries, deduplicating URLs. URL paths are
+        // case-sensitive, so only the scheme and host are normalized. The whole pool is then
+        // scheduled by authority and domain diversity; what does not fit is kept as reserve.
+        const pool: DiscoveredSourceCandidate[] = [];
         const seenUrls = new Set<string>();
 
         const maxRank = Math.max(0, ...perQueryResults.map((p) => p.results.length));
         for (let rank = 0; rank < maxRank; rank++) {
           for (const { query, results } of perQueryResults) {
-            if (claimCandidates.length >= maxPerClaim) break;
             if (rank < results.length) {
               const res = results[rank]!;
-              const normUrl = normalizeUrl(res.url).toLowerCase();
+              const normUrl = normalizeUrl(res.url);
               if (seenUrls.has(normUrl)) {
                 continue;
               }
@@ -237,7 +255,7 @@ Respond with the exact claimId for each claim.`;
                 continue;
               }
               seenUrls.add(normUrl);
-              claimCandidates.push({
+              pool.push({
                 id: crypto.randomUUID(),
                 claimId: claim.id,
                 queryUsed: query,
@@ -249,9 +267,10 @@ Respond with the exact claimId for each claim.`;
               });
             }
           }
-          if (claimCandidates.length >= maxPerClaim) break;
         }
-
+        const scheduled = scheduleCandidates(pool, maxPerClaim);
+        const claimCandidates: DiscoveredSourceCandidate[] = scheduled.selected;
+        const claimReserve: DiscoveredSourceCandidate[] = scheduled.reserve;
         // Bounded authoritative recovery:
         // If initial retrieval yielded zero authoritative sources for this claim, execute at most
         // 1 bounded de-anchored query for official registry/institutional records when the
@@ -285,7 +304,7 @@ Respond with the exact claimId for each claim.`;
 
           const recoveryResults = await this.guardedSearch(
             recoveryQuery,
-            maxPerClaim,
+            searchWidth,
             runtimeOptions,
             metrics,
           );
@@ -294,7 +313,7 @@ Respond with the exact claimId for each claim.`;
             let authoritativeAdded = 0;
             for (let i = 0; i < recoveryResults.length; i++) {
               const res = recoveryResults[i]!;
-              const normUrl = normalizeUrl(res.url).toLowerCase();
+              const normUrl = normalizeUrl(res.url);
               if (seenUrls.has(normUrl)) {
                 continue;
               }
@@ -350,6 +369,7 @@ Respond with the exact claimId for each claim.`;
         }
 
         candidates.push(...claimCandidates);
+        reserveCandidates.push(...claimReserve);
       }
     }
 
@@ -382,7 +402,7 @@ Generate up to ${maxContextual} targeted, neutral web search queries specificall
           const res = await this.llmProvider.generateStructured<QueryGenResponse>(
             contextPrompt,
             schemaDescription,
-            { temperature: 0 },
+            { temperature: 0, ...LLM_TASKS.contextualQueryGeneration },
           );
           contextualQueries =
             res.queries?.filter((q: string) => typeof q === 'string' && q.trim().length > 0) ?? [];
@@ -429,7 +449,8 @@ Generate up to ${maxContextual} targeted, neutral web search queries specificall
     }
 
     metrics.candidatesDiscovered = candidates.length;
-    return { candidates, metrics };
+    metrics.reserveCandidatesHeld = reserveCandidates.length;
+    return { candidates, reserveCandidates, metrics };
   }
 
   async discoverSources(claims: AtomicClaim[]): Promise<string[]> {

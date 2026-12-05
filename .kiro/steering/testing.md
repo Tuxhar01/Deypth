@@ -34,6 +34,14 @@ Add targeted tests for any change to:
 - Reporting: claim-level uncertainty, technical notices, status derivation, API, UI and clipboard agreement.
 - Telemetry and logs: a test must prove secrets, prompts, user text and snapshots never appear.
 - Prompts that consume external content: an adversarial fixture with a model that obeys the injection.
+- Rolling-window reservation, atomic grants, release of framing reservations, and the notice codes for reservation, rate-window and deadline skips.
+- Routing: qualification gating, failover, shared budget, breakers, repair, provider exhaustion, confidentiality and cancellation.
+- Retrieval: official-host recognition with spoof cases, case-preserving URL identity, scheduling, fetch recovery and corroboration limits.
+- Passage selection: offsets, hashes, qualifiers, contradictions and recall.
+
+## Evaluation datasets
+
+Datasets in `packages/evaluation` are frozen fixtures. HELD_OUT cases must never be used to tune prompts, thresholds or policy. A digest test fails if a held-out item changes. Mock-model runs prove the contract only.
 
 ## Mutation habit
 

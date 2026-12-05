@@ -1,0 +1,136 @@
+import { z } from 'zod';
+import { LlmTaskClassSchema, type LlmTaskClass } from '../routing-contracts';
+
+/**
+ * Prompt versions of the prompts that consume or produce evidence. A qualification applies to one
+ * model and one prompt version. Changing prompt text in a stage requires bumping its version here,
+ * which resets qualification for every model except by a new record.
+ */
+export const PROMPT_VERSIONS = {
+  CLAIM_EXTRACTION: 'claim-extraction/v1',
+  CLAIM_RELATIONSHIPS: 'claim-relationships/v1',
+  QUERY_GENERATION: 'query-generation/v1',
+  CONTEXTUAL_QUERY_GENERATION: 'contextual-query-generation/v1',
+  COMPARISON: 'comparison/v1',
+  FRAMING: 'framing/v1',
+} as const;
+
+export const QualificationRecordStatusSchema = z.enum([
+  /** The model that production used before the router existed. Not a semantic qualification. */
+  'INCUMBENT_BASELINE',
+  /** Passed the qualification stages for this exact model, task and prompt version. */
+  'QUALIFIED',
+  /** Evaluated and failed. Never activated. */
+  'REJECTED',
+]);
+export type QualificationRecordStatus = z.infer<typeof QualificationRecordStatusSchema>;
+
+export const QualificationRecordSchema = z.object({
+  providerId: z.string().min(1),
+  modelId: z.string().min(1),
+  task: LlmTaskClassSchema,
+  promptVersion: z.string().min(1),
+  status: QualificationRecordStatusSchema,
+  /** Evaluation dataset version and date. Required for QUALIFIED. */
+  datasetVersion: z.string().optional(),
+  evaluatedOn: z.string().optional(),
+  /** Stage reached: 1 compatibility, 2 screening, 3 full evaluation, 4 operational. */
+  stagesPassed: z.number().int().min(0).max(4).optional(),
+  notes: z.string().optional(),
+});
+export type QualificationRecord = z.infer<typeof QualificationRecordSchema>;
+
+export const QualificationFileSchema = z.object({
+  schemaVersion: z.literal(1),
+  records: z.array(QualificationRecordSchema),
+});
+
+const keyOf = (providerId: string, modelId: string, task: LlmTaskClass, promptVersion: string) =>
+  `${providerId}|${modelId}|${task}|${promptVersion}`;
+
+/**
+ * Registry of qualification records. Exact match on provider, model, task and prompt version:
+ * there is no wildcard, so a changed model or prompt is unqualified until a new record exists.
+ * A QUALIFIED record needs evidence of a completed evaluation (dataset version, date, stage 3+).
+ */
+export class QualificationRegistry {
+  private records = new Map<string, QualificationRecord>();
+
+  add(record: QualificationRecord): void {
+    const parsed = QualificationRecordSchema.parse(record);
+    if (
+      parsed.status === 'QUALIFIED' &&
+      (!parsed.datasetVersion || !parsed.evaluatedOn || (parsed.stagesPassed ?? 0) < 3)
+    ) {
+      throw new Error(
+        'A QUALIFIED record requires datasetVersion, evaluatedOn and at least stage 3 passed.',
+      );
+    }
+    this.records.set(
+      keyOf(parsed.providerId, parsed.modelId, parsed.task, parsed.promptVersion),
+      parsed,
+    );
+  }
+
+  get(
+    providerId: string,
+    modelId: string,
+    task: LlmTaskClass,
+    promptVersion: string,
+  ): QualificationRecord | undefined {
+    return this.records.get(keyOf(providerId, modelId, task, promptVersion));
+  }
+
+  /** Whether the exact model and prompt version may serve the task. */
+  isQualified(
+    providerId: string,
+    modelId: string,
+    task: LlmTaskClass,
+    promptVersion: string,
+  ): boolean {
+    const record = this.get(providerId, modelId, task, promptVersion);
+    return record?.status === 'QUALIFIED' || record?.status === 'INCUMBENT_BASELINE';
+  }
+
+  all(): QualificationRecord[] {
+    return [...this.records.values()];
+  }
+
+  /** Loads records from a validated JSON document. Invalid input throws and loads nothing. */
+  static fromJSON(json: unknown, base?: QualificationRegistry): QualificationRegistry {
+    const file = QualificationFileSchema.parse(json);
+    const registry = base ?? new QualificationRegistry();
+    for (const record of file.records) registry.add(record);
+    return registry;
+  }
+
+  /**
+   * The registry production starts with: only the incumbent Gemini baseline, for the prompt
+   * versions currently in use. Every other model is unqualified until a record is added.
+   */
+  static withIncumbentBaseline(
+    geminiModelId: string,
+    providerId: string = 'gemini',
+  ): QualificationRegistry {
+    const registry = new QualificationRegistry();
+    const incumbent: Array<[LlmTaskClass, string]> = [
+      ['CLAIM_EXTRACTION', PROMPT_VERSIONS.CLAIM_EXTRACTION],
+      ['CLAIM_EXTRACTION', PROMPT_VERSIONS.CLAIM_RELATIONSHIPS],
+      ['QUERY_GENERATION', PROMPT_VERSIONS.QUERY_GENERATION],
+      ['QUERY_GENERATION', PROMPT_VERSIONS.CONTEXTUAL_QUERY_GENERATION],
+      ['COMPARISON', PROMPT_VERSIONS.COMPARISON],
+      ['FRAMING', PROMPT_VERSIONS.FRAMING],
+    ];
+    for (const [task, promptVersion] of incumbent) {
+      registry.add({
+        providerId,
+        modelId: geminiModelId,
+        task,
+        promptVersion,
+        status: 'INCUMBENT_BASELINE',
+        notes: 'Model in production before routing. Not a semantic qualification.',
+      });
+    }
+    return registry;
+  }
+}

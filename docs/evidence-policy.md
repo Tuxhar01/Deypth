@@ -37,3 +37,9 @@ Contradictions computed from submitted values are a separate pathway and need no
 ## Not yet implemented
 
 A bounded corroboration-seeking search when a single verified secondary source would otherwise decide a claim. Under the current policy such a claim reports `UNCORROBORATED_SECONDARY_SOURCE`. This is mandatory upcoming work. Persistence fidelity for stored reports is also mandatory before persistence is enabled.
+
+## Phase 5B additions
+
+- Official hosts are recognised only by whole-label suffix match against a curated list (`policy/official-sources.ts`). `gov.evil.com`, `evil-gov.com`, `nasa.gov.attacker.net` and `government-services.org` are not official. Recognition does not extend to the correctness of a page.
+- `candidateSchedulingPriority` orders fetches (established, then verified secondary, then unknown, then social). It grants no authority. Eligibility is still decided by `classifyEvidenceSource` and `assessFactualEvidence`.
+- When one verified secondary source would otherwise decide a claim, one bounded search looks for a second on a different registered domain. A different domain is still not independence: shared-origin signals still withhold credit. Failing to find one is reported on the claim as `CORROBORATION_NOT_FOUND` and does not mean none exists.

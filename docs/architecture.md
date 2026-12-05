@@ -139,3 +139,11 @@ The persistence tier (`packages/db`) implements Supabase-compatible PostgreSQL p
 | AI Pipeline Orchestration          | Implemented | `packages/pipeline`     | 10-stage text investigation pipeline, deterministic evidence integration, CLI entry point        |
 | Web Application Shell              | Implemented | `apps/web`              | Next.js App Router placeholder page & env validation                                             |
 | Investigation Web UI               | Pending     | Later Milestone         | Scheduled for implementation in subsequent steps                                                 |
+
+## Phase 5B additions
+
+- Capacity: `ProviderQuotaLimiter` (RPM with slots reserved for framing, TPM, daily count, cooldown, atomic grants). `ProviderBudgetCoordinator.dispatchOnce` is the single place a physical attempt is admitted and counted.
+- Routing: `ProviderRouter`, `SearchRouter`, circuit breakers, qualification registry and confidentiality metadata. See `docs/provider-routing.md`.
+- Retrieval: authority-aware scheduling with reserve candidates, recovery when a promising authoritative fetch fails, a bounded corroboration search, case-preserving URL identity, and official-host recognition by registry-restricted suffix. Counts are reported in `evidenceCoverage.retrieval`.
+- Passage selection: `passage-selector.ts`, off by default.
+- Evaluation: `docs/evaluation.md`.

@@ -1,3 +1,4 @@
+import { LLM_TASKS } from '../llm-task-config';
 import type {
   AtomicClaim,
   ClaimRelationship,
@@ -54,7 +55,7 @@ Strict rule: A claim cannot relate to itself (sourceIndex must not equal targetI
       parsed = await this.llmProvider.generateStructured<RelationshipResponse>(
         prompt,
         schemaDescription,
-        { temperature: 0 },
+        { temperature: 0, ...LLM_TASKS.claimRelationships },
       );
     } catch {
       return { documentId: input.documentId, relationships: [] };

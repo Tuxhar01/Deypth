@@ -105,3 +105,7 @@ The following components remain intentionally deferred to subsequent steps:
 - **Background Worker Infrastructure**: Distributed queue runners (e.g. BullMQ, Celery).
 - **Interactive Graph Visualizer**: D3 / React Flow canvas for claim relationships.
 - **Empirical Confidence Calibration**: Historical evaluation dataset calibration of confidence bands.
+
+## Phase 5B
+
+Implemented locally and not deployed: framing window protection, single attempt accounting, retrieval improvements, provider router and adapters, search failover, passage selector, evaluation framework and qualification runner. Not done: live qualification, persistence fidelity, confidential routing. See docs/provider-routing.md, docs/evaluation.md and docs/live-qualification-plan.md.

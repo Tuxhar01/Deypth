@@ -8,6 +8,7 @@ import {
   PerClaimComparisonMetricsSchema,
   ClaimUncertaintyReasonSchema,
   TechnicalNoticeSchema,
+  RetrievalCoverageSchema,
   type PerClaimComparisonMetrics,
 } from '@ghostwriter/core';
 
@@ -108,6 +109,8 @@ export type FrontendClaimResult = z.infer<typeof FrontendClaimResultSchema>;
 export const ModelProvenanceSchema = z.object({
   requestedModel: z.string(),
   actualModel: z.string(),
+  /** Provider and model ids that served at least one successful call in this investigation. */
+  providersUsed: z.array(z.string()).optional(),
 });
 
 export type ModelProvenance = z.infer<typeof ModelProvenanceSchema>;
@@ -123,6 +126,8 @@ export const EvidenceCoverageSchema = z.object({
   evaluatedContextualSourcesCount: z.number().int().nonnegative().optional(),
   deadlineSkippedComparisons: z.number().int().nonnegative().optional(),
   budgetSkippedComparisons: z.number().int().nonnegative().optional(),
+  /** Retrieval counters. Counts only. */
+  retrieval: RetrievalCoverageSchema.optional(),
   /** False when evaluation, search or retrieval was cut short or failed. */
   isComplete: z.boolean().optional(),
   perClaimMetrics: z.record(z.string().uuid(), PerClaimComparisonMetricsSchema).optional(),

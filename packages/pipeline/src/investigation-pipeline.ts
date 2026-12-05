@@ -1,5 +1,6 @@
 import type {
   EvidenceCollectionMetrics,
+  RetrievalCoverage,
   EvidenceSpan,
   InvestigationInput,
   InvestigationReport,
@@ -23,7 +24,10 @@ import {
   SafeContentFetchProvider,
   ProviderBudgetCoordinator,
   type SharedProviderLimiter,
-  CoordinatedLLMProvider,
+  isPrioritizedProvider,
+  type PrioritizedProvider,
+  type RoutingTelemetry,
+  type SearchRoutingTelemetry,
   type ProviderBudgetTelemetry,
   DEFAULT_PRODUCTION_BUDGET_CONFIG,
 } from '@ghostwriter/providers';
@@ -36,6 +40,15 @@ import {
 } from './stages/claim-source-comparison';
 import { DeterministicVerificationStage } from './stages/deterministic-verification';
 import { EvidenceCollectionStage } from './stages/evidence-collection';
+import { recoverFailedAuthoritativeFetches } from './stages/fetch-recovery';
+import {
+  CorroborationSeekingStage,
+  findCorroborationTargets,
+  mergeComparisonMetrics,
+} from './stages/corroboration-seeking';
+import { framingNeedsNoModelCall } from './deterministic-framing';
+import { priorityOfUrl } from './retrieval-scheduling';
+import { resolvePassageMode } from './passage-selector';
 import { InputIngestionStage } from './stages/input-ingestion';
 import { MissingContextDetectionStage } from './stages/missing-context-detection';
 import { ReportReconstructionStage } from './stages/report-reconstruction';
@@ -55,6 +68,12 @@ import {
 
 export interface InvestigationPipelineOptions {
   llmProvider?: ILLMProvider;
+  /**
+   * Builds the model provider (for example a ProviderRouter) around the coordinator this pipeline
+   * creates, so the pipeline keeps ownership of deadlines and budgets. Takes precedence over
+   * llmProvider.
+   */
+  llmProviderFactory?: (coordinator: ProviderBudgetCoordinator) => PrioritizedProvider;
   searchProvider?: ISearchProvider;
   fetchProvider?: IContentFetchProvider;
   dbClient?: IDatabaseClient;
@@ -74,6 +93,8 @@ export interface InvestigationPipelineOptions {
   reservedForFraming?: number;
   maxRequestsPerWindow?: number;
   rollingWindowMs?: number;
+  /** Rolling-window slots only framing may use. Production default 1. */
+  reservedFramingWindowSlots?: number;
 }
 
 export interface InvestigationExecutionResult {
@@ -101,6 +122,9 @@ export interface InvestigationRunOptions {
   metadata?: Record<string, unknown>;
 }
 
+/** Rolling-window slots kept for framing in production. */
+export const DEFAULT_RESERVED_FRAMING_WINDOW_SLOTS = 1;
+
 export class InvestigationPipeline {
   private llmProvider: ILLMProvider;
   private searchProvider: ISearchProvider;
@@ -116,8 +140,10 @@ export class InvestigationPipeline {
   private investigationTimeoutMs?: number;
 
   constructor(options: InvestigationPipelineOptions = {}) {
-    const rawLlm = options.llmProvider ?? new GeminiLLMProvider();
-    if (rawLlm instanceof CoordinatedLLMProvider) {
+    const rawLlm: ILLMProvider = options.llmProviderFactory
+      ? ({ name: 'router-pending' } as ILLMProvider)
+      : (options.llmProvider ?? new GeminiLLMProvider());
+    if (isPrioritizedProvider(rawLlm)) {
       this.llmProvider = rawLlm;
       this.budgetCoordinator = rawLlm.getCoordinator();
     } else if (options.budgetCoordinator) {
@@ -174,8 +200,13 @@ export class InvestigationPipeline {
         rollingWindowMs:
           options.rollingWindowMs ?? DEFAULT_PRODUCTION_BUDGET_CONFIG.rollingWindowMs,
         sharedLimiter: options.sharedLimiter,
+        reservedFramingWindowSlots:
+          options.reservedFramingWindowSlots ??
+          (isMock ? 0 : DEFAULT_RESERVED_FRAMING_WINDOW_SLOTS),
       });
-      this.llmProvider = this.budgetCoordinator.wrapProvider(rawLlm);
+      this.llmProvider = options.llmProviderFactory
+        ? options.llmProviderFactory(this.budgetCoordinator)
+        : this.budgetCoordinator.wrapProvider(rawLlm);
     }
 
     this.searchProvider = options.searchProvider ?? createSearchProvider();
@@ -187,11 +218,24 @@ export class InvestigationPipeline {
     this.maxComparisonsPerClaim = options.maxComparisonsPerClaim;
   }
 
+  /** Counts from a router or search router, when one is in use. No prompts or queries. */
+  private collectRoutingTelemetry(): InvestigationTelemetry['routing'] {
+    const llm = (this.llmProvider as { getRoutingTelemetry?: () => RoutingTelemetry })
+      .getRoutingTelemetry;
+    const search = (this.searchProvider as { getTelemetry?: () => SearchRoutingTelemetry })
+      .getTelemetry;
+    if (typeof llm !== 'function' && typeof search !== 'function') return undefined;
+    return {
+      ...(typeof llm === 'function' ? { llm: llm.call(this.llmProvider) } : {}),
+      ...(typeof search === 'function' ? { search: search.call(this.searchProvider) } : {}),
+    };
+  }
+
   async runInvestigation(
     inputOrStatement: string | InvestigationInput,
     runOptions: InvestigationRunOptions = {},
   ): Promise<InvestigationExecutionResult> {
-    if (this.llmProvider instanceof CoordinatedLLMProvider) {
+    if (isPrioritizedProvider(this.llmProvider)) {
       this.llmProvider.setSignal(runOptions.signal);
     }
     const investigationId = crypto.randomUUID();
@@ -204,6 +248,7 @@ export class InvestigationPipeline {
     if (this.ownsCoordinator && this.investigationTimeoutMs !== undefined && coordinator) {
       coordinator.setDeadlineMs(startEpoch + this.investigationTimeoutMs);
     }
+    if (this.ownsCoordinator) coordinator?.restoreFramingReservations();
     const providerBefore = coordinator?.getTelemetry();
     const framingReserveMs = coordinator?.framingReserveMs ?? 0;
 
@@ -273,6 +318,7 @@ export class InvestigationPipeline {
     let evidenceMetrics: EvidenceCollectionMetrics | undefined;
     let comparisonMetricsRef: ClaimSourceComparisonMetrics | undefined;
     const framingTelemetry: InvestigationTelemetry['framing'] = { started: false };
+    const readReleased = () => coordinator?.areFramingReservationsReleased ?? false;
 
     /**
      * Runs one stage and records it. A failure in a REQUIRED stage fails the whole run.
@@ -329,7 +375,7 @@ export class InvestigationPipeline {
       );
 
       // Stage 2: Claim Extraction
-      if (this.llmProvider instanceof CoordinatedLLMProvider) {
+      if (isPrioritizedProvider(this.llmProvider)) {
         this.llmProvider.setPriority('PRELIMINARY');
       }
       const claimStage = new ClaimExtractionStage(this.llmProvider);
@@ -339,6 +385,18 @@ export class InvestigationPipeline {
           rawContent: document.rawContent,
         }),
       );
+
+      // Deterministic analysis can settle framing without a model call. Only then is the capacity
+      // held for framing handed back to comparisons.
+      if (
+        coordinator &&
+        framingNeedsNoModelCall(
+          document.rawContent,
+          claims.map((c) => c.claimText),
+        )
+      ) {
+        coordinator.releaseFramingReservations();
+      }
 
       // Stage 3: Claim Relationship Analysis
       const relationshipStage = new ClaimRelationshipAnalysisStage(this.llmProvider);
@@ -351,23 +409,25 @@ export class InvestigationPipeline {
 
       // Stage 4: Source Discovery (bounded by its window so comparison and framing keep theirs)
       const discoveryStage = new SourceDiscoveryStage(this.llmProvider, this.searchProvider);
-      const { candidates, metrics: discoveryStageMetrics } = await recordStage(
-        'SOURCE_DISCOVERY',
-        async () =>
-          discoveryStage.executeStage(
-            {
-              claimIds: claims.map((c) => c.id),
-              claims,
-              statement: document.rawContent,
-              maxCandidatesPerClaim: this.maxCandidatesPerClaim,
-            },
-            {
-              signal: runOptions.signal,
-              deadlineEpochMs: stageWindowsEnabled
-                ? plan.discoveryDeadlineEpochMs
-                : hardDeadlineEpoch,
-            },
-          ),
+      const {
+        candidates,
+        reserveCandidates = [],
+        metrics: discoveryStageMetrics,
+      } = await recordStage('SOURCE_DISCOVERY', async () =>
+        discoveryStage.executeStage(
+          {
+            claimIds: claims.map((c) => c.id),
+            claims,
+            statement: document.rawContent,
+            maxCandidatesPerClaim: this.maxCandidatesPerClaim,
+          },
+          {
+            signal: runOptions.signal,
+            deadlineEpochMs: stageWindowsEnabled
+              ? plan.discoveryDeadlineEpochMs
+              : hardDeadlineEpoch,
+          },
+        ),
       );
       discoveryMetrics = discoveryStageMetrics;
 
@@ -390,19 +450,66 @@ export class InvestigationPipeline {
           ? Math.max(500, Math.min(this.fetchTimeoutMs, remainingBeforeFetch - 2000))
           : this.fetchTimeoutMs;
       }
-      const { sources, metrics: evidenceStageMetrics } = await recordStage(
-        'EVIDENCE_COLLECTION',
-        async () =>
-          collectionStage.executeStage(
-            {
-              candidateUrls,
-              timeoutMs: fetchTimeout,
-              candidates,
-            },
-            { signal: runOptions.signal, deadlineEpochMs: fetchDeadlineEpochMs },
-          ),
+      const {
+        sources,
+        errors: evidenceErrors,
+        metrics: evidenceStageMetrics,
+      } = await recordStage('EVIDENCE_COLLECTION', async () =>
+        collectionStage.executeStage(
+          {
+            candidateUrls,
+            timeoutMs: fetchTimeout,
+            candidates,
+          },
+          { signal: runOptions.signal, deadlineEpochMs: fetchDeadlineEpochMs },
+        ),
       );
       evidenceMetrics = evidenceStageMetrics;
+      const retrieval: RetrievalCoverage = {
+        candidatesDiscovered: candidates.length,
+        reserveCandidates: reserveCandidates.length,
+        fetchesAttempted: evidenceStageMetrics?.fetchesAttempted ?? 0,
+        fetchesSucceeded: evidenceStageMetrics?.fetchesSucceeded ?? 0,
+        fetchesFailed:
+          (evidenceStageMetrics?.fetchesFailed ?? 0) +
+          (evidenceStageMetrics?.fetchesTimedOut ?? 0) +
+          (evidenceStageMetrics?.fetchesCancelled ?? 0),
+        establishedSourcesRetrieved: 0,
+        recoveryFetchesAttempted: 0,
+        recoveryFetchesSucceeded: 0,
+        corroborationClaimsTriggered: 0,
+        corroborationSearchesRun: 0,
+        corroborationSourcesFetched: 0,
+        corroborationNotFound: 0,
+        corroborationNotRun: 0,
+      };
+
+      // Bounded recovery when a promising authoritative candidate failed to fetch.
+      const recovery = await recoverFailedAuthoritativeFetches({
+        collectionStage,
+        claims,
+        candidates,
+        reserveCandidates,
+        sources,
+        errors: evidenceErrors ?? [],
+        timeoutMs: fetchTimeout,
+        signal: runOptions.signal,
+        deadlineEpochMs: fetchDeadlineEpochMs,
+      });
+      if (recovery.sources.length > 0) sources.push(...recovery.sources);
+      if (recovery.metrics && evidenceMetrics) {
+        evidenceMetrics = {
+          fetchesAttempted: evidenceMetrics.fetchesAttempted + recovery.metrics.fetchesAttempted,
+          fetchesSucceeded: evidenceMetrics.fetchesSucceeded + recovery.metrics.fetchesSucceeded,
+          fetchesFailed: evidenceMetrics.fetchesFailed + recovery.metrics.fetchesFailed,
+          fetchesTimedOut: evidenceMetrics.fetchesTimedOut + recovery.metrics.fetchesTimedOut,
+          fetchesCancelled: evidenceMetrics.fetchesCancelled + recovery.metrics.fetchesCancelled,
+          fetchesBlockedBySsrf:
+            evidenceMetrics.fetchesBlockedBySsrf + recovery.metrics.fetchesBlockedBySsrf,
+        };
+      }
+      retrieval.recoveryFetchesAttempted = recovery.attempted;
+      retrieval.recoveryFetchesSucceeded = recovery.succeeded;
 
       // Stage 6: Source Quality & Lineage Analysis
       const qualityStage = new SourceQualityAnalysisStage();
@@ -411,9 +518,10 @@ export class InvestigationPipeline {
       );
 
       // Stage 7: Claim-Source Comparison
-      if (this.llmProvider instanceof CoordinatedLLMProvider) {
+      if (isPrioritizedProvider(this.llmProvider)) {
         this.llmProvider.setPriority('COMPARISON');
       }
+      const passage = resolvePassageMode();
       const comparisonStage = new ClaimSourceComparisonStage(
         this.llmProvider,
         collectionStage.snapshotsBySourceId,
@@ -421,6 +529,8 @@ export class InvestigationPipeline {
           concurrency: this.comparisonConcurrency,
           maxComparisonsPerClaim: this.maxComparisonsPerClaim,
           budgetCoordinator: this.budgetCoordinator,
+          passageMode: passage.mode,
+          passageMaxChars: passage.maxChars,
         },
       );
       const { comparisons } = await recordStage('CLAIM_SOURCE_COMPARISON', async () => {
@@ -436,13 +546,18 @@ export class InvestigationPipeline {
         const { attemptedComparisons, successfulComparisons, failedComparisons, failureReasons } =
           comparisonStage.metrics;
 
+        const primaryReason = failureReasons[0]?.category ?? 'PROVIDER_UNAVAILABLE';
+        // A routing block (no qualified model, no confidential route) is a configuration decision.
+        // It degrades the report with a named notice instead of failing the run.
+        const isRoutingBlock =
+          primaryReason === 'NO_QUALIFIED_PROVIDER' || primaryReason === 'CONFIDENTIALITY_BLOCKED';
         if (
           sources.length > 0 &&
           attemptedComparisons > 0 &&
           successfulComparisons === 0 &&
-          failedComparisons > 0
+          failedComparisons > 0 &&
+          !isRoutingBlock
         ) {
-          const primaryReason = failureReasons[0]?.category ?? 'PROVIDER_UNAVAILABLE';
           throw new Error(
             `All ${failedComparisons} evidence comparison(s) failed due to upstream AI provider errors (${primaryReason}).`,
           );
@@ -451,6 +566,62 @@ export class InvestigationPipeline {
         return output;
       });
 
+      // Stage 7b: bounded corroboration search. When one verified secondary source would decide a
+      // claim, look once for a second qualifying source on a different registered domain.
+      const corroborationTargets = findCorroborationTargets({
+        claims,
+        comparisons,
+        sources,
+        snapshots: collectionStage.snapshotsBySourceId,
+      });
+      let corroborationNotFound = new Set<string>();
+      let corroborationNotRun = new Set<string>();
+      if (corroborationTargets.length > 0) {
+        let corroboration: Awaited<ReturnType<CorroborationSeekingStage['execute']>>;
+        try {
+          corroboration = await new CorroborationSeekingStage({
+            searchProvider: this.searchProvider,
+            llmProvider: this.llmProvider,
+            collectionStage,
+            coordinator: this.budgetCoordinator,
+            fetchTimeoutMs: this.fetchTimeoutMs,
+            passageMode: passage.mode,
+            passageMaxChars: passage.maxChars,
+            signal: runOptions.signal,
+          }).execute({ targets: corroborationTargets, existingSources: sources });
+        } catch (corroborationErr: unknown) {
+          // The search is an optional improvement. Only cancellation stops the run.
+          if (classifyProviderFailure(corroborationErr) === 'CANCELLED') throw corroborationErr;
+          corroboration = {
+            sources: [],
+            comparisons: [],
+            candidates: [],
+            metrics: {
+              claimsTriggered: corroborationTargets.length,
+              searchesRun: 0,
+              sourcesFetched: 0,
+              notFoundClaimIds: [],
+              notRunClaimIds: corroborationTargets.map((x) => x.claim.id),
+            },
+          };
+        }
+        sources.push(...corroboration.sources);
+        comparisons.push(...corroboration.comparisons);
+        candidates.push(...corroboration.candidates);
+        if (corroboration.comparisonMetrics) {
+          comparisonStage.metrics = mergeComparisonMetrics(
+            comparisonStage.metrics,
+            corroboration.comparisonMetrics,
+          );
+        }
+        corroborationNotFound = new Set(corroboration.metrics.notFoundClaimIds);
+        corroborationNotRun = new Set(corroboration.metrics.notRunClaimIds);
+        retrieval.corroborationClaimsTriggered = corroboration.metrics.claimsTriggered;
+        retrieval.corroborationSearchesRun = corroboration.metrics.searchesRun;
+        retrieval.corroborationSourcesFetched = corroboration.metrics.sourcesFetched;
+        retrieval.corroborationNotFound = corroborationNotFound.size;
+        retrieval.corroborationNotRun = corroborationNotRun.size;
+      }
       // Stage 8: Missing Context Detection
       const gapStage = new MissingContextDetectionStage();
       const { contextGaps } = await recordStage('MISSING_CONTEXT_DETECTION', async () =>
@@ -488,6 +659,28 @@ export class InvestigationPipeline {
         }),
       );
 
+      // Name the outcome of the corroboration search on the claim it concerns.
+      for (const claim of verificationResult.updatedClaims) {
+        const stillUncorroborated = claim.uncertaintyReasons?.some(
+          (r) => r.code === 'UNCORROBORATED_SECONDARY_SOURCE',
+        );
+        if (!stillUncorroborated) continue;
+        const reasons = claim.uncertaintyReasons ?? [];
+        if (corroborationNotFound.has(claim.id)) {
+          reasons.push({
+            code: 'CORROBORATION_NOT_FOUND',
+            message:
+              'A bounded search for a second qualifying source on a different registered domain ran and found none. This does not show that no such source exists.',
+          });
+        } else if (corroborationNotRun.has(claim.id)) {
+          reasons.push({
+            code: 'CORROBORATION_SEARCH_NOT_RUN',
+            message:
+              'A search for a second qualifying source could not be run within the available time, request budget or search capacity.',
+          });
+        }
+        claim.uncertaintyReasons = reasons;
+      }
       const verifiedSpans = candidateSpans.filter((s) =>
         verificationResult.verifications.some(
           (v) =>
@@ -630,7 +823,7 @@ export class InvestigationPipeline {
         } else {
           framingTelemetry.started = true;
           try {
-            if (this.llmProvider instanceof CoordinatedLLMProvider) {
+            if (isPrioritizedProvider(this.llmProvider)) {
               this.llmProvider.setPriority('FRAMING');
             }
             const framingStage = new StatementFramingStage(
@@ -686,13 +879,14 @@ export class InvestigationPipeline {
                   ),
             );
           } finally {
-            if (this.llmProvider instanceof CoordinatedLLMProvider) {
+            if (isPrioritizedProvider(this.llmProvider)) {
               this.llmProvider.setPriority('NORMAL');
             }
           }
         }
       }
       framingTelemetry.outcome = statementFraming.evidenceOutcome;
+      framingTelemetry.reservationsReleased = readReleased();
 
       // Technical conditions that limited this investigation, one notice per cause.
       const technicalNotices = buildTechnicalNotices({
@@ -734,6 +928,10 @@ export class InvestigationPipeline {
             budgetSkippedComparisons: comparisonStage.metrics.budgetSkippedCount ?? 0,
             isComplete: technicalNotices.length === 0 && !comparisonStage.metrics.isBudgetExhausted,
             perClaimMetrics: comparisonStage.metrics.perClaimMetrics,
+            retrieval: {
+              ...retrieval,
+              establishedSourcesRetrieved: sources.filter((s) => priorityOfUrl(s.url) === 0).length,
+            },
           },
         }),
       );
@@ -784,6 +982,7 @@ export class InvestigationPipeline {
         evidenceCollection: evidenceMetrics,
         comparison: comparisonStage.metrics,
         framing: framingTelemetry,
+        routing: this.collectRoutingTelemetry(),
         technicalNotices,
         finalStatus,
         deploymentCommit: resolveDeploymentCommit(),

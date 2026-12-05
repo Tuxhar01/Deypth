@@ -14,9 +14,14 @@ import {
   GeminiProviderError,
   GeminiRateLimitError,
   loadValidatedBudgetConfig,
+  ProviderRouter,
   SafeContentFetchProvider,
   SearchAuthError,
+  SearchRouter,
   SharedProviderLimiter,
+  buildRouterRuntime,
+  type ISearchProvider,
+  type RouterRuntime,
 } from '@ghostwriter/providers';
 import { getDatabaseClient } from './db-client';
 import {
@@ -117,6 +122,50 @@ export function getSharedProviderLimiter(): SharedProviderLimiter {
 
 export function resetSharedProviderLimiterForTesting(): void {
   sharedProviderLimiterInstance = null;
+  routerRuntimeInstance = null;
+  searchRouterInstance = null;
+}
+
+// Endpoints, limiters, breakers and the qualification registry are process-wide, like the limiter.
+let routerRuntimeInstance: RouterRuntime | null = null;
+let searchRouterInstance: SearchRouter | null = null;
+
+export function getRouterRuntime(): RouterRuntime {
+  if (!routerRuntimeInstance) {
+    const budgetConfig = loadValidatedBudgetConfig(process.env);
+    routerRuntimeInstance = buildRouterRuntime({
+      geminiLimiter: getSharedProviderLimiter(),
+      rollingWindowMs: budgetConfig.rollingWindowMs,
+    });
+  }
+  return routerRuntimeInstance;
+}
+
+/**
+ * Whether model routing is active. With only the incumbent Gemini model configured the
+ * established single-provider path is used unchanged. Alternative routes still need a qualification
+ * record before they can serve any task, so enabling them does not by itself activate them.
+ */
+export function isModelRoutingActive(): boolean {
+  return process.env['LLM_ROUTER_ENABLED'] === 'true' || getRouterRuntime().hasAlternativeLlmRoutes;
+}
+
+/**
+ * Search failover is used when two or more search providers are configured. Set
+ * SEARCH_FAILOVER=off to use the single auto-selected provider instead.
+ */
+export function getProductionSearchProvider(): ISearchProvider {
+  if (process.env['SEARCH_FAILOVER'] === 'off') return createSearchProvider();
+  const runtime = getRouterRuntime();
+  const configured = runtime.searchEndpoints.filter((e) => e.isConfigured());
+  if (configured.length < 2) return createSearchProvider();
+  if (!searchRouterInstance) {
+    searchRouterInstance = new SearchRouter({
+      endpoints: runtime.searchEndpoints,
+      confidentialRoutingEnabled: runtime.confidentialRoutingEnabled,
+    });
+  }
+  return searchRouterInstance;
 }
 
 // In-memory sliding-window IP throttler (bounded to 1,000 IPs with automatic TTL pruning)
@@ -428,7 +477,7 @@ export function formatFrontendResponse(params: {
     submittedText,
     generatedAt: report.generatedAt,
     durationMs,
-    modelProvenance,
+    modelProvenance: withProvidersUsed(modelProvenance, result),
     summary: report.executiveSummary,
     claims,
     sources,
@@ -445,6 +494,7 @@ export function formatFrontendResponse(params: {
           isBudgetExhausted: report.evidenceCoverage.isBudgetExhausted,
           deadlineSkippedComparisons: report.evidenceCoverage.deadlineSkippedComparisons,
           budgetSkippedComparisons: report.evidenceCoverage.budgetSkippedComparisons,
+          retrieval: report.evidenceCoverage.retrieval,
           isComplete: report.evidenceCoverage.isComplete,
           perClaimMetrics: report.evidenceCoverage.perClaimMetrics,
         }
@@ -497,6 +547,23 @@ export function formatFrontendResponse(params: {
 }
 
 /**
+ * Adds the provider and model ids that actually served this investigation, so a report that used
+ * a fallback is never presented as if the primary model alone produced it.
+ */
+export function withProvidersUsed(
+  base: ModelProvenance,
+  result: InvestigationExecutionResult,
+): ModelProvenance {
+  const outcomes = result.telemetry?.routing?.llm?.outcomesByEndpoint;
+  if (!outcomes) return base;
+  const used = Object.entries(outcomes)
+    .filter(([, counts]) => (counts['SUCCESS'] ?? 0) > 0)
+    .map(([id]) => id)
+    .sort();
+  return used.length > 0 ? { ...base, providersUsed: used } : base;
+}
+
+/**
  * Creates a configured production-ready InvestigationPipeline instance.
  */
 export function createProductionPipeline(options: InvestigationExecutionOptions = {}): {
@@ -526,9 +593,20 @@ export function createProductionPipeline(options: InvestigationExecutionOptions 
 
   const budgetConfig = loadValidatedBudgetConfig(process.env);
 
+  const routing = isModelRoutingActive() ? getRouterRuntime() : null;
   const pipeline = new InvestigationPipeline({
-    llmProvider: geminiProvider,
-    searchProvider: createSearchProvider(),
+    ...(routing
+      ? {
+          llmProviderFactory: (coordinator) =>
+            new ProviderRouter({
+              coordinator,
+              endpoints: routing.llmEndpoints,
+              registry: routing.registry,
+              confidentialRoutingEnabled: routing.confidentialRoutingEnabled,
+            }),
+        }
+      : { llmProvider: geminiProvider }),
+    searchProvider: getProductionSearchProvider(),
     fetchProvider: new SafeContentFetchProvider({ maxBytes: 1024 * 1024 }),
     maxCandidatesPerClaim: 3,
     fetchTimeoutMs: 10000,
