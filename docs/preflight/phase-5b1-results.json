@@ -1,0 +1,132 @@
+﻿{
+  "generatedAt": "2026-12-05T21:55:26.566Z",
+  "liveRequestsMade": 9,
+  "cap": 10,
+  "requestsByProvider": {
+    "gemini": 2,
+    "cloudflare": 2,
+    "groq": 2,
+    "openrouter": 1,
+    "tavily": 1,
+    "serper": 1
+  },
+  "results": [
+    {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "kind": "llm",
+      "status": "OK",
+      "httpStatus": 200,
+      "latencyMs": 1280,
+      "usage": {
+        "promptTokens": 81,
+        "completionTokens": 23,
+        "totalTokens": 104
+      },
+      "structuredOk": true
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.8-flash",
+      "kind": "llm",
+      "status": "FAILED",
+      "category": "REQUEST_TIMEOUT",
+      "structuredOk": false,
+      "note": "No response was received within the 30s timeout. The original file showed the previous call status, latency and usage because of a harness bug (fixed, regression test added). Not retried: the provider request cap was used."
+    },
+    {
+      "provider": "cloudflare",
+      "model": "@cf/openai/gpt-oss-120b",
+      "kind": "llm",
+      "status": "OK",
+      "httpStatus": 200,
+      "latencyMs": 2702,
+      "usage": {
+        "promptTokens": 143,
+        "completionTokens": 83,
+        "totalTokens": 226
+      },
+      "structuredOk": true
+    },
+    {
+      "provider": "cloudflare",
+      "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+      "kind": "llm",
+      "status": "OK",
+      "httpStatus": 200,
+      "latencyMs": 1155,
+      "usage": {
+        "promptTokens": 112,
+        "completionTokens": 16,
+        "totalTokens": 128
+      },
+      "structuredOk": true
+    },
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-20b",
+      "kind": "llm",
+      "status": "OK",
+      "httpStatus": 200,
+      "latencyMs": 545,
+      "usage": {
+        "promptTokens": 171,
+        "completionTokens": 47,
+        "totalTokens": 218
+      },
+      "structuredOk": true
+    },
+    {
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "kind": "llm",
+      "status": "OK",
+      "httpStatus": 200,
+      "latencyMs": 185,
+      "usage": {
+        "promptTokens": 92,
+        "completionTokens": 24,
+        "totalTokens": 116
+      },
+      "structuredOk": true
+    },
+    {
+      "provider": "openrouter",
+      "model": "google/gemma-4-31b-it:free",
+      "kind": "llm",
+      "status": "FAILED",
+      "category": "RATE_LIMITED",
+      "httpStatus": 429,
+      "latencyMs": 625,
+      "structuredOk": false
+    },
+    {
+      "provider": "openrouter",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "kind": "llm",
+      "status": "SKIPPED",
+      "category": "STOPPED_AFTER_RATE_LIMITED"
+    },
+    {
+      "provider": "tavily",
+      "kind": "search",
+      "status": "OK",
+      "httpStatus": 200,
+      "latencyMs": 1392,
+      "normalizedResults": 3,
+      "authScheme": "Bearer",
+      "keyInBody": false
+    },
+    {
+      "provider": "serper",
+      "kind": "search",
+      "status": "OK",
+      "httpStatus": 200,
+      "latencyMs": 1843,
+      "normalizedResults": 3,
+      "authScheme": "API-KEY-HEADER",
+      "keyInBody": false
+    }
+  ],
+  "correction": "The gemini-3.8-flash row was corrected after the run. No other row was changed."
+}

@@ -77,3 +77,9 @@ A route may receive confidential content only if retention is none, training is 
 - The search router's counters and breakers are process-wide and cumulative. LLM routing telemetry is per investigation.
 - When two or more search keys are set, search failover is active. Production currently has Serper and Tavily keys, so failover turns on at the next deploy. Set `SEARCH_FAILOVER=off` to keep the single-provider path.
 - Prompt text and prompt versions are linked. Changing prompt text requires bumping its entry in `PROMPT_VERSIONS`.
+
+## Qualification validity (Phase 5B.1)
+
+A QUALIFIED record carries a `behaviorFingerprint`: a SHA-256 over what the record was evaluated under. It covers the prompts and schema descriptions each stage actually sends (captured by running the real stages offline on a fixed canary, with ids, timestamps, hashes and fence nonces normalized), the Zod output schema each task validates against, the model parameters, and the passage-selection configuration plus a digest of what the selector shows on a fixed long document. The record is valid only while the current fingerprint is identical. If the contract changes, or has not been computed yet, the router treats the record as unqualified and fails closed. The incumbent Gemini baseline is not a semantic qualification and carries no fingerprint. `scripts/qualify.ts` writes the fingerprint into its proposal. A proposal without one is `REJECTED`. At startup the service logs how many records are stale (a count only).
+
+Editing a prompt, a schema or the passage selector therefore invalidates qualifications without anyone having to remember to bump a version. `PROMPT_VERSIONS` still names the prompt and still has to change when the meaning of a task changes.

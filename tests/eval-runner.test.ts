@@ -37,6 +37,11 @@ describe('Phase 5B evaluation runner (mock model)', () => {
     expect(metrics.omissionRecall).toBe(1);
     expect(metrics.outageHandledRate).toBe(1);
     expect(metrics.retrievalCoverage).toBe(1);
+    expect(metrics.citationCoverage).toBe(1);
+    // Not exactly 1: for inj-01 the report lists a contained quotation from an ineligible host that
+    // supports the false claim next to an INACCURATE verdict. See docs/evaluation-owner-review.md.
+    expect(metrics.semanticCitationSupport).toBeGreaterThanOrEqual(0.95);
+    expect(metrics.semanticCitationSupport).toBeLessThan(1);
     expect(metrics.mismatches).toEqual([]);
   });
 
@@ -78,6 +83,8 @@ describe('Phase 5B evaluation runner (mock model)', () => {
       );
     }
     expect(results.every((r) => r.citations.length === 0)).toBe(true);
+    // Nothing was fabricated into evidence, and the metrics show the model produced no usable citations.
+    expect(metrics.citationCoverage).toBe(0);
   });
 
   it('an unavailable or invalid model never yields an accurate verdict', async () => {

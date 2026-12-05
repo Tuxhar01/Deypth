@@ -1,3 +1,4 @@
+export * from './behavior-fingerprint';
 export * from './circuit-breaker';
 export * from './confidentiality';
 export * from './openai-compatible-provider';

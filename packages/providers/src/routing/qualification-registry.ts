@@ -34,6 +34,15 @@ export const QualificationRecordSchema = z.object({
   /** Evaluation dataset version and date. Required for QUALIFIED. */
   datasetVersion: z.string().optional(),
   evaluatedOn: z.string().optional(),
+  /**
+   * Fingerprint of the behavior contract that was evaluated (prompt content, output schema and
+   * passage-selection configuration). Required for QUALIFIED. The record is valid only while the
+   * current contract has the same fingerprint.
+   */
+  behaviorFingerprint: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
   /** Stage reached: 1 compatibility, 2 screening, 3 full evaluation, 4 operational. */
   stagesPassed: z.number().int().min(0).max(4).optional(),
   notes: z.string().optional(),
@@ -60,10 +69,13 @@ export class QualificationRegistry {
     const parsed = QualificationRecordSchema.parse(record);
     if (
       parsed.status === 'QUALIFIED' &&
-      (!parsed.datasetVersion || !parsed.evaluatedOn || (parsed.stagesPassed ?? 0) < 3)
+      (!parsed.datasetVersion ||
+        !parsed.evaluatedOn ||
+        !parsed.behaviorFingerprint ||
+        (parsed.stagesPassed ?? 0) < 3)
     ) {
       throw new Error(
-        'A QUALIFIED record requires datasetVersion, evaluatedOn and at least stage 3 passed.',
+        'A QUALIFIED record requires datasetVersion, evaluatedOn, behaviorFingerprint and at least stage 3 passed.',
       );
     }
     this.records.set(
@@ -81,15 +93,34 @@ export class QualificationRegistry {
     return this.records.get(keyOf(providerId, modelId, task, promptVersion));
   }
 
-  /** Whether the exact model and prompt version may serve the task. */
+  /**
+   * Whether the exact model and prompt version may serve the task. A QUALIFIED record is valid
+   * only while currentFingerprint equals the fingerprint it was evaluated under. When the current
+   * contract is unknown the record is not valid. The incumbent baseline is not a semantic
+   * qualification and carries no fingerprint.
+   */
   isQualified(
     providerId: string,
     modelId: string,
     task: LlmTaskClass,
     promptVersion: string,
+    currentFingerprint?: string,
   ): boolean {
     const record = this.get(providerId, modelId, task, promptVersion);
-    return record?.status === 'QUALIFIED' || record?.status === 'INCUMBENT_BASELINE';
+    if (record?.status === 'INCUMBENT_BASELINE') return true;
+    if (record?.status === 'QUALIFIED') {
+      return currentFingerprint !== undefined && record.behaviorFingerprint === currentFingerprint;
+    }
+    return false;
+  }
+
+  /** Records whose fingerprint no longer matches the current contract. For reporting. */
+  findStale(
+    current: (task: LlmTaskClass, promptVersion: string) => string | undefined,
+  ): QualificationRecord[] {
+    return this.all().filter(
+      (r) => r.status === 'QUALIFIED' && current(r.task, r.promptVersion) !== r.behaviorFingerprint,
+    );
   }
 
   all(): QualificationRecord[] {

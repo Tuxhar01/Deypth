@@ -50,6 +50,9 @@ The coordinator admits every physical attempt, including retries, with one synch
 - **Passage selector.** Built, off by default (`PASSAGE_MODE=bounded` is a separate prompt version).
 - **Persistence fidelity.** Still outstanding. Reports retrieved from the database must match the live response before persistence is enabled in production.
 
+- **Behavior fingerprints.** `computeBehaviorContracts` (pipeline) produces the fingerprints the router checks. Do not hand-edit a record's fingerprint.
+- **Status.** `deriveInvestigationStatus` takes `unevaluatedClaimCount`. The pipeline and the web API use `countUnevaluatedClaims` so they agree.
+
 ## Mandatory upcoming work (recorded, not yet implemented)
 
 - **Persistence fidelity.** Reports retrieved from the database must match the live response: per-claim uncertainty reasons, technical notices, coverage completeness (including `retrieval`), real source evaluation status and the derived overall status. Today retrieval hard-codes "evaluated" and drops these fields. This must be done before persistence is enabled in production.

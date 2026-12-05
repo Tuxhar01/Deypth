@@ -93,6 +93,10 @@ export const EvidenceCoverageSchema = z.object({
   deadlineSkippedComparisons: z.number().int().nonnegative().optional(),
   /** Comparisons not run or retried because protected request capacity was reached. */
   budgetSkippedComparisons: z.number().int().nonnegative().optional(),
+  /** Claims whose available evidence was never evaluated (budget, time reserve or provider). */
+  unevaluatedClaims: z.number().int().nonnegative().optional(),
+  /** False when the optional framing stage could not complete for a technical reason. */
+  framingEvaluated: z.boolean().optional(),
   /** Retrieval counters for this run. Additive and optional. */
   retrieval: RetrievalCoverageSchema.optional(),
   /** False when any evaluation, search or fetch was cut short or failed. */

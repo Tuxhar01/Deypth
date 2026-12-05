@@ -80,6 +80,7 @@ function endpoint(
 }
 
 const PV = PROMPT_VERSIONS.COMPARISON;
+const FP = 'a'.repeat(64);
 const cfg = (extra: Partial<ProviderModelConfig> = {}): ProviderModelConfig => ({
   task: 'COMPARISON',
   promptVersion: PV,
@@ -102,6 +103,7 @@ function qualify(
     datasetVersion: 'test-1',
     evaluatedOn: '2026-12-01',
     stagesPassed: 3,
+    behaviorFingerprint: FP,
   });
 }
 
@@ -114,7 +116,12 @@ function setup(endpoints: RouterEndpoint[], registry?: QualificationRegistry, bu
     maxRetries: 3,
   });
   const reg = registry ?? QualificationRegistry.withIncumbentBaseline('m1');
-  const router = new ProviderRouter({ coordinator, endpoints, registry: reg });
+  const router = new ProviderRouter({
+    coordinator,
+    endpoints,
+    registry: reg,
+    contractFingerprint: () => FP,
+  });
   router.setPriority('COMPARISON');
   return { router, coordinator, registry: reg };
 }
@@ -278,7 +285,12 @@ describe('Phase 5B router: failover, shared budget and provenance', () => {
       minIntervalMs: 0,
       deadlineMs: Date.now() + 2000,
     });
-    const r2 = new ProviderRouter({ coordinator, endpoints, registry });
+    const r2 = new ProviderRouter({
+      coordinator,
+      endpoints,
+      registry,
+      contractFingerprint: () => FP,
+    });
     r2.setPriority('COMPARISON');
     limited.calls.length = 0;
     await expect(r2.generateStructured('p', 's', cfg())).resolves.toEqual({ ok: true });
@@ -403,6 +415,7 @@ describe('Phase 5B router: cancellation and deadlines', () => {
       minIntervalMs: 0,
     });
     const router = new ProviderRouter({
+      contractFingerprint: () => FP,
       coordinator,
       endpoints: [endpoint('gemini', 'm1', a)],
       registry: QualificationRegistry.withIncumbentBaseline('m1'),
@@ -445,6 +458,7 @@ describe('Phase 5B router: cancellation and deadlines', () => {
       minIntervalMs: 0,
     });
     const router = new ProviderRouter({
+      contractFingerprint: () => FP,
       coordinator,
       endpoints: [endpoint('gemini', 'm1', a)],
       registry: QualificationRegistry.withIncumbentBaseline('m1'),
@@ -476,6 +490,7 @@ describe('Phase 5B confidentiality', () => {
     expect(isConfidentialRouteEligible(GEMINI_UNPAID_CONFIDENTIALITY, true)).toBe(false);
     const a = adapter(() => ({ ok: true }));
     const router = new ProviderRouter({
+      contractFingerprint: () => FP,
       coordinator: new ProviderBudgetCoordinator({ minIntervalMs: 0 }),
       endpoints: [endpoint('gemini', 'm1', a, { confidentiality: GEMINI_UNPAID_CONFIDENTIALITY })],
       registry: QualificationRegistry.withIncumbentBaseline('m1'),
@@ -497,6 +512,7 @@ describe('Phase 5B confidentiality', () => {
     const registry = QualificationRegistry.withIncumbentBaseline('m1');
     qualify(registry, 'zdr', 'z1');
     const router = new ProviderRouter({
+      contractFingerprint: () => FP,
       coordinator: new ProviderBudgetCoordinator({ minIntervalMs: 0, maxTotalBudget: 20 }),
       endpoints: [
         endpoint('zdr', 'z1', verified, { confidentiality: VERIFIED }),
@@ -766,6 +782,7 @@ describe('Phase 5B runtime configuration', () => {
       },
     });
     const router = new ProviderRouter({
+      contractFingerprint: () => FP,
       coordinator: new ProviderBudgetCoordinator({ minIntervalMs: 0 }),
       endpoints: runtime.llmEndpoints,
       registry: runtime.registry,

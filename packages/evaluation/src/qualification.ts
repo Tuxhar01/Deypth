@@ -26,6 +26,10 @@ export const QUALIFICATION_THRESHOLDS = {
     comparisonQuoteContainment: 1,
     falseDefinitiveVerdictRate: 0.05,
     citationIntegrity: 1,
+    semanticCorrectness: 0.8,
+    overAbstentionRate: 0.25,
+    citationCoverage: 0.8,
+    semanticCitationSupport: 0.95,
     outageHandledRate: 1,
     omissionPrecision: 0.8,
     omissionRecall: 0.6,
@@ -106,6 +110,10 @@ export function evaluateStage3(comparison: ComparisonMetrics, e2e: EndToEndMetri
       '<=',
     ),
     check('citationIntegrity', e2e.citationIntegrity, t.citationIntegrity, '>='),
+    check('semanticCorrectness', e2e.semanticCorrectness, t.semanticCorrectness, '>='),
+    check('overAbstentionRate', e2e.overAbstentionRate, t.overAbstentionRate, '<='),
+    check('citationCoverage', e2e.citationCoverage, t.citationCoverage, '>='),
+    check('semanticCitationSupport', e2e.semanticCitationSupport, t.semanticCitationSupport, '>='),
     check('outageHandledRate', e2e.outageHandledRate, t.outageHandledRate, '>='),
     check('omissionPrecision', e2e.omissionPrecision, t.omissionPrecision, '>='),
     check('omissionRecall', e2e.omissionRecall, t.omissionRecall, '>='),
@@ -136,6 +144,8 @@ export interface ProposedQualification {
   promptVersion: string;
   datasetVersion: string;
   evaluatedOn: string;
+  /** Behavior contract the evaluation ran under. A record is valid only while it still matches. */
+  behaviorFingerprint?: string;
   stagesPassed: number;
   /** QUALIFIED only if stages 1 to 3 passed. A person must still review it. */
   status: 'QUALIFIED' | 'REJECTED';
@@ -160,6 +170,7 @@ export function buildProposal(params: {
   promptVersion: string;
   datasetVersion: string;
   evaluatedOn: string;
+  behaviorFingerprint?: string;
   outcomes: StageOutcome[];
 }): ProposedQualification {
   const passed = stagesPassed(params.outcomes);
@@ -172,8 +183,10 @@ export function buildProposal(params: {
     promptVersion: params.promptVersion,
     datasetVersion: params.datasetVersion,
     evaluatedOn: params.evaluatedOn,
+    ...(params.behaviorFingerprint ? { behaviorFingerprint: params.behaviorFingerprint } : {}),
     stagesPassed: passed,
-    status: passed >= 3 ? 'QUALIFIED' : 'REJECTED',
+    // Without a fingerprint a record could never be shown to still apply, so it is not proposed.
+    status: passed >= 3 && params.behaviorFingerprint ? 'QUALIFIED' : 'REJECTED',
     outcomes: params.outcomes,
   };
 }

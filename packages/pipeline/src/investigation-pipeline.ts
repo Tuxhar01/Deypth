@@ -48,7 +48,7 @@ import {
 } from './stages/corroboration-seeking';
 import { framingNeedsNoModelCall } from './deterministic-framing';
 import { priorityOfUrl } from './retrieval-scheduling';
-import { resolvePassageMode } from './passage-selector';
+import { resolvePassageMode, type PassageMode } from './passage-selector';
 import { InputIngestionStage } from './stages/input-ingestion';
 import { MissingContextDetectionStage } from './stages/missing-context-detection';
 import { ReportReconstructionStage } from './stages/report-reconstruction';
@@ -57,8 +57,8 @@ import { SourceQualityAnalysisStage } from './stages/source-quality-analysis';
 import { describeFramingFailure, StatementFramingStage } from './stages/statement-framing';
 import { persistInvestigation } from './persistence';
 import { MIN_FRAMING_START_MS, planStageDeadlines, resolveFetchDeadline } from './deadline-plan';
-import { buildTechnicalNotices } from './technical-notices';
-import { deriveInvestigationStatus } from './status';
+import { buildTechnicalNotices, isFramingTechnicalFailure } from './technical-notices';
+import { countUnevaluatedClaims, deriveInvestigationStatus } from './status';
 import {
   buildInvestigationTelemetry,
   logInvestigationTelemetry,
@@ -93,6 +93,9 @@ export interface InvestigationPipelineOptions {
   reservedForFraming?: number;
   maxRequestsPerWindow?: number;
   rollingWindowMs?: number;
+  /** Passage selection override. Defaults to the environment (full excerpt unless bounded is set). */
+  passageMode?: PassageMode;
+  passageMaxChars?: number;
   /** Rolling-window slots only framing may use. Production default 1. */
   reservedFramingWindowSlots?: number;
 }
@@ -138,6 +141,8 @@ export class InvestigationPipeline {
   /** True when this pipeline created the coordinator, so it may align its deadline per run. */
   private ownsCoordinator = false;
   private investigationTimeoutMs?: number;
+  private passageMode?: PassageMode;
+  private passageMaxChars?: number;
 
   constructor(options: InvestigationPipelineOptions = {}) {
     const rawLlm: ILLMProvider = options.llmProviderFactory
@@ -216,6 +221,8 @@ export class InvestigationPipeline {
     this.fetchTimeoutMs = options.fetchTimeoutMs ?? 15000;
     this.comparisonConcurrency = options.comparisonConcurrency;
     this.maxComparisonsPerClaim = options.maxComparisonsPerClaim;
+    this.passageMode = options.passageMode;
+    this.passageMaxChars = options.passageMaxChars;
   }
 
   /** Counts from a router or search router, when one is in use. No prompts or queries. */
@@ -521,7 +528,11 @@ export class InvestigationPipeline {
       if (isPrioritizedProvider(this.llmProvider)) {
         this.llmProvider.setPriority('COMPARISON');
       }
-      const passage = resolvePassageMode();
+      const resolved = resolvePassageMode();
+      const passage = {
+        mode: this.passageMode ?? resolved.mode,
+        maxChars: this.passageMaxChars ?? resolved.maxChars,
+      };
       const comparisonStage = new ClaimSourceComparisonStage(
         this.llmProvider,
         collectionStage.snapshotsBySourceId,
@@ -896,6 +907,10 @@ export class InvestigationPipeline {
         framingOutcome: statementFraming.evidenceOutcome,
       });
 
+      // Claims whose evidence was never evaluated, and whether optional framing really ran.
+      const unevaluatedClaimCount = countUnevaluatedClaims(verificationResult.updatedClaims);
+      const framingEvaluated = !isFramingTechnicalFailure(statementFraming.evidenceOutcome);
+
       // Stage 10: Report Reconstruction
       const reportStage = new ReportReconstructionStage();
 
@@ -926,7 +941,14 @@ export class InvestigationPipeline {
             isBudgetExhausted: comparisonStage.metrics.isBudgetExhausted,
             deadlineSkippedComparisons: deadlineSkipped,
             budgetSkippedComparisons: comparisonStage.metrics.budgetSkippedCount ?? 0,
-            isComplete: technicalNotices.length === 0 && !comparisonStage.metrics.isBudgetExhausted,
+            unevaluatedClaims: unevaluatedClaimCount,
+            framingEvaluated,
+            isComplete:
+              technicalNotices.length === 0 &&
+              !comparisonStage.metrics.isBudgetExhausted &&
+              unevaluatedClaimCount === 0 &&
+              framingEvaluated &&
+              retrieval.corroborationNotRun === 0,
             perClaimMetrics: comparisonStage.metrics.perClaimMetrics,
             retrieval: {
               ...retrieval,
@@ -970,6 +992,7 @@ export class InvestigationPipeline {
         hasSufficientEvidence: report.hasSufficientEvidence,
         verifiedCitationCount: verificationResult.citations.length,
         technicalNotices,
+        unevaluatedClaimCount,
       });
 
       const providerAfter = coordinator?.getTelemetry();

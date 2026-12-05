@@ -11,6 +11,8 @@
  * Live mode is not run in this phase. It needs --mode live, EVAL_ALLOW_LIVE=1 and
  * --confirm-requests N with N at least the printed estimate.
  */
+import { computeBehaviorContracts } from '../packages/pipeline/src';
+import type { LlmTaskClass } from '../packages/providers/src';
 import {
   COMPARISON_FIXTURES,
   DATASET_VERSION,
@@ -153,11 +155,13 @@ async function main(): Promise<void> {
     }
   }
 
+  const contracts = await computeBehaviorContracts({ mode: 'FULL_EXCERPT' });
   const proposal = buildProposal({
     providerId,
     modelId,
     task,
     promptVersion,
+    behaviorFingerprint: contracts.get(task as LlmTaskClass, promptVersion),
     datasetVersion: DATASET_VERSION,
     evaluatedOn: new Date().toISOString().slice(0, 10),
     outcomes,

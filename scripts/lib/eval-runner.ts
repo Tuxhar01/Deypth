@@ -196,6 +196,7 @@ function mapResult(c: EvalCase, run: InvestigationExecutionResult, latencyMs: nu
     return {
       quote: span?.exactText ?? '',
       foundInSnapshot: Boolean(span && body.includes(span.exactText)),
+      sourceUrl: sourceUrl.get(cit.sourceId),
     };
   });
   const attempts = run.providerTelemetry?.physicalAttempts ?? 0;

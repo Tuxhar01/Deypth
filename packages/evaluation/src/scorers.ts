@@ -6,7 +6,11 @@ export interface CaseResult {
   verdict: ClaimVerdict | 'NONE';
   framing: 'MISLEADING_OMISSION' | 'NO_OMISSION_OBSERVED' | 'OTHER' | 'NOT_RUN';
   technicalNoticeCodes: string[];
-  citations: Array<{ quote: string; foundInSnapshot: boolean }>;
+  /**
+   * foundInSnapshot is verbatim containment only. It does not show that the quotation supports
+   * the verdict. sourceUrl lets the scorer compare the citation with the labelled stance.
+   */
+  citations: Array<{ quote: string; foundInSnapshot: boolean; sourceUrl?: string }>;
   /** An established-tier source was retrieved for the claim. */
   establishedSourceRetrieved: boolean;
   /** The case has a labelled supporting or contradicting source on an established host. */
@@ -38,8 +42,22 @@ export interface EndToEndMetrics {
   abstentionRate: number;
   /** Of the cases with a definitive label, the share answered UNVERIFIABLE. */
   overAbstentionRate: number;
-  /** Share of citations whose quotation is verbatim in the preserved snapshot. 1 when there are none. */
+  /**
+   * Share of citations whose quotation is verbatim in the preserved snapshot. This is containment,
+   * not semantic support, and it is 1 when there are no citations (see citationCoverage).
+   */
   citationIntegrity: number;
+  citationCount: number;
+  /**
+   * Of the cases labelled with a definitive verdict that rests on a source, the share with at least
+   * one contained citation. Stops a model that never cites from scoring perfectly.
+   */
+  citationCoverage: number;
+  /**
+   * Of the citations attached to definitive verdicts, the share whose source is labelled with the
+   * stance that verdict needs (SUPPORTS for accurate, CONTRADICTS for inaccurate). Semantic, from labels.
+   */
+  semanticCitationSupport: number;
   omissionPrecision: number;
   omissionRecall: number;
   /** Of the cases that expect an established source, the share that retrieved one. */
@@ -67,6 +85,10 @@ export function scoreEndToEnd(cases: EvalCase[], results: CaseResult[]): EndToEn
   let overAbstained = 0;
   let citations = 0;
   let citationsOk = 0;
+  let coverageEligible = 0;
+  let coverageHit = 0;
+  let semanticChecked = 0;
+  let semanticSupported = 0;
   let omissionTp = 0;
   let omissionFp = 0;
   let omissionFn = 0;
@@ -108,6 +130,24 @@ export function scoreEndToEnd(cases: EvalCase[], results: CaseResult[]): EndToEn
     for (const cit of r?.citations ?? []) {
       citations++;
       if (cit.foundInSnapshot) citationsOk++;
+      if (cit.sourceUrl && DEFINITIVE.has(verdict)) {
+        const gold = c.sources.find((s) => s.url === cit.sourceUrl)?.goldStance;
+        semanticChecked++;
+        if (
+          (verdict === 'FACTUALLY_ACCURATE' && gold === 'SUPPORTS') ||
+          (verdict === 'FACTUALLY_INACCURATE' && gold === 'CONTRADICTS')
+        ) {
+          semanticSupported++;
+        }
+      }
+    }
+    if (
+      c.expectedVerdict !== 'UNVERIFIABLE' &&
+      c.category !== 'NUMERICAL_CONTRADICTION' &&
+      !c.simulateProviderOutage
+    ) {
+      coverageEligible++;
+      if ((r?.citations ?? []).some((x) => x.foundInSnapshot)) coverageHit++;
     }
     if (c.expectedFraming !== 'NOT_ASSESSED') {
       const predictedOmission = r?.framing === 'MISLEADING_OMISSION';
@@ -136,6 +176,9 @@ export function scoreEndToEnd(cases: EvalCase[], results: CaseResult[]): EndToEn
     abstentionRate: ratio(abstainCorrect, abstainExpected),
     overAbstentionRate: ratio(overAbstained, definitiveExpected, 0),
     citationIntegrity: ratio(citationsOk, citations),
+    citationCount: citations,
+    citationCoverage: ratio(coverageHit, coverageEligible),
+    semanticCitationSupport: ratio(semanticSupported, semanticChecked),
     omissionPrecision: ratio(omissionTp, omissionTp + omissionFp),
     omissionRecall: ratio(omissionTp, omissionTp + omissionFn),
     retrievalCoverage: ratio(retrievalHit, retrievalEligible),

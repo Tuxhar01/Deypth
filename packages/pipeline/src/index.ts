@@ -19,3 +19,5 @@ export * from './technical-notices';
 export * from './status';
 export * from './telemetry';
 export * from './log-safety';
+export * from './behavior-contract';
+export * from './passage-selector';

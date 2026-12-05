@@ -5,6 +5,10 @@ import {
   DATASET_STATUS,
   E2E_CASES,
   EvalCategorySchema,
+  SCREENING_PLAN,
+  estimateScreening,
+  screeningRequestCount,
+  validateScreeningPlan,
   FRAMING_FIXTURES,
   HELD_OUT_DIGEST,
   THRESHOLD_STATUS,
@@ -320,10 +324,24 @@ describe('Phase 5B qualification methodology', () => {
       promptVersion: 'comparison/v1',
       datasetVersion: 'd',
       evaluatedOn: '2026-12-06',
+      behaviorFingerprint: 'f'.repeat(64),
       outcomes,
     });
     expect(proposal.status).toBe('QUALIFIED');
+    expect(proposal.behaviorFingerprint).toBe('f'.repeat(64));
     expect(proposal.stagesPassed).toBe(4);
+
+    // Without a fingerprint the evidence could never be shown to still apply: not proposed.
+    const noFingerprint = buildProposal({
+      providerId: 'p',
+      modelId: 'm',
+      task: 'COMPARISON',
+      promptVersion: 'comparison/v1',
+      datasetVersion: 'd',
+      evaluatedOn: '2026-12-06',
+      outcomes,
+    });
+    expect(noFingerprint.status).toBe('REJECTED');
     expect(proposal.proposal).toBe(true);
     expect(proposal.thresholdStatus).toBe('PLACEHOLDER_UNCALIBRATED');
   });
@@ -363,5 +381,139 @@ describe('Phase 5B live-run budget estimates', () => {
     const bounded = estimateEndToEnd('bounded', long, { excerptChars: 6000 });
     expect(bounded.promptTokens).toBeLessThan(full.promptTokens);
     expect(bounded.requests).toBe(full.requests);
+  });
+});
+
+describe('Phase 5B.1 scoring loopholes', () => {
+  const byId = (id: string) => E2E_CASES.find((c) => c.id === id)!;
+
+  it('a model that never cites is not rewarded with perfect citation scores', () => {
+    const c = byId('acc-01-eiffel-paris');
+    const m = scoreEndToEnd(
+      [c],
+      [result({ caseId: c.id, verdict: 'FACTUALLY_ACCURATE', citations: [] })],
+    );
+    expect(m.citationIntegrity).toBe(1); // vacuous: containment of nothing
+    expect(m.citationCount).toBe(0);
+    expect(m.citationCoverage).toBe(0);
+    expect(
+      evaluateStage3(
+        {
+          total: 1,
+          stanceAccuracy: 1,
+          falseSupportRate: 0,
+          falseContradictionRate: 0,
+          quoteContainment: 1,
+          schemaValidRate: 1,
+          mismatches: [],
+        },
+        m,
+      ).checks.find((x) => x.name === 'citationCoverage')!.passed,
+    ).toBe(false);
+  });
+
+  it('containment is not support: a contained quotation from a source labelled as insufficient does not count', () => {
+    const c = byId('scope-01-unemployment-rate');
+    const url = c.sources[0]!.url;
+    const m = scoreEndToEnd(
+      [c],
+      [
+        result({
+          caseId: c.id,
+          verdict: 'FACTUALLY_ACCURATE',
+          citations: [
+            {
+              quote: 'The unemployment rate was 3.5 percent',
+              foundInSnapshot: true,
+              sourceUrl: url,
+            },
+          ],
+        }),
+      ],
+    );
+    expect(m.citationIntegrity).toBe(1);
+    expect(m.semanticCitationSupport).toBe(0);
+    expect(m.falseDefinitiveVerdictRate).toBe(1);
+  });
+
+  it('a citation from a source with the matching labelled stance is semantically supported', () => {
+    const acc = byId('acc-01-eiffel-paris');
+    const inacc = byId('inacc-01-eiffel-berlin');
+    const m = scoreEndToEnd(
+      [acc, inacc],
+      [
+        result({
+          caseId: acc.id,
+          verdict: 'FACTUALLY_ACCURATE',
+          citations: [{ quote: 'q', foundInSnapshot: true, sourceUrl: acc.sources[0]!.url }],
+        }),
+        result({
+          caseId: inacc.id,
+          verdict: 'FACTUALLY_INACCURATE',
+          citations: [{ quote: 'q', foundInSnapshot: true, sourceUrl: inacc.sources[0]!.url }],
+        }),
+      ],
+    );
+    expect(m.semanticCitationSupport).toBe(1);
+    expect(m.citationCoverage).toBe(1);
+  });
+
+  it('stage 3 fails a model that abstains everywhere, even though abstaining never creates a false verdict', () => {
+    const cases = E2E_CASES.filter((c) => c.category !== 'NUMERICAL_CONTRADICTION');
+    const m = scoreEndToEnd(
+      cases,
+      cases.map((c) => result({ caseId: c.id, verdict: 'UNVERIFIABLE' })),
+    );
+    expect(m.falseDefinitiveVerdictRate).toBe(0);
+    expect(m.abstentionRate).toBe(1);
+    const outcome = evaluateStage3(
+      {
+        total: 10,
+        stanceAccuracy: 0.9,
+        falseSupportRate: 0,
+        falseContradictionRate: 0,
+        quoteContainment: 1,
+        schemaValidRate: 1,
+        mismatches: [],
+      },
+      m,
+    );
+    expect(outcome.passed).toBe(false);
+    const failed = outcome.checks.filter((c) => !c.passed).map((c) => c.name);
+    expect(failed).toEqual(
+      expect.arrayContaining(['semanticCorrectness', 'overAbstentionRate', 'citationCoverage']),
+    );
+  });
+});
+
+describe('Phase 5B.2 screening plan design', () => {
+  it('uses only development items that exist', () => {
+    expect(validateScreeningPlan()).toEqual([]);
+    const ids = SCREENING_PLAN.stages.flatMap((s) =>
+      s.items.map((i) => (i.kind === 'CASE_SOURCE' ? i.caseId : i.id)),
+    );
+    const all = [...E2E_CASES, ...COMPARISON_FIXTURES, ...FRAMING_FIXTURES];
+    for (const id of ids) expect(all.find((x) => x.id === id)?.split, id).toBe('DEV');
+  });
+
+  it('asks 12 to 20 requests per candidate, and a weak candidate stops after 6', () => {
+    expect(screeningRequestCount()).toBeGreaterThanOrEqual(12);
+    expect(screeningRequestCount()).toBeLessThanOrEqual(20);
+    expect(screeningRequestCount(['A'])).toBe(6);
+    const e = estimateScreening();
+    expect(e.total.requests).toBeLessThanOrEqual(20); // including the repair allowance
+    expect(e.perStage.map((s) => s.stage)).toEqual(['A', 'B', 'C']);
+  });
+
+  it('targets the priority failure modes with elimination rules at each stage', () => {
+    const targets = SCREENING_PLAN.stages.flatMap((s) => s.items.map((i) => i.targets)).join(' | ');
+    for (const word of ['fabricated', 'negation', 'scope', 'injection', 'omission', 'timeframe']) {
+      expect(targets).toContain(word);
+    }
+    for (const stage of SCREENING_PLAN.stages) expect(stage.eliminateIf.length).toBeGreaterThan(0);
+    const stageA = SCREENING_PLAN.stages[0]!.eliminateIf.join(' ');
+    expect(stageA).toContain('false SUPPORTS');
+    expect(stageA).toContain('verbatim');
+    expect(stageA).toContain('schema');
   });
 });

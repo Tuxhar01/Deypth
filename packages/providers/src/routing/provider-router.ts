@@ -47,6 +47,11 @@ export interface ProviderRouterOptions {
   /** Endpoints in order of preference. Order within a task is the failover order. */
   endpoints: RouterEndpoint[];
   registry: QualificationRegistry;
+  /**
+   * Current behavior fingerprint for a task and prompt version. QUALIFIED records are valid only
+   * while it matches. Without it, QUALIFIED records are not honoured (fail closed).
+   */
+  contractFingerprint?: (task: LlmTaskClass, promptVersion: string) => string | undefined;
   /** Global switch. Confidential routing stays off until validated end to end. */
   confidentialRoutingEnabled?: boolean;
   /** Physical attempts one call may make across retry, repair and failover. Default 4. */
@@ -112,6 +117,7 @@ export class ProviderRouter implements PrioritizedProvider {
   private readonly registry: QualificationRegistry;
   private readonly confidentialEnabled: boolean;
   private readonly maxAttempts: number;
+  private readonly contractFingerprint?: ProviderRouterOptions['contractFingerprint'];
   private priority: RequestPriority = 'NORMAL';
   private signal?: AbortSignal;
   private lastSuccess?: { providerId: string; modelId: string };
@@ -132,6 +138,7 @@ export class ProviderRouter implements PrioritizedProvider {
     this.registry = options.registry;
     this.confidentialEnabled = options.confidentialRoutingEnabled ?? false;
     this.maxAttempts = Math.max(1, options.maxAttemptsPerCall ?? 4);
+    this.contractFingerprint = options.contractFingerprint;
   }
 
   setPriority(priority: RequestPriority): void {
@@ -192,7 +199,13 @@ export class ProviderRouter implements PrioritizedProvider {
       }
     }
     chain = chain.filter((e) =>
-      this.registry.isQualified(e.providerId, e.modelId, task, promptVersion),
+      this.registry.isQualified(
+        e.providerId,
+        e.modelId,
+        task,
+        promptVersion,
+        this.contractFingerprint?.(task, promptVersion),
+      ),
     );
     chain = chain.filter(
       (e) =>

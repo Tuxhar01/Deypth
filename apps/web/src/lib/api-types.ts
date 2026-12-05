@@ -126,6 +126,8 @@ export const EvidenceCoverageSchema = z.object({
   evaluatedContextualSourcesCount: z.number().int().nonnegative().optional(),
   deadlineSkippedComparisons: z.number().int().nonnegative().optional(),
   budgetSkippedComparisons: z.number().int().nonnegative().optional(),
+  unevaluatedClaims: z.number().int().nonnegative().optional(),
+  framingEvaluated: z.boolean().optional(),
   /** Retrieval counters. Counts only. */
   retrieval: RetrievalCoverageSchema.optional(),
   /** False when evaluation, search or retrieval was cut short or failed. */

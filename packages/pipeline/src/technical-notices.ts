@@ -188,6 +188,16 @@ export function buildTechnicalNotices(input: TechnicalNoticeInput): TechnicalNot
   return notices;
 }
 
+/** Framing outcomes that mean the optional stage could not run to a finding for a technical reason. */
+export function isFramingTechnicalFailure(outcome?: StatementFramingEvidenceOutcome): boolean {
+  return (
+    outcome === 'INVESTIGATION_TIMEOUT' ||
+    outcome === 'PROVIDER_QUOTA_EXCEEDED' ||
+    outcome === 'PROVIDER_UNAVAILABLE' ||
+    outcome === 'BUDGET_EXHAUSTED'
+  );
+}
+
 export function hasStatusDrivingNotice(notices: TechnicalNotice[]): boolean {
   return notices.some((n) => STATUS_DRIVING_NOTICE_CODES.has(n.code));
 }

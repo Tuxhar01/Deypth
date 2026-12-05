@@ -36,6 +36,8 @@ Fallback attempts count against the same investigation budget. Retries never con
 
 `providers/src/routing`: capability-aware chains, per-quota-group limiters, circuit breakers, Zod output validation with one counted repair, per-call provenance and an explicit `PROVIDERS_EXHAUSTED` outcome. A model serves a task only with a qualification record for its exact provider, model, task and prompt version. Unknown policy fails closed for confidential content. Do not mix providers silently: the API reports `providersUsed`.
 
+- A QUALIFIED record is bound to a behavior fingerprint (prompts, schemas, passage configuration). It is valid only while the fingerprint matches, and invalid while the contract is not yet computed.
+- Live preflights are capped (10 requests: 2 per LLM provider, 1 per search provider), use synthetic input, never retry, stop a provider on authentication, quota, rate-limit or billing signals, and keep no bodies or credentials. They never touch the registry.
 - Qualification is activation. Configuring a key never activates a model. Only a reviewed record added to `LLM_QUALIFICATION_FILE` does.
 - Cloudflare models share one account limiter. Gemini limits are per model. OpenRouter accepts only `:free` model ids.
 - Thresholds in `evaluation/src/qualification.ts` are placeholders until calibrated. A passing run is a proposal.

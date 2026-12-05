@@ -39,6 +39,10 @@ Add targeted tests for any change to:
 - Retrieval: official-host recognition with spoof cases, case-preserving URL identity, scheduling, fetch recovery and corroboration limits.
 - Passage selection: offsets, hashes, qualifiers, contradictions and recall.
 
+## Status and coverage
+
+Execution status, evidence coverage, claim-level uncertainty and optional-stage completion are four separate things. A claim whose evidence was never evaluated (budget, time reserve, provider) makes the run EVALUATION_INCOMPLETE and coverage incomplete even though reservation notices are informational. Tests must keep status, `evidenceCoverage` and claim reasons in agreement.
+
 ## Evaluation datasets
 
 Datasets in `packages/evaluation` are frozen fixtures. HELD_OUT cases must never be used to tune prompts, thresholds or policy. A digest test fails if a held-out item changes. Mock-model runs prove the contract only.

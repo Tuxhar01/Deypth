@@ -3,6 +3,10 @@ import type { IDatabaseClient } from '@ghostwriter/db';
 import {
   deriveInvestigationStatus,
   InvestigationPipeline,
+  computeBehaviorContracts,
+  countUnevaluatedClaims,
+  resolvePassageMode,
+  type BehaviorContracts,
   type InvestigationExecutionResult,
 } from '@ghostwriter/pipeline';
 import {
@@ -148,6 +152,31 @@ export function getRouterRuntime(): RouterRuntime {
  */
 export function isModelRoutingActive(): boolean {
   return process.env['LLM_ROUTER_ENABLED'] === 'true' || getRouterRuntime().hasAlternativeLlmRoutes;
+}
+
+// Behavior contracts are computed once per process. Until they are ready, qualified (non-baseline)
+// records are not honoured: the router fails closed and the incumbent baseline serves.
+let behaviorContracts: BehaviorContracts | null = null;
+let behaviorContractsPromise: Promise<void> | null = null;
+
+export function ensureBehaviorContracts(): Promise<void> {
+  if (behaviorContracts) return Promise.resolve();
+  const passage = resolvePassageMode();
+  behaviorContractsPromise ??= computeBehaviorContracts(passage)
+    .then((c) => {
+      behaviorContracts = c;
+      // Counts only. A stale record is simply inactive until it is re-qualified.
+      const stale = getRouterRuntime().registry.findStale((t, v) => c.get(t, v)).length;
+      if (stale > 0) {
+        console.warn(
+          JSON.stringify({ level: 'WARN', event: 'QUALIFICATION_RECORDS_STALE', count: stale }),
+        );
+      }
+    })
+    .catch(() => {
+      behaviorContractsPromise = null;
+    });
+  return behaviorContractsPromise;
 }
 
 /**
@@ -468,6 +497,7 @@ export function formatFrontendResponse(params: {
     hasSufficientEvidence: report.hasSufficientEvidence,
     verifiedCitationCount: citations.length,
     technicalNotices,
+    unevaluatedClaimCount: countUnevaluatedClaims(report.claims),
   });
   return {
     schemaVersion: '2.0.0',
@@ -494,6 +524,8 @@ export function formatFrontendResponse(params: {
           isBudgetExhausted: report.evidenceCoverage.isBudgetExhausted,
           deadlineSkippedComparisons: report.evidenceCoverage.deadlineSkippedComparisons,
           budgetSkippedComparisons: report.evidenceCoverage.budgetSkippedComparisons,
+          unevaluatedClaims: report.evidenceCoverage.unevaluatedClaims,
+          framingEvaluated: report.evidenceCoverage.framingEvaluated,
           retrieval: report.evidenceCoverage.retrieval,
           isComplete: report.evidenceCoverage.isComplete,
           perClaimMetrics: report.evidenceCoverage.perClaimMetrics,
@@ -603,6 +635,8 @@ export function createProductionPipeline(options: InvestigationExecutionOptions 
               endpoints: routing.llmEndpoints,
               registry: routing.registry,
               confidentialRoutingEnabled: routing.confidentialRoutingEnabled,
+              contractFingerprint: (task, promptVersion) =>
+                behaviorContracts?.get(task, promptVersion),
             }),
         }
       : { llmProvider: geminiProvider }),
@@ -800,6 +834,7 @@ export async function executeInvestigationRequest(
   );
 
   try {
+    if (!options.pipeline && isModelRoutingActive()) await ensureBehaviorContracts();
     const { pipeline, modelProvenance } = createProductionPipeline(options);
     const budgetConfig = loadValidatedBudgetConfig(process.env);
     const deadlineMs = options.deadlineMs ?? budgetConfig.serviceDeadlineMs;
