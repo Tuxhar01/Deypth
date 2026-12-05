@@ -1092,7 +1092,7 @@ INSTRUCTIONS:
         materialImplication:
           llmRes.materialImplication || 'Material omission asserted without citations.',
         missingContext: llmRes.missingContext ?? undefined,
-        evidenceOutcome: 'QUOTE_NOT_IN_SNAPSHOT',
+        evidenceOutcome: 'INSUFFICIENT_EVIDENCE',
         supportingSourceIds,
         contextualSourceIds: [],
         verifiedSpans: [],

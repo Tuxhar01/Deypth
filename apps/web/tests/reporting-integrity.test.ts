@@ -226,6 +226,90 @@ describe('Phase 5A: API, UI and clipboard reports agree and are honest about com
   });
 });
 
+describe('Phase 5A.1: API error responses never carry provider output or submitted text', () => {
+  beforeEach(() => {
+    resetConcurrencyForTesting();
+    resetClientThrottleForTesting();
+    resetProcessAllowanceForTesting();
+  });
+
+  const SECRET = 'sk-LIVE-SECRET-ZZZ987654';
+  const USER_TEXT = 'Patient Jane Q. Roe, SSN 123-45-6789';
+
+  /** A pipeline that reports a failed run whose stage message echoes secrets and user text. */
+  function failedRunPipeline(message: string): InvestigationPipeline {
+    return {
+      runInvestigation: async () => ({
+        investigationId: '00000000-0000-4000-8000-000000000001',
+        statement: USER_TEXT,
+        pipelineRun: {
+          id: '00000000-0000-4000-8000-000000000002',
+          investigationId: '00000000-0000-4000-8000-000000000001',
+          stageHistory: [],
+          isCompleted: false,
+          hasFailed: true,
+          fatalError: {
+            stage: 'CLAIM_SOURCE_COMPARISON',
+            errorCode: 'STAGE_EXECUTION_FAILED',
+            errorMessage: message,
+            isRetryable: false,
+            occurredAt: new Date().toISOString(),
+          },
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+      }),
+    } as unknown as InvestigationPipeline;
+  }
+
+  for (const [label, message, expectedStatus] of [
+    [
+      'upstream-style failure',
+      `503 upstream outage key=${SECRET} while processing ${USER_TEXT}`,
+      503,
+    ],
+    ['internal failure', `TypeError: cannot read ${USER_TEXT} using ${SECRET}`, 500],
+  ] as const) {
+    it(`a failed run (${label}) returns static text`, async () => {
+      const logged: string[] = [];
+      for (const m of ['log', 'warn', 'error'] as const) {
+        vi.spyOn(console, m).mockImplementation((...args: unknown[]) => {
+          logged.push(args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' '));
+        });
+      }
+      const res = await executeInvestigationRequest(
+        JSON.stringify({ text: 'The probe reached orbit in 2022.' }),
+        'application/json',
+        'p5a1-static-error',
+        { pipeline: failedRunPipeline(message) },
+      );
+      expect(res.status).toBe(expectedStatus);
+      const serialized = JSON.stringify(res.body);
+      expect(serialized).not.toContain(SECRET);
+      expect(serialized).not.toContain('Jane Q. Roe');
+      expect(serialized).not.toContain('123-45-6789');
+      expect(logged.join('\n')).not.toContain(SECRET);
+      expect(logged.join('\n')).not.toContain('Jane Q. Roe');
+    });
+  }
+
+  it('exception paths return static text and never echo thrown messages', async () => {
+    const throwing = {
+      runInvestigation: async () => {
+        throw new Error(`boom key=${SECRET} text=${USER_TEXT}`);
+      },
+    } as unknown as InvestigationPipeline;
+    const res = await executeInvestigationRequest(
+      JSON.stringify({ text: 'The probe reached orbit in 2022.' }),
+      'application/json',
+      'p5a1-thrown',
+      { pipeline: throwing },
+    );
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(res.body)).not.toContain(SECRET);
+    expect(JSON.stringify(res.body)).not.toContain('Jane Q. Roe');
+  });
+});
 describe('Phase 5A: health endpoint exposes deployment identity safely', () => {
   const original = { ...process.env };
   afterEach(() => {

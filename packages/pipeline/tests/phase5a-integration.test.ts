@@ -607,6 +607,64 @@ describe('Phase 5A: framing keeps its wall-clock window and reports are never lo
   });
 });
 
+describe('Phase 5A.1: framing failure attribution', () => {
+  it('an alleged omission with no citations is reported as insufficient evidence, not a rejected quotation', async () => {
+    const CLAIM = 'The probe launched in 2021 and reached orbit in 2022.';
+    const { pipeline } = harness({
+      claims: [CLAIM],
+      fixtures: [
+        {
+          url: 'https://www.nasa.gov/mission',
+          body: 'Mission\nThe probe launched in 2021 and reached orbit in 2022.',
+          quote: 'The probe launched in 2021 and reached orbit in 2022.',
+          stance: 'SUPPORTS',
+        },
+      ],
+      // The model asserts a material omission but cites nothing
+      framingHandler: () => ({
+        proposedFraming: 'MISLEADING_OMISSION',
+        materialImplication: 'Implies completeness.',
+        hasMaterialOmission: true,
+        missingContext: 'Some missing baseline.',
+        explanation: 'There is an omission.',
+        citations: [],
+      }),
+    });
+    const result = await pipeline.runInvestigation(CLAIM);
+    const framing = result.statementFraming!;
+    expect(framing.framingClassification).toBe('UNDETERMINED'); // still fails closed
+    expect(framing.isVerified).toBe(false);
+    expect(framing.evidenceOutcome).toBe('INSUFFICIENT_EVIDENCE');
+    expect(framing.evidenceOutcome).not.toBe('QUOTE_NOT_IN_SNAPSHOT');
+    expect(framing.explanation).toContain('zero citations');
+  });
+
+  it('a quotation that really is missing from the snapshot keeps the quotation-rejected outcome', async () => {
+    const CLAIM = 'The probe launched in 2021 and reached orbit in 2022.';
+    const { pipeline } = harness({
+      claims: [CLAIM],
+      fixtures: [
+        {
+          url: 'https://www.nasa.gov/mission',
+          body: 'Mission\nThe probe launched in 2021 and reached orbit in 2022.',
+          quote: 'The probe launched in 2021 and reached orbit in 2022.',
+          stance: 'SUPPORTS',
+        },
+      ],
+      framingHandler: () => ({
+        proposedFraming: 'MISLEADING_OMISSION',
+        materialImplication: 'Implies completeness.',
+        hasMaterialOmission: true,
+        missingContext: 'Some missing baseline.',
+        explanation: 'There is an omission.',
+        citations: [{ sourceId: '00000000-0000-4000-8000-00000000dead', candidateId: 'C9_9' }],
+      }),
+    });
+    const result = await pipeline.runInvestigation(CLAIM);
+    expect(result.statementFraming?.evidenceOutcome).toBe('QUOTE_NOT_IN_SNAPSHOT');
+    expect(result.statementFraming?.framingClassification).toBe('UNDETERMINED');
+  });
+});
 // ---------------------------------------------------------------------------
 // Telemetry
 // ---------------------------------------------------------------------------

@@ -36,4 +36,4 @@ Contradictions computed from submitted values are a separate pathway and need no
 
 ## Not yet implemented
 
-A bounded corroboration-seeking search when a single verified secondary source would otherwise decide a claim. Under the current policy such a claim reports `UNCORROBORATED_SECONDARY_SOURCE`.
+A bounded corroboration-seeking search when a single verified secondary source would otherwise decide a claim. Under the current policy such a claim reports `UNCORROBORATED_SECONDARY_SOURCE`. This is mandatory upcoming work. Persistence fidelity for stored reports is also mandatory before persistence is enabled.

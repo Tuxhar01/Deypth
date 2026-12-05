@@ -40,3 +40,9 @@ The coordinator admits every physical attempt, including retries, with one synch
 - All authority and eligibility questions go through `policy/evidence-policy.ts`. Never test trust tiers directly in a stage.
 - Report additions are additive and optional. Do not introduce incompatible verdict enums without reviewing every consumer and migration.
 - Phase 5B provider routing builds on `routing-contracts.ts`. Do not implement the router inside a stage.
+
+## Mandatory upcoming work (recorded, not yet implemented)
+
+- **Corroboration-seeking retrieval.** When a single verified secondary source would otherwise decide a claim, run one bounded, budget-counted search for a second qualifying source. Without it, such claims report `UNCORROBORATED_SECONDARY_SOURCE`.
+- **Persistence fidelity.** Reports retrieved from the database must match the live response: per-claim uncertainty reasons, technical notices, coverage completeness, real source evaluation status and the derived overall status. Today retrieval hard-codes "evaluated" and drops these fields. This must be done before persistence is enabled in production.
+- **Rate-window protection for framing (pending approval).** The framing time reserve does not protect framing from waiting on the rolling provider rate limit. A full window can starve framing even with time reserved. Candidate fix: reserve one rolling-window slot for framing so other priorities cannot fill the window.

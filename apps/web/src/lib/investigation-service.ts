@@ -797,7 +797,10 @@ export async function executeInvestigationRequest(
           error: isUpstreamUnavailable
             ? 'UPSTREAM_PROVIDER_UNAVAILABLE'
             : 'PIPELINE_EXECUTION_FAILED',
-          message: errorMsg,
+          // Static text only. The stage message can contain provider output or submitted text.
+          message: isUpstreamUnavailable
+            ? 'Upstream AI provider is temporarily unavailable or experiencing high demand. Please retry shortly.'
+            : 'The investigation could not be completed because of an internal error.',
           requestId,
         },
         headers: isUpstreamUnavailable ? { 'Retry-After': '5' } : undefined,
