@@ -30,7 +30,19 @@ The controls that actually bound damage are deterministic: verbatim span verific
 
 ## Access control
 
-Demo access key is required in production and compared in constant time. Per-IP throttling and the process allowance are in memory and single instance. Private investigation retrieval requires a hashed access token. `TRUST_PROXY` must reflect the real proxy.
+Demo access key is required in production and compared in constant time. Per-IP throttling and the process allowance are in memory and single instance. Anonymous demo-mode report retrieval requires a hashed access token. `TRUST_PROXY` must reflect the real proxy.
+
+## Workspace (Phase 6)
+
+- Authentication is Better Auth, OAuth only, with database sessions. No custom password authentication; `auth_accounts.password` must stay NULL.
+- The owner id comes only from the server-side session. Never read an owner id from a request body, query or header.
+- Every workspace query is owner-scoped. Another user's record and a missing record must produce identical responses.
+- Workspace mutations require a same-origin check (`checkSameOrigin`) in addition to SameSite cookies.
+- Share tokens are random, returned once, stored as SHA-256, always expire (30 days at most) and are revocable. They travel in the URL fragment and the `X-Share-Token` header, never in a path or query string.
+- Owner-scoped responses are `private, no-store` with `Vary: Cookie`. Never cache them in shared caches or process memory.
+- Database TLS always verifies certificates. Never reintroduce `rejectUnauthorized: false` or accept `sslmode=no-verify`.
+- Log error classes for database failures, never the error object: database errors can echo stored user text.
+- Private storage is not confidential processing. Say so wherever private storage is offered.
 
 ## Out of scope without approval
 

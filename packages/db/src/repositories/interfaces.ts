@@ -17,9 +17,16 @@ import type {
 export interface InvestigationEntity {
   id: string;
   targetClaimOrEvent: string;
-  status: 'CREATED' | 'IN_PROGRESS' | 'COMPLETED' | 'FAILED' | 'ARCHIVED';
+  /**
+   * Coarse row status. INCOMPLETE covers EVALUATION_INCOMPLETE and PARTIAL_FAILURE reports; the
+   * exact derived status is in the report record and metadata.reportStatus.
+   */
+  status: 'CREATED' | 'IN_PROGRESS' | 'COMPLETED' | 'INCOMPLETE' | 'FAILED' | 'ARCHIVED';
   metadata: Record<string, unknown>;
   statementFraming?: StatementFramingAssessment | null;
+  /** Owning user for OWNER records. Null for LEGACY_TOKEN (anonymous demo-mode) records. */
+  ownerId?: string | null;
+  accessMode?: 'OWNER' | 'LEGACY_TOKEN';
   createdAt: string;
   updatedAt: string;
 }
@@ -34,6 +41,10 @@ export interface IInvestigationRepository {
     status: InvestigationEntity['status'],
     metadata?: Record<string, unknown>,
   ): Promise<void>;
+  /**
+   * Unscoped listing for operator tooling only. Request handlers must use the owner-scoped
+   * workspace repository instead.
+   */
   listInvestigations(limit?: number): Promise<InvestigationEntity[]>;
 }
 

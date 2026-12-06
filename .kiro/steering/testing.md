@@ -38,6 +38,13 @@ Add targeted tests for any change to:
 - Routing: qualification gating, failover, shared budget, breakers, repair, provider exhaustion, confidentiality and cancellation.
 - Retrieval: official-host recognition with spoof cases, case-preserving URL identity, scheduling, fetch recovery and corroboration limits.
 - Passage selection: offsets, hashes, qualifiers, contradictions and recall.
+- Persistence: round trips that compare the retrieved report with the live one field for field (complete, partial, insufficient, failed), and integrity failures for altered snapshots, citations and documents.
+- Workspace: unauthenticated, forged and expired sessions, CSRF, IDOR (foreign id identical to missing id), client-supplied owner ids, share expiry and revocation, deletion cascades.
+- Jobs: concurrent claims, idempotent submission, lease expiry and recovery, fencing of stale workers, cancellation (queued and running), ledger accounting for uncertain attempts.
+
+## Database tests
+
+The default suite runs on the `pg-mem` emulator from `@ghostwriter/db/testing`. It cannot model concurrent transactions, correlated subqueries or several catalog functions. Behaviour that depends on them is covered by `packages/db/tests/postgres-integration.test.ts`, which runs only with `TEST_DATABASE_URL` set to a disposable database. Report emulator and real-PostgreSQL results separately, and say when the real suite was not run.
 
 ## Status and coverage
 

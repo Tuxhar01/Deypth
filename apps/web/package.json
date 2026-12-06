@@ -16,6 +16,7 @@
     "@ghostwriter/pipeline": "workspace:*",
     "@ghostwriter/providers": "workspace:*",
     "@ghostwriter/verification": "workspace:*",
+    "better-auth": "1.7.29",
     "next": "^15.2.0",
     "pg": "^8.23.1",
     "react": "^19.0.0",

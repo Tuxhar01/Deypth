@@ -55,10 +55,14 @@ import { ReportReconstructionStage } from './stages/report-reconstruction';
 import { SourceDiscoveryStage } from './stages/source-discovery';
 import { SourceQualityAnalysisStage } from './stages/source-quality-analysis';
 import { describeFramingFailure, StatementFramingStage } from './stages/statement-framing';
-import { persistInvestigation } from './persistence';
+import { persistInvestigation, type PersistencePayload } from './persistence';
 import { MIN_FRAMING_START_MS, planStageDeadlines, resolveFetchDeadline } from './deadline-plan';
 import { buildTechnicalNotices, isFramingTechnicalFailure } from './technical-notices';
-import { countUnevaluatedClaims, deriveInvestigationStatus } from './status';
+import {
+  countUnevaluatedClaims,
+  deriveInvestigationStatus,
+  type InvestigationOutcomeStatus,
+} from './status';
 import {
   buildInvestigationTelemetry,
   logInvestigationTelemetry,
@@ -116,6 +120,14 @@ export interface InvestigationExecutionResult {
   /** Typed technical conditions that limited this investigation. Empty when none. */
   technicalNotices?: TechnicalNotice[];
   telemetry?: InvestigationTelemetry;
+  /** Status derived by deriveInvestigationStatus, the same value persisted and reported. */
+  derivedStatus?: InvestigationOutcomeStatus;
+  /**
+   * Everything needed to persist this investigation. Callers that persist in their own
+   * transaction (durable jobs) use it instead of the pipeline's built-in persistence.
+   * In memory only; never serialized into a response.
+   */
+  persistencePayload?: PersistencePayload;
 }
 
 export interface InvestigationRunOptions {
@@ -123,6 +135,16 @@ export interface InvestigationRunOptions {
   deadlineMs?: number;
   budgetCoordinator?: ProviderBudgetCoordinator;
   metadata?: Record<string, unknown>;
+  /**
+   * Investigation id to use instead of a generated one. Durable jobs create the investigation
+   * row before the run starts, so the pipeline must write under that id.
+   */
+  investigationId?: string;
+  /**
+   * Called synchronously on every stage transition with a copy of the stage record. Must not
+   * throw; errors are swallowed so progress reporting can never fail an investigation.
+   */
+  onStageEvent?: (record: StageExecutionRecord) => void;
 }
 
 /** Rolling-window slots kept for framing in production. */
@@ -245,8 +267,16 @@ export class InvestigationPipeline {
     if (isPrioritizedProvider(this.llmProvider)) {
       this.llmProvider.setSignal(runOptions.signal);
     }
-    const investigationId = crypto.randomUUID();
+    const investigationId = runOptions.investigationId ?? crypto.randomUUID();
     const runId = crypto.randomUUID();
+    const emitStage = (record: StageExecutionRecord) => {
+      if (!runOptions.onStageEvent) return;
+      try {
+        runOptions.onStageEvent({ ...record });
+      } catch {
+        // Progress reporting must never affect the investigation.
+      }
+    };
     const startEpoch = Date.now();
     const startTime = new Date(startEpoch).toISOString();
     const coordinator = this.budgetCoordinator;
@@ -348,16 +378,19 @@ export class InvestigationPipeline {
         startedAt: stageStart,
       };
       stageHistory.push(stageRecord);
+      emitStage(stageRecord);
 
       try {
         const result = await fn();
         assertWithinDeadlineBudget();
         stageRecord.status = 'COMPLETED';
         stageRecord.completedAt = new Date().toISOString();
+        emitStage(stageRecord);
         return result;
       } catch (err: unknown) {
         stageRecord.status = 'FAILED';
         stageRecord.completedAt = new Date().toISOString();
+        emitStage(stageRecord);
         const pipelineError: PipelineError = {
           stage: stageName,
           errorCode: 'STAGE_EXECUTION_FAILED',
@@ -961,28 +994,8 @@ export class InvestigationPipeline {
       pipelineRun.isCompleted = true;
       pipelineRun.updatedAt = new Date().toISOString();
 
-      // Stage 11: Persistence
-      const persistenceResult = await persistInvestigation(
-        {
-          investigationId,
-          statement: input.rawContent,
-          document,
-          claims: verificationResult.updatedClaims,
-          relationships,
-          sources,
-          snapshotsBySourceId: collectionStage.snapshotsBySourceId,
-          evidenceSpans: verifiedSpans,
-          verifications: verificationResult.verifications,
-          citations: verificationResult.citations,
-          comparisons: verificationResult.enforcedComparisons,
-          contextGaps,
-          pipelineRun,
-          statementFraming,
-          metadata: runOptions.metadata,
-        },
-        this.dbClient,
-      );
-
+      // The derived status is computed before persistence so the stored status is the reported
+      // one. An incomplete run is never stored as completed.
       const finalStatus = deriveInvestigationStatus({
         pipelineHasFailed: pipelineRun.hasFailed,
         failedComparisons: comparisonStage.metrics.failedComparisons,
@@ -994,6 +1007,27 @@ export class InvestigationPipeline {
         technicalNotices,
         unevaluatedClaimCount,
       });
+
+      // Stage 11: Persistence
+      const persistencePayload: PersistencePayload = {
+        investigationId,
+        statement: input.rawContent,
+        document,
+        claims: verificationResult.updatedClaims,
+        relationships,
+        sources,
+        snapshotsBySourceId: collectionStage.snapshotsBySourceId,
+        evidenceSpans: verifiedSpans,
+        verifications: verificationResult.verifications,
+        citations: verificationResult.citations,
+        comparisons: verificationResult.enforcedComparisons,
+        contextGaps,
+        pipelineRun,
+        statementFraming,
+        metadata: runOptions.metadata,
+        reportStatus: finalStatus,
+      };
+      const persistenceResult = await persistInvestigation(persistencePayload, this.dbClient);
 
       const providerAfter = coordinator?.getTelemetry();
       const telemetry = buildInvestigationTelemetry({
@@ -1027,6 +1061,8 @@ export class InvestigationPipeline {
         providerTelemetry: providerAfter,
         technicalNotices,
         telemetry,
+        derivedStatus: finalStatus,
+        persistencePayload,
       };
     } catch (err: unknown) {
       // Emit telemetry for investigations that did not produce a report. Category only.

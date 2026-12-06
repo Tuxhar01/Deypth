@@ -198,3 +198,67 @@ $body = @{
 $response = Invoke-RestMethod -Uri "http://localhost:3000/api/investigations" -Method Post -Headers $headers -Body $body
 $response | ConvertTo-Json -Depth 5
 ```
+
+## Phase 6: workspace API
+
+These endpoints require a Better Auth session cookie (set by `/api/auth/*` after OAuth sign-in) and an allowlisted account. Mutations must come from the app's origin (see `docs/security.md` §3). Every response carries `Cache-Control: private, no-store, no-cache, must-revalidate` and `Vary: Cookie`. Errors use `{ "error": CODE, "message": text }`.
+
+| Method   | Path                                                      | Purpose                                                                                                                              |
+| -------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `POST`   | `/api/workspace/investigations`                           | Queue an investigation. Body `{ "text": string }`, header `Idempotency-Key` (8 to 128 of `[A-Za-z0-9_-:.]`). `202` new, `200` replay |
+| `GET`    | `/api/workspace/investigations?limit=&before=`            | The caller's investigations, newest first; `nextCursor` paginates                                                                    |
+| `GET`    | `/api/workspace/investigations/{id}`                      | Job state and persisted stage progress                                                                                               |
+| `POST`   | `/api/workspace/investigations/{id}/cancel`               | Cancel: immediate when queued, flagged when running                                                                                  |
+| `GET`    | `/api/workspace/investigations/{id}/report`               | Stored report (same contract as the live response, no `accessToken`)                                                                 |
+| `DELETE` | `/api/workspace/investigations/{id}`                      | Delete the investigation with evidence, report, job and shares (`204`)                                                               |
+| `GET`    | `/api/workspace/investigations/{id}/shares`               | The investigation's shares                                                                                                           |
+| `POST`   | `/api/workspace/investigations/{id}/shares`               | Create a share. Body `{ "lifetimeDays": 1..30 }` (default 7). Token returned once                                                    |
+| `DELETE` | `/api/workspace/investigations/{id}/shares/{shareId}`     | Revoke a share (`204`)                                                                                                               |
+| `GET`    | `/api/shared` with header `X-Share-Token`                 | Report for a valid share token (public, no session)                                                                                  |
+| `GET`    | `/api/account`                                            | Sign-in state, providers, 24-hour usage                                                                                              |
+| `DELETE` | `/api/account` with `X-Confirm-Delete: DELETE MY ACCOUNT` | Delete the account and all data (session under 24 hours old)                                                                         |
+| `DELETE` | `/api/account/sessions`                                   | Sign out everywhere                                                                                                                  |
+
+### Job status
+
+```json
+{
+  "investigationId": "uuid",
+  "state": "QUEUED | RUNNING | COMPLETED | PARTIAL_FAILURE | FAILED | CANCELLED | INTERRUPTED",
+  "attemptCount": 1,
+  "maxAttempts": 2,
+  "createdAt": "…",
+  "startedAt": "…",
+  "finishedAt": null,
+  "deadlineAt": "…",
+  "currentStage": "CLAIM_SOURCE_COMPARISON",
+  "stages": [
+    { "stage": "INPUT_INGESTION", "status": "COMPLETED", "startedAt": "…", "completedAt": "…" }
+  ],
+  "cancelRequested": false,
+  "errorCode": null,
+  "reportAvailable": false,
+  "reportStatus": null
+}
+```
+
+`stages` are the pipeline's own stage records as persisted by the worker. No percentage is computed or estimated.
+
+Job state and report status are separate. `COMPLETED` means the job finished with a report whose status is `COMPLETED` or `INSUFFICIENT_EVIDENCE`. `PARTIAL_FAILURE` means a report was stored with status `EVALUATION_INCOMPLETE` or `PARTIAL_FAILURE`. `FAILED` carries an `errorCode`: the attempt's error code (for example `UPSTREAM_PROVIDER_UNAVAILABLE`), `REPORT_FAILED`, `PERSISTENCE_FAILED`, `QUEUE_DEADLINE_EXCEEDED` or `GLOBAL_ALLOWANCE_EXHAUSTED`. `INTERRUPTED` (`LEASE_EXPIRED`) means the worker was lost and no attempts remained.
+
+### Status codes
+
+- `401 AUTHENTICATION_REQUIRED`: no session, or a forged, expired or revoked one.
+- `403 ACCOUNT_NOT_ALLOWED`, `403 CSRF_REJECTED`, `403 REAUTHENTICATION_REQUIRED`.
+- `404 INVESTIGATION_NOT_FOUND`: missing, malformed or another user's id. These cases are indistinguishable.
+- `409 IDEMPOTENCY_KEY_REUSED`, `409 REPORT_NOT_AVAILABLE`.
+- `429 ACTIVE_JOB_LIMIT`, `429 DAILY_ALLOWANCE_EXHAUSTED`.
+- `500 REPORT_INTEGRITY_FAILED`.
+- `503 WORKSPACE_NOT_CONFIGURED`.
+
+### Changes to `GET /api/investigations/{id}` (demo mode)
+
+- Reports are served from the stored report record, so status, notices, coverage, source evaluation status, uncertainty reasons, citation roles and provenance match the live response.
+- A record stored before Phase 6 has no report record and returns `409 REPORT_NOT_RECONSTRUCTABLE` instead of a rebuilt report with defaulted fields.
+- A stored report that fails its integrity checks returns `500 REPORT_INTEGRITY_FAILED`.
+- Workspace (owned) investigations are never served here.

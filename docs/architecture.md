@@ -147,3 +147,27 @@ The persistence tier (`packages/db`) implements Supabase-compatible PostgreSQL p
 - Retrieval: authority-aware scheduling with reserve candidates, recovery when a promising authoritative fetch fails, a bounded corroboration search, case-preserving URL identity, and official-host recognition by registry-restricted suffix. Counts are reported in `evidenceCoverage.retrieval`.
 - Passage selection: `passage-selector.ts`, off by default.
 - Evaluation: `docs/evaluation.md`.
+
+## Phase 6 additions: persistence, identity and durable jobs
+
+```mermaid
+flowchart LR
+  B[Browser /workspace] -- session cookie --> W[/api/workspace/*]
+  W -- guard: origin, session, allowlist --> S[workspace-service]
+  S -- submit: one transaction --> J[(investigation_jobs + investigations)]
+  S -- every request --> D[JobRunner.drain]
+  D -- recoverStale / claim + ledger intent --> J
+  D -- runInvestigationAttempt --> P[InvestigationPipeline]
+  P -- onStageEvent --> H[heartbeat: lease, stages, cancel flag]
+  H --> J
+  D -- fenced completion + evidence + report + ledger: one transaction --> R[(evidence tables, investigation_reports, provider_dispatch_ledger)]
+  W -- report --> L[loadVerifiedReport: digest, schema, citations, snapshots]
+  L --> R
+```
+
+- **One attempt runner.** `runInvestigationAttempt` (`apps/web/src/lib/investigation-service.ts`) runs one investigation under the service deadline and maps every outcome to a report or a typed error. The synchronous demo endpoint and the job worker both use it, so they produce identical reports and error codes.
+- **Persistence in the web layer.** The pipeline returns its `persistencePayload`. The web layer writes the evidence rows and the report record in one transaction (`report-store.ts`), together with the fenced job completion for jobs. The pipeline's own persistence remains for library and CLI callers, with the derived status now computed before it.
+- **Stored report = served report.** `investigation_reports.response_document` is the API document as served live, minus the one-time token. Retrieval verifies it (`docs/database.md` §7) and serves it unchanged.
+- **Jobs without a worker process.** Request-driven drains, compare-and-set claims, 30-second leases with 10-second heartbeats, fencing tokens, crash recovery and conservative dispatch accounting (`docs/deployment.md` P6.2).
+- **Identity.** Better Auth with OAuth and database sessions (`docs/security.md` §2). The owner id comes only from the session.
+- **Unchanged.** Pipeline stages, evidence policy, deadline envelope, budgets and the report contract (`schemaVersion` 2.0.0). The new report fields are storage-side only.

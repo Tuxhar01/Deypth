@@ -24,6 +24,8 @@ Future versions only: automated monitoring, browser extension, team collaboratio
 
 Hackathon deadlines (feature freeze December 12, submission December 14, buffer December 15) shape a release cut. They do not reduce the product vision. State which cut a change belongs to.
 
+Phase 6 delivered the Workspace foundation: private saved investigations with history, durable jobs, expiring share links, and deletion. It ships disabled until the owner configures a database and OAuth. Manual reruns, dossiers and the full Workspace UI remain.
+
 ## Constraints
 
 - Zero-cost runtime resources only. No paid calls without explicit approval.

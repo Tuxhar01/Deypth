@@ -1,6 +1,8 @@
-# Ghostwriter v2 — Database Architecture & Persistence Specification
+# Ghostwriter v2 â€” Database Architecture & Persistence Specification
 
-_Last updated: 2026-11-23 (Step 4 Database Milestone)_
+_Last updated: 2026-12-06 (Phase 6: identity, ownership, report fidelity, durable jobs)._
+
+_Sections 1 to 4 describe migration 001. The SQL files in `packages/db/src/migrations/` are the source of truth where this text and the SQL differ. Phase 6 additions are in sections 5 to 9._
 
 ## 1. Architectural Overview & Design Philosophy
 
@@ -279,40 +281,109 @@ Ghostwriter defends evidence integrity through two coordinated enforcement layer
 
 ---
 
-## 5. Migration Runner & Database Client
+## 5. Migrations
 
-### 5.1 Migration Engine (`packages/db/src/migrations/runner.ts`)
+Migrations are plain SQL files in `packages/db/src/migrations/` named `<version>_<name>.sql`:
 
-Migrations are versioned plain SQL scripts stored in `packages/db/src/migrations/` using the convention `<version>_<name>.sql` (e.g., `001_initial_schema.sql`).
+| Version | File                             | Adds                                                                                                           |
+| ------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| 001     | `001_initial_schema.sql`         | Evidence schema (sections 2 to 4)                                                                              |
+| 002     | `002_framing_metadata.sql`       | `claim_source_comparisons.framing_metadata`                                                                    |
+| 003     | `003_statement_framing.sql`      | `investigations.statement_framing`                                                                             |
+| 004     | `004_identity_and_ownership.sql` | `auth_users`, `auth_sessions`, `auth_accounts`, `auth_verifications`; `investigations.owner_id`, `access_mode` |
+| 005     | `005_report_fidelity.sql`        | Claim, source and citation fidelity columns; `investigation_reports`                                           |
+| 006     | `006_jobs_and_sharing.sql`       | `investigation_jobs`, `provider_dispatch_ledger`, `share_tokens`                                               |
 
-Key characteristics:
+### 5.1 Runner rules (`packages/db/src/migrations/runner.ts`)
 
-- **Tracking Table**: `schema_migrations` tracks applied migration versions and timestamps.
-- **Transactional DDL**: Each migration runs inside an isolated database transaction. If any DDL statement fails, the entire migration rolls back.
-- **Strict Idempotency**: Running `MigrationRunner.runMigrations()` multiple times is guaranteed safe. Already applied versions are skipped.
+- **Immutable history.** `schema_migrations` records a SHA-256 checksum of each applied file, computed with line endings normalized to LF. The runner stops before changing anything when an applied file's checksum differs (`CHECKSUM_MISMATCH`), when the database records a version the build does not contain (`UNKNOWN_APPLIED_VERSION`), or when a pending version is below an applied one (`OUT_OF_ORDER`). Fix a released migration with a new migration, never by editing it.
+- **Contiguous versions.** Files must be numbered 1, 2, 3 … without gaps or duplicates.
+- **Checksum adoption.** A database migrated before checksums existed has its checksums recorded once on the next run (`adoptedChecksums`).
+- **One transaction per migration.** A failing migration rolls back and is not recorded.
+- **Serialized runs.** Each migration transaction takes `pg_advisory_xact_lock`. The lock is transaction-scoped, so it is released on the same connection at COMMIT or ROLLBACK and is safe behind a transaction-mode pooler. The emulator has no advisory locks; the runner detects that and skips the lock.
+- **Read-only check.** `runner.verify()` and `pnpm migrate --verify` report pending versions and fail on any integrity problem.
 
-### 5.2 Client Architecture (`packages/db/src/client.ts`)
+### 5.2 Running migrations
 
-- Lightweight connection pooling powered by `node-postgres` (`pg`).
-- Strict typing with generic `query<R>()` returning typed rows.
-- Transaction helper `client.transaction(async (session) => { ... })` guaranteeing automatic `BEGIN`, `COMMIT`, and `ROLLBACK` on error.
-- Standard PostgreSQL connection string parsing via `parseDatabaseConfig()` with SSL and connection pooling configuration.
+```powershell
+$env:MIGRATION_DATABASE_URL = '<direct connection string>'   # Neon: the host without "-pooler"
+pnpm migrate --verify    # read-only
+pnpm migrate             # apply pending migrations
+```
 
----
+`pnpm migrate` uses `MIGRATION_DATABASE_URL` when set, otherwise `DATABASE_URL`, with the same TLS policy as the application. It prints versions and error codes, never the connection string. Neon recommends direct connections for schema changes; the application itself uses the pooled string.
 
-## 6. Supabase Compatibility & Local Testing
+Migrations are not run on application start. Render's free tier has no pre-deploy step, and running DDL from every cold start would race. Apply migrations from a trusted machine before deploying a build that needs them.
 
-### 6.1 Supabase Compatibility
+### 5.3 Rollback
 
-- Ghostwriter uses standard ANSI PostgreSQL 14+ DDL compatible with any hosted Supabase instance.
-- No proprietary cloud extensions, stored procedures, or vendor-locked triggers are required.
-- Standard connection strings (`postgresql://postgres:[PASSWORD]@db.[PROJECT_REF].supabase.co:5432/postgres`) are parsed and supported directly.
+Forward fixes are the normal path. For emergencies, `packages/db/src/migrations/rollback/` holds down scripts for 004, 005 and 006. The runner never executes them.
 
-### 6.2 Zero-Dependency In-Memory Testing (`pg-mem`)
+1. Take a backup first: a Neon branch or manual snapshot, or `pg_dump` over the direct connection.
+2. Run the scripts in reverse order (006, then 005, then 004) with `psql` over the direct connection.
+3. Deploy a build whose migration set matches what remains, or the runner will refuse with `UNKNOWN_APPLIED_VERSION`.
 
-When `DATABASE_URL` is unset, Ghostwriter's test suites automatically fall back to an isolated in-memory PostgreSQL emulator (`pg-mem`) configured with:
+The down scripts destroy data. Rolling back 006 drops jobs, the dispatch ledger and shares. Rolling back 005 drops every stored report, which cannot be rebuilt. Rolling back 004 deletes every owned investigation, users and sessions. Owned investigations are deleted rather than converted to ownerless rows, so private data never becomes reachable through the legacy token path.
 
-- Strict foreign key index emulation.
-- Registered standard PostgreSQL functions (`length`).
-- Transaction rollback emulation via in-memory snapshots (`memDb.backup()` / `backup.restore()`).
-- All 19 database unit and integration tests execute and pass without requiring external services or Docker containers.
+The rollback scripts are exercised against the emulator (`migration-integrity.test.ts`) and, with `TEST_DATABASE_URL`, against real PostgreSQL including re-applying 004 to 006 (`postgres-integration.test.ts`).
+
+## 6. Identity and ownership (migration 004)
+
+- Auth tables follow the Better Auth core schema with snake_case names mapped in `apps/web/src/lib/auth/server.ts`. A test compares every Better Auth table and field with the migrated columns.
+- `auth_accounts.password` carries `CHECK (password IS NULL)`: no password credential can be stored. Sign-in is OAuth only.
+- `investigations.access_mode` is `OWNER` (requires `owner_id`) or `LEGACY_TOKEN` (requires `owner_id IS NULL`), enforced by a CHECK constraint. `OWNER` rows are reachable only through owner-scoped queries or a share token. `LEGACY_TOKEN` rows are anonymous demo-mode runs reachable only with their one-time report access token.
+- `UNIQUE (id, owner_id)` on `investigations` lets `investigation_jobs` and `share_tokens` reference `(investigation_id, owner_id)` with composite foreign keys. A job or share row cannot point at another user's investigation.
+- Index `(owner_id, created_at)` serves the owner's list.
+
+Row-level security was considered and not adopted in this phase. The application connects as the table owner, which bypasses RLS unless `FORCE ROW LEVEL SECURITY` is set, and per-request `SET LOCAL` identity needs care behind a transaction-mode pooler. Isolation is enforced by owner-scoped queries (every workspace query includes `owner_id = <session user>`) plus the composite foreign keys above. RLS remains a possible hardening step.
+
+## 7. Report fidelity (migration 005)
+
+Before Phase 6, persistence stored the status `COMPLETED` for every run, and retrieval rebuilt reports with hard-coded values (`evaluationStatus: 'EVALUATED'`, `hasEvaluatedEvidence: true`, a default model, a 255-character statement) and dropped notices, coverage, uncertainty reasons and citation roles. Phase 6 replaces that:
+
+- **Domain columns.** `atomic_claims.context_notes`, `uncertainty_reasons`, `report_position`; `evidence_sources.is_contextual`, `discovered_for_claim_ids`; `citations.stance`, `is_contextual_source`, `evidence_class`, `verdict_role` (CHECK-constrained to the domain enums).
+- **Report record.** `investigation_reports` holds one immutable row per investigation: the API report document exactly as served live (without the one-time access token), its canonical SHA-256 digest, the derived `report_status`, `evidence_complete`, technical notice codes, budget counts, `report_schema_version` (the API contract version, `2.0.0`), `record_format_version`, `behavior_version` and the deployed commit when known.
+- **One transaction.** Evidence rows, the report record and (for jobs) the fenced job completion and ledger settlement commit together or not at all.
+- **Status.** The derived status is computed before persistence. `investigations.status` is `COMPLETED` (completed or insufficient evidence), `INCOMPLETE` (evaluation incomplete or partial failure) or `FAILED`, and `metadata.reportStatus` holds the exact value.
+- **Read checks.** Retrieval serves the stored document only after (1) the digest matches, (2) the document satisfies the API schema and names the requested investigation, and (3) each served citation exists in `citations` with the same verification status, its source snapshot still hashes to the recorded snapshot hash, and the quotation is still found verbatim at its UTF-16 offsets with the recorded span hash. A failure is reported (`REPORT_INTEGRITY_FAILED`), never repaired.
+- **Old rows.** A record without a report row (written before Phase 6) returns `REPORT_NOT_RECONSTRUCTABLE` instead of a rebuilt report.
+
+These checks show that the served report is the one produced and that its quotations are contained in preserved snapshots. They do not show that a quotation supports its claim, and snapshot integrity is not proof that the source is truthful.
+
+## 8. Jobs, dispatch ledger and shares (migration 006)
+
+### 8.1 `investigation_jobs`
+
+One row per owned investigation (primary key `investigation_id`). States: `QUEUED`, `RUNNING`, `COMPLETED`, `PARTIAL_FAILURE`, `FAILED`, `CANCELLED`, `INTERRUPTED`.
+
+| Constraint                    | Rule                                                                        |
+| ----------------------------- | --------------------------------------------------------------------------- |
+| `chk_jobs_state`              | State is one of the seven values                                            |
+| `chk_jobs_lease`              | `RUNNING` if and only if a lease owner and expiry are set                   |
+| `chk_jobs_finished`           | Terminal states have `finished_at`; `QUEUED` and `RUNNING` do not           |
+| `chk_jobs_attempts`           | `0 <= attempt_count <= max_attempts`, `max_attempts` between 1 and 5        |
+| `uq_jobs_owner_idempotency`   | One job per `(owner_id, idempotency_key)`                                   |
+| `fk_jobs_investigation_owner` | `(investigation_id, owner_id)` references the owned investigation (cascade) |
+
+`lease_token` is a fencing token incremented on every claim. Heartbeats and completion are conditioned on it.
+
+### 8.2 `provider_dispatch_ledger`
+
+One row per attempt, committed in the same transaction as the claim, before the attempt can make any provider call. `outcome` is `DISPATCHED` (attempt running), `SETTLED` (attempt finished; `accounted_model_requests` = observed admitted attempts, or the full reservation when unknown) or `UNCERTAIN` (worker lost; the full reservation stays accounted). Rows survive investigation deletion (`investigation_id` becomes NULL), so deleting a report does not restore quota, and are deleted with the owner's account.
+
+### 8.3 `share_tokens`
+
+Only `SHA-256(token)` is stored. `expires_at` is required and must be after `created_at`; the application caps lifetime at 30 days. `revoked_at` revokes immediately. A composite foreign key ties the share to the owner's investigation.
+
+## 9. Deletion and retention
+
+- `deleteInvestigationTree` deletes citations, context gaps, comparisons, verification records and relationships explicitly, then the investigation (which cascades the rest). Some 001 composite foreign keys use `ON DELETE SET NULL` across several columns, which would try to null `NOT NULL` columns if reached through a cascade first; explicit ordering avoids that.
+- Account deletion removes the user's investigations (as above), shares, ledger rows, sessions, linked accounts and the user row in one transaction.
+- `purgeExpired` applies retention: owned investigations after `PRIVATE_RETENTION_DAYS` (default 90; active jobs are skipped), anonymous demo-mode records after `LEGACY_REPORT_RETENTION_DAYS` (30), ledger rows after `DISPATCH_LEDGER_RETENTION_DAYS` (35), revoked or expired share rows after `SHARE_RECORD_RETENTION_DAYS` (30), and expired sessions and verification rows. The job worker runs it at most once an hour.
+- Deleted rows can persist in provider backups and point-in-time history until those expire. On the Neon free plan that is the 6-hour restore window; see `docs/security.md`.
+
+## 10. Testing
+
+- **Emulator (default).** `pg-mem` runs all migrations and repository, job, workspace, fidelity and authentication tests with no network. `@ghostwriter/db/testing` exports the factories. pg-mem cannot model concurrent transactions, correlated subqueries or some catalog functions, so a few behaviours are tested only against real PostgreSQL.
+- **Real PostgreSQL (opt-in).** `packages/db/tests/postgres-integration.test.ts` runs when `TEST_DATABASE_URL` is set (`pnpm test:real-postgres`). Each test creates and drops its own schema. It covers checksums, concurrent duplicate submission, truly concurrent claiming, account deletion through every cascade, and rollback followed by re-application. It never reads `DATABASE_URL`.
+- The legacy `createTestDatabase()` helper still uses `DATABASE_URL` when it is a PostgreSQL URL. Do not run the suite with `DATABASE_URL` pointing at a database with real data.

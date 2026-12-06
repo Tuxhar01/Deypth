@@ -177,11 +177,16 @@ export class PgVerificationRepository implements IVerificationRepository {
       await this.session.query(
         `INSERT INTO citations (
            id, investigation_id, claim_id, source_id, evidence_span_id,
-           verification_record_id, verification_status, origin, created_at
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
+           verification_record_id, verification_status, origin, created_at,
+           stance, is_contextual_source, evidence_class, verdict_role
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), $9, $10, $11, $12)
          ON CONFLICT (id) DO UPDATE SET
            verification_status = EXCLUDED.verification_status,
-           verification_record_id = EXCLUDED.verification_record_id;`,
+           verification_record_id = EXCLUDED.verification_record_id,
+           stance = EXCLUDED.stance,
+           is_contextual_source = EXCLUDED.is_contextual_source,
+           evidence_class = EXCLUDED.evidence_class,
+           verdict_role = EXCLUDED.verdict_role;`,
         [
           validated.id,
           investigationId,
@@ -191,6 +196,10 @@ export class PgVerificationRepository implements IVerificationRepository {
           validated.verificationRecordId ?? null,
           validated.verificationStatus,
           validated.origin ?? 'MODEL_GENERATED',
+          validated.stance ?? null,
+          validated.isContextualSource ?? null,
+          validated.evidenceClass ?? null,
+          validated.verdictRole ?? null,
         ],
       );
     }
@@ -205,14 +214,19 @@ export class PgVerificationRepository implements IVerificationRepository {
       verification_record_id: string | null;
       verification_status: string;
       origin: string;
+      stance: string | null;
+      is_contextual_source: boolean | null;
+      evidence_class: string | null;
+      verdict_role: string | null;
     }>(
-      `SELECT id, claim_id, source_id, evidence_span_id, verification_record_id, verification_status, origin
-       FROM citations WHERE investigation_id = $1;`,
+      `SELECT id, claim_id, source_id, evidence_span_id, verification_record_id, verification_status, origin,
+              stance, is_contextual_source, evidence_class, verdict_role
+       FROM citations WHERE investigation_id = $1 ORDER BY created_at ASC, id ASC;`,
       [investigationId],
     );
 
-    return res.rows.map((row) =>
-      CitationRecordSchema.parse({
+    return res.rows.map((row) => {
+      const citation: Record<string, unknown> = {
         id: row.id,
         claimId: row.claim_id,
         sourceId: row.source_id,
@@ -220,8 +234,19 @@ export class PgVerificationRepository implements IVerificationRepository {
         verificationRecordId: row.verification_record_id ?? undefined,
         verificationStatus: row.verification_status,
         origin: row.origin,
-      }),
-    );
+      };
+      if (row.stance !== null && row.stance !== undefined) citation['stance'] = row.stance;
+      if (row.is_contextual_source !== null && row.is_contextual_source !== undefined) {
+        citation['isContextualSource'] = row.is_contextual_source;
+      }
+      if (row.evidence_class !== null && row.evidence_class !== undefined) {
+        citation['evidenceClass'] = row.evidence_class;
+      }
+      if (row.verdict_role !== null && row.verdict_role !== undefined) {
+        citation['verdictRole'] = row.verdict_role;
+      }
+      return CitationRecordSchema.parse(citation);
+    });
   }
 }
 

@@ -73,6 +73,22 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
     );
   }
 
+  if (outcome.status === 'NOT_RECONSTRUCTABLE' || outcome.status === 'INTEGRITY_FAILED') {
+    return NextResponse.json(
+      {
+        error:
+          outcome.status === 'NOT_RECONSTRUCTABLE'
+            ? 'REPORT_NOT_RECONSTRUCTABLE'
+            : 'REPORT_INTEGRITY_FAILED',
+        message: outcome.message,
+      },
+      {
+        status: outcome.status === 'NOT_RECONSTRUCTABLE' ? 409 : 500,
+        headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' },
+      },
+    );
+  }
+
   return NextResponse.json(outcome.investigation, {
     status: 200,
     headers: {

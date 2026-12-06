@@ -3,6 +3,7 @@ import { PgDocumentClaimRepository, PgInvestigationRepository } from './pg-inves
 import { PgEvidenceRepository } from './pg-evidence-repo';
 import { PgComparisonGapRepository, PgVerificationRepository } from './pg-verification-repo';
 import { PgPipelineRunRepository } from './pg-pipeline-repo';
+import { PgReportRepository } from './pg-report-repo';
 
 export * from './interfaces';
 export * from './errors';
@@ -10,6 +11,9 @@ export * from './pg-investigation-repo';
 export * from './pg-evidence-repo';
 export * from './pg-verification-repo';
 export * from './pg-pipeline-repo';
+export * from './pg-report-repo';
+export * from './pg-job-repo';
+export * from './pg-workspace-repo';
 
 export interface Repositories {
   investigations: PgInvestigationRepository;
@@ -18,6 +22,7 @@ export interface Repositories {
   verifications: PgVerificationRepository;
   comparisonsAndGaps: PgComparisonGapRepository;
   pipelineRuns: PgPipelineRunRepository;
+  reports: PgReportRepository;
 }
 
 export function createRepositories(session: IDatabaseSession): Repositories {
@@ -28,5 +33,6 @@ export function createRepositories(session: IDatabaseSession): Repositories {
     verifications: new PgVerificationRepository(session),
     comparisonsAndGaps: new PgComparisonGapRepository(session),
     pipelineRuns: new PgPipelineRunRepository(session),
+    reports: new PgReportRepository(session),
   };
 }

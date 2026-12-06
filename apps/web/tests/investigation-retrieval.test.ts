@@ -8,6 +8,16 @@ import {
   listDemoGallerySummaries,
 } from '../src/lib/demo-gallery';
 import { getStoredInvestigation } from '../src/lib/investigation-retrieval';
+import type { InvestigationResponse } from '../src/lib/api-types';
+import {
+  executeInvestigationRequest,
+  resetConcurrencyForTesting,
+} from '../src/lib/investigation-service';
+import {
+  createFixturePipeline,
+  createWorkspaceDb,
+  WEBB_STATEMENT,
+} from './helpers/phase6-fixtures';
 
 describe('Investigation Retrieval & Demo Gallery', () => {
   afterEach(() => {
@@ -117,15 +127,43 @@ describe('Investigation Retrieval & Demo Gallery', () => {
     });
     expect(forbiddenOutcome.status).toBe('FORBIDDEN');
 
-    // 3. Valid token provided -> SUCCESS
-    const successOutcome = await getStoredInvestigation(privateId, {
+    // 3. Valid token on a record without a stored report -> NOT_RECONSTRUCTABLE. The report is
+    // never rebuilt from partial rows with defaulted status, notices or coverage.
+    const legacyOutcome = await getStoredInvestigation(privateId, {
       accessToken: validToken,
     });
-    expect(successOutcome.status).toBe('SUCCESS');
-    if (successOutcome.status === 'SUCCESS') {
-      expect(successOutcome.isPublicDemo).toBe(false);
-      expect(successOutcome.investigation.investigationId).toBe(privateId);
-      expect(successOutcome.investigation.submittedText).toBe('Private Proprietary Claim');
+    expect(legacyOutcome.status).toBe('NOT_RECONSTRUCTABLE');
+  });
+
+  it('serves a persisted report with the exact live status, notices and coverage', async () => {
+    const db = await createWorkspaceDb();
+    try {
+      resetConcurrencyForTesting();
+      const live = await executeInvestigationRequest(
+        JSON.stringify({ text: WEBB_STATEMENT }),
+        'application/json',
+        'retrieval-persist-1',
+        { pipeline: createFixturePipeline('partial'), dbClient: db.client },
+      );
+      const liveBody = live.body as InvestigationResponse;
+      expect(liveBody.status).toBe('PARTIAL_FAILURE');
+      setDatabaseClientForTesting(db.client);
+
+      const outcome = await getStoredInvestigation(liveBody.investigationId, {
+        accessToken: liveBody.accessToken,
+      });
+      expect(outcome.status).toBe('SUCCESS');
+      if (outcome.status !== 'SUCCESS') return;
+      expect(outcome.isPublicDemo).toBe(false);
+      expect(outcome.investigation.status).toBe('PARTIAL_FAILURE');
+      expect(outcome.investigation.technicalNotices).toEqual(liveBody.technicalNotices);
+      expect(outcome.investigation.evidenceCoverage).toEqual(liveBody.evidenceCoverage);
+      expect(outcome.investigation.sources.map((s) => s.evaluationStatus)).toEqual(
+        liveBody.sources.map((s) => s.evaluationStatus),
+      );
+      expect(outcome.investigation.accessToken).toBeUndefined();
+    } finally {
+      await db.cleanup();
     }
   });
 

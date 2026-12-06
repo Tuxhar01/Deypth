@@ -28,7 +28,14 @@ interface EvidenceSourceDbRow {
   domain_verification: string | null;
   has_editorial_process: boolean | null;
   quality_classification_rationale: string | null;
+  is_contextual?: boolean | null;
+  discovered_for_claim_ids?: unknown;
 }
+
+const SOURCE_COLUMNS = `id, url, title, published_at, retrieved_at, snapshot_hash_sha256, trust_tier, origin,
+              original_publisher, syndication_chain, citing_original_url, is_circular_reporting,
+              corroboration_status, independence_rationale, domain_verification, has_editorial_process,
+              quality_classification_rationale, is_contextual, discovered_for_claim_ids`;
 
 export class PgEvidenceRepository implements IEvidenceRepository {
   private session: IDatabaseSession;
@@ -70,8 +77,9 @@ export class PgEvidenceRepository implements IEvidenceRepository {
          snapshot_hash_sha256, trust_tier, origin, original_publisher,
          syndication_chain, citing_original_url, is_circular_reporting,
          corroboration_status, independence_rationale, domain_verification,
-         has_editorial_process, quality_classification_rationale
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+         has_editorial_process, quality_classification_rationale,
+         is_contextual, discovered_for_claim_ids
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
        ON CONFLICT (id) DO UPDATE SET
          url = EXCLUDED.url,
          title = EXCLUDED.title,
@@ -84,7 +92,9 @@ export class PgEvidenceRepository implements IEvidenceRepository {
          independence_rationale = EXCLUDED.independence_rationale,
          domain_verification = EXCLUDED.domain_verification,
          has_editorial_process = EXCLUDED.has_editorial_process,
-         quality_classification_rationale = EXCLUDED.quality_classification_rationale;`,
+         quality_classification_rationale = EXCLUDED.quality_classification_rationale,
+         is_contextual = EXCLUDED.is_contextual,
+         discovered_for_claim_ids = EXCLUDED.discovered_for_claim_ids;`,
       [
         validated.id,
         investigationId,
@@ -104,16 +114,15 @@ export class PgEvidenceRepository implements IEvidenceRepository {
         validated.quality?.domainVerification ?? null,
         validated.quality?.hasEditorialProcess ?? null,
         validated.quality?.classificationRationale ?? null,
+        validated.isContextual ?? false,
+        JSON.stringify(validated.discoveredForClaimIds ?? []),
       ],
     );
   }
 
   async findSourceById(id: string): Promise<EvidenceSource | null> {
     const res = await this.session.query<EvidenceSourceDbRow>(
-      `SELECT id, url, title, published_at, retrieved_at, snapshot_hash_sha256, trust_tier, origin,
-              original_publisher, syndication_chain, citing_original_url, is_circular_reporting,
-              corroboration_status, independence_rationale, domain_verification, has_editorial_process,
-              quality_classification_rationale
+      `SELECT ${SOURCE_COLUMNS}
        FROM evidence_sources WHERE id = $1;`,
       [id],
     );
@@ -126,11 +135,8 @@ export class PgEvidenceRepository implements IEvidenceRepository {
 
   async findSourcesByInvestigationId(investigationId: string): Promise<EvidenceSource[]> {
     const res = await this.session.query<EvidenceSourceDbRow>(
-      `SELECT id, url, title, published_at, retrieved_at, snapshot_hash_sha256, trust_tier, origin,
-              original_publisher, syndication_chain, citing_original_url, is_circular_reporting,
-              corroboration_status, independence_rationale, domain_verification, has_editorial_process,
-              quality_classification_rationale
-       FROM evidence_sources WHERE investigation_id = $1 ORDER BY retrieved_at ASC;`,
+      `SELECT ${SOURCE_COLUMNS}
+       FROM evidence_sources WHERE investigation_id = $1 ORDER BY retrieved_at ASC, id ASC;`,
       [investigationId],
     );
 
@@ -147,6 +153,11 @@ export class PgEvidenceRepository implements IEvidenceRepository {
       snapshotHashSha256: row.snapshot_hash_sha256,
       trustTier: row.trust_tier,
       origin: row.origin,
+      isContextual: row.is_contextual ?? false,
+      discoveredForClaimIds:
+        typeof row.discovered_for_claim_ids === 'string'
+          ? JSON.parse(row.discovered_for_claim_ids)
+          : (row.discovered_for_claim_ids ?? []),
     };
 
     if (row.original_publisher || row.is_circular_reporting || row.independence_rationale) {

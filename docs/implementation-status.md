@@ -117,3 +117,19 @@ Local only, not deployed. Dataset v2 with documented repairs, staged live screen
 ## Phase 5B final corrective round
 
 Local only, not deployed. Deterministic numerical compatibility gate, projection and polarity checks, instruction-like content detection in comparison and framing, evidence-linked framing narratives (API, UI and clipboard), search index diversity for follow-up searches, passage-independent fingerprints for non-comparison tasks, and a qualified Groq comparison fallback in bounded mode. See docs/phase-5b-final-report.md.
+
+## Phase 6: persistence, authentication and durable jobs
+
+Release cut: post-5B foundation for the V1 Workspace module (private saved investigations and history). Full Workspace (manual reruns, dossiers) is not included. Details: `docs/phase-6-report.md`.
+
+| Area                         | Status                                                                                         |
+| ---------------------------- | ---------------------------------------------------------------------------------------------- |
+| Migrations 004 to 006        | Implemented: checksums, immutability checks, rollback scripts                                  |
+| Report fidelity              | Implemented: stored report document with digest; citation and snapshot re-verification on read |
+| Authentication               | Implemented (Better Auth, OAuth, database sessions). Needs owner OAuth credentials to enable   |
+| Ownership and sharing        | Implemented: owner-scoped queries, composite keys, expiring and revocable share tokens         |
+| Durable jobs                 | Implemented: request-driven worker, leases, fencing, recovery, dispatch ledger                 |
+| Workspace API and minimal UI | Implemented (`/workspace`, `/shared`)                                                          |
+| Privacy                      | Implemented: deletion cascades, account deletion, retention purge, redacted logs               |
+| Production enablement        | Not done: needs a Neon database, an OAuth app and environment variables (owner)                |
+| Real-PostgreSQL test run     | Not run: suite exists and is opt-in through `TEST_DATABASE_URL`                                |

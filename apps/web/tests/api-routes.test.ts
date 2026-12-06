@@ -5,6 +5,16 @@ import type { IDatabaseClient } from '@ghostwriter/db';
 import { setDatabaseClientForTesting } from '../src/lib/db-client';
 import { GET as getHealth } from '../src/app/api/health/route';
 import { GET as getInvestigationById } from '../src/app/api/investigations/[id]/route';
+import type { InvestigationResponse } from '../src/lib/api-types';
+import {
+  executeInvestigationRequest,
+  resetConcurrencyForTesting,
+} from '../src/lib/investigation-service';
+import {
+  createFixturePipeline,
+  createWorkspaceDb,
+  WEBB_STATEMENT,
+} from './helpers/phase6-fixtures';
 
 describe('API Route Handlers: Health & By-ID Retrieval', () => {
   afterEach(() => {
@@ -127,7 +137,8 @@ describe('API Route Handlers: Health & By-ID Retrieval', () => {
     const dataForbidden = await resForbidden.json();
     expect(dataForbidden.error).toBe('FORBIDDEN');
 
-    // 3. Valid token in x-report-access-token -> 200 SUCCESS with private no-store cache header
+    // 3. Valid token on a record stored before full reports were persisted -> 409, never a
+    // reconstruction with defaulted fields (Phase 6 fidelity rule).
     const reqValidHeader = new NextRequest(
       `http://localhost:3000/api/investigations/${privateId}`,
       {
@@ -137,15 +148,12 @@ describe('API Route Handlers: Health & By-ID Retrieval', () => {
     const resValidHeader = await getInvestigationById(reqValidHeader, {
       params: Promise.resolve({ id: privateId }),
     });
-    expect(resValidHeader.status).toBe(200);
-    expect(resValidHeader.headers.get('Cache-Control')).toBe(
-      'private, no-store, no-cache, must-revalidate',
-    );
+    expect(resValidHeader.status).toBe(409);
+    expect(resValidHeader.headers.get('Cache-Control')).toBe('no-store, no-cache, must-revalidate');
     const dataValidHeader = await resValidHeader.json();
-    expect(dataValidHeader.investigationId).toBe(privateId);
-    expect(dataValidHeader.submittedText).toBe('Internal Classified Audit');
+    expect(dataValidHeader.error).toBe('REPORT_NOT_RECONSTRUCTABLE');
 
-    // 4. Valid token in Authorization: Bearer -> 200 SUCCESS
+    // 4. Valid token in Authorization: Bearer is accepted the same way
     const reqValidBearer = new NextRequest(
       `http://localhost:3000/api/investigations/${privateId}`,
       {
@@ -155,10 +163,66 @@ describe('API Route Handlers: Health & By-ID Retrieval', () => {
     const resValidBearer = await getInvestigationById(reqValidBearer, {
       params: Promise.resolve({ id: privateId }),
     });
-    expect(resValidBearer.status).toBe(200);
-    expect(resValidBearer.headers.get('Cache-Control')).toBe(
-      'private, no-store, no-cache, must-revalidate',
-    );
+    expect(resValidBearer.status).toBe(409);
+  });
+
+  it('GET /api/investigations/[id] serves a persisted demo-mode report exactly, with its token only', async () => {
+    const db = await createWorkspaceDb();
+    try {
+      resetConcurrencyForTesting();
+      const live = await executeInvestigationRequest(
+        JSON.stringify({ text: WEBB_STATEMENT }),
+        'application/json',
+        'route-persist-1',
+        { pipeline: createFixturePipeline('complete'), dbClient: db.client },
+      );
+      expect(live.status).toBe(200);
+      const liveBody = live.body as InvestigationResponse;
+      expect(liveBody.persisted).toBe(true);
+      expect(liveBody.persistenceStatus).toBe('PERSISTED');
+      const token = liveBody.accessToken!;
+      setDatabaseClientForTesting(db.client);
+
+      const url = `http://localhost:3000/api/investigations/${liveBody.investigationId}`;
+      const params = { params: Promise.resolve({ id: liveBody.investigationId }) };
+      const ok = await getInvestigationById(
+        new NextRequest(url, { headers: { authorization: `Bearer ${token}` } }),
+        params,
+      );
+      expect(ok.status).toBe(200);
+      expect(ok.headers.get('Cache-Control')).toBe('private, no-store, no-cache, must-revalidate');
+      const { accessToken: _a, ...expected } = liveBody;
+      void _a;
+      expect(await ok.json()).toEqual(expected);
+
+      const wrong = await getInvestigationById(
+        new NextRequest(url, { headers: { 'x-report-access-token': 'f'.repeat(64) } }),
+        { params: Promise.resolve({ id: liveBody.investigationId }) },
+      );
+      expect(wrong.status).toBe(403);
+
+      // Owned workspace investigations are never reachable through this public endpoint.
+      await db.client.query(
+        `INSERT INTO investigations (id, target_claim_or_event, status, metadata, owner_id, access_mode)
+         VALUES ($1, 'owned', 'COMPLETED', $2, 'alice', 'OWNER');`,
+        [
+          '12121212-1212-4212-8212-121212121212',
+          JSON.stringify({ accessTokenHash: 'a'.repeat(64) }),
+        ],
+      );
+      const owned = await getInvestigationById(
+        new NextRequest(
+          'http://localhost:3000/api/investigations/12121212-1212-4212-8212-121212121212',
+          {
+            headers: { authorization: `Bearer ${token}` },
+          },
+        ),
+        { params: Promise.resolve({ id: '12121212-1212-4212-8212-121212121212' }) },
+      );
+      expect(owned.status).toBe(404);
+    } finally {
+      await db.cleanup();
+    }
   });
 
   it('GET /api/investigations/[id] returns 403 FORBIDDEN for database records lacking valid token hash', async () => {

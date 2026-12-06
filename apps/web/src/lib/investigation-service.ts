@@ -9,6 +9,8 @@ import {
   type BehaviorContracts,
   type InvestigationExecutionResult,
 } from '@ghostwriter/pipeline';
+import type { StageExecutionRecord } from '@ghostwriter/core';
+import { persistLegacyTokenReport } from './report-store';
 import {
   classifyProviderFailure,
   createSearchProvider,
@@ -675,7 +677,9 @@ export function createProductionPipeline(options: InvestigationExecutionOptions 
     maxRetries: budgetConfig.maxRetries,
     requestPacingMs: budgetConfig.minIntervalMs,
     sharedLimiter: getSharedProviderLimiter(),
-    dbClient: options.dbClient ?? getDatabaseClient() ?? undefined,
+    // The web layer persists evidence and the report record together in one transaction
+    // (report-store.ts), so the pipeline's built-in persistence stays off here.
+    dbClient: undefined,
   });
 
   return { pipeline, modelProvenance };
@@ -842,6 +846,93 @@ export async function executeInvestigationRequest(
   }
   incrementProcessAllowance();
 
+  try {
+    const attempt = await runInvestigationAttempt({
+      text,
+      requestId,
+      options,
+      issueAccessToken: true,
+    });
+    if (attempt.kind === 'ERROR') {
+      return { status: attempt.status, body: attempt.body, headers: attempt.headers };
+    }
+
+    // Anonymous demo-mode runs are persisted only when a database is configured, under the hash
+    // of their one-time access token. They never receive an owner.
+    let response = attempt.response;
+    const dbClient = options.dbClient ?? getDatabaseClient();
+    if (dbClient && attempt.accessTokenHash) {
+      const persisted = await persistLegacyTokenReport(dbClient, {
+        result: attempt.result,
+        response,
+        accessTokenHash: attempt.accessTokenHash,
+      });
+      response = persisted
+        ? { ...response, persisted: true, persistenceStatus: 'PERSISTED' }
+        : { ...response, persisted: false, persistenceStatus: 'PERSISTENCE_FAILED' };
+    }
+
+    return { status: 200, body: response };
+  } finally {
+    releaseConcurrencySlot();
+  }
+}
+
+export interface InvestigationAttemptInput {
+  text: string;
+  requestId: string;
+  options?: InvestigationExecutionOptions;
+  /** Generate a one-time report access token (anonymous demo mode only). */
+  issueAccessToken?: boolean;
+  /** Use this investigation id (durable jobs create the row before the run). */
+  investigationId?: string;
+  /** Cancels the run: owner cancellation, lost lease or shutdown. */
+  signal?: AbortSignal;
+  /** Overrides the service deadline, for example to respect a job deadline. */
+  deadlineMs?: number;
+  onStageEvent?: (record: StageExecutionRecord) => void;
+}
+
+export type InvestigationAttemptResult =
+  | {
+      kind: 'REPORT';
+      response: InvestigationResponse;
+      result: InvestigationExecutionResult;
+      durationMs: number;
+      accessTokenHash?: string;
+    }
+  | {
+      kind: 'ERROR';
+      status: number;
+      body: InvestigationErrorResponse;
+      headers?: Record<string, string>;
+      /** Stable error code (equals body.error). */
+      errorCode: string;
+    };
+
+/**
+ * Runs one investigation attempt with the service deadline and maps every outcome to either a
+ * formatted report or a typed error. Shared by the synchronous demo endpoint and the durable job
+ * worker so both produce identical reports and identical error codes. Callers own admission
+ * control (throttles, allowances, concurrency slots).
+ */
+export async function runInvestigationAttempt(
+  input: InvestigationAttemptInput,
+): Promise<InvestigationAttemptResult> {
+  const { text, requestId } = input;
+  const options = input.options ?? {};
+  const error = (
+    status: number,
+    body: InvestigationErrorResponse,
+    headers?: Record<string, string>,
+  ): InvestigationAttemptResult => ({
+    kind: 'ERROR',
+    status,
+    body,
+    headers,
+    errorCode: body.error,
+  });
+
   const startTime = Date.now();
   console.log(
     JSON.stringify({
@@ -857,18 +948,17 @@ export async function executeInvestigationRequest(
     if (!options.pipeline && isModelRoutingActive()) await ensureBehaviorContracts();
     const { pipeline, modelProvenance } = createProductionPipeline(options);
     const budgetConfig = loadValidatedBudgetConfig(process.env);
-    const deadlineMs = options.deadlineMs ?? budgetConfig.serviceDeadlineMs;
+    const deadlineMs = input.deadlineMs ?? options.deadlineMs ?? budgetConfig.serviceDeadlineMs;
     const abortController = new AbortController();
 
-    if (options.signal) {
-      if (options.signal.aborted) {
-        abortController.abort(options.signal.reason);
+    for (const signal of [options.signal, input.signal]) {
+      if (!signal) continue;
+      if (signal.aborted) {
+        abortController.abort(signal.reason);
       } else {
-        options.signal.addEventListener(
-          'abort',
-          () => abortController.abort(options.signal?.reason),
-          { once: true },
-        );
+        signal.addEventListener('abort', () => abortController.abort(signal.reason), {
+          once: true,
+        });
       }
     }
 
@@ -883,9 +973,13 @@ export async function executeInvestigationRequest(
       }, deadlineMs);
     });
 
-    const reportAccessToken =
-      crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '');
-    const accessTokenHash = crypto.createHash('sha256').update(reportAccessToken).digest('hex');
+    let reportAccessToken: string | undefined;
+    let accessTokenHash: string | undefined;
+    if (input.issueAccessToken) {
+      reportAccessToken =
+        crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '');
+      accessTokenHash = crypto.createHash('sha256').update(reportAccessToken).digest('hex');
+    }
 
     let result: InvestigationExecutionResult;
     try {
@@ -893,7 +987,9 @@ export async function executeInvestigationRequest(
         pipeline.runInvestigation(text, {
           signal: abortController.signal,
           deadlineMs,
-          metadata: { accessTokenHash },
+          metadata: accessTokenHash ? { accessTokenHash } : undefined,
+          investigationId: input.investigationId,
+          onStageEvent: input.onStageEvent,
         }),
         deadlinePromise,
       ]);
@@ -924,9 +1020,9 @@ export async function executeInvestigationRequest(
         errorMsg.toLowerCase().includes('timeout') ||
         errorMsg.toLowerCase().includes('provider');
 
-      return {
-        status: isUpstreamUnavailable ? 503 : 500,
-        body: {
+      return error(
+        isUpstreamUnavailable ? 503 : 500,
+        {
           error: isUpstreamUnavailable
             ? 'UPSTREAM_PROVIDER_UNAVAILABLE'
             : 'PIPELINE_EXECUTION_FAILED',
@@ -936,8 +1032,8 @@ export async function executeInvestigationRequest(
             : 'The investigation could not be completed because of an internal error.',
           requestId,
         },
-        headers: isUpstreamUnavailable ? { 'Retry-After': '5' } : undefined,
-      };
+        isUpstreamUnavailable ? { 'Retry-After': '5' } : undefined,
+      );
     }
 
     const response = formatFrontendResponse({
@@ -967,10 +1063,7 @@ export async function executeInvestigationRequest(
       }),
     );
 
-    return {
-      status: 200,
-      body: response,
-    };
+    return { kind: 'REPORT', response, result, durationMs, accessTokenHash };
   } catch (err: unknown) {
     const durationMs = Date.now() - startTime;
     const errorName = err instanceof Error ? err.name : 'UnknownError';
@@ -992,37 +1085,31 @@ export async function executeInvestigationRequest(
       err instanceof InvestigationDeadlineExceededError ||
       (err instanceof Error && err.name === 'InvestigationDeadlineExceededError')
     ) {
-      return {
-        status: 504,
-        body: {
-          error: 'DEADLINE_EXCEEDED',
-          message: 'Investigation exceeded the allocated execution deadline. Please retry shortly.',
-          requestId,
-        },
-      };
+      return error(504, {
+        error: 'DEADLINE_EXCEEDED',
+        message: 'Investigation exceeded the allocated execution deadline. Please retry shortly.',
+        requestId,
+      });
     }
 
     if (err instanceof SearchAuthError || err instanceof GeminiAuthError) {
-      return {
-        status: 503,
-        body: {
-          error: 'PROVIDER_AUTH_ERROR',
-          message: 'Upstream provider authentication failed. Please verify API keys.',
-          requestId,
-        },
-      };
+      return error(503, {
+        error: 'PROVIDER_AUTH_ERROR',
+        message: 'Upstream provider authentication failed. Please verify API keys.',
+        requestId,
+      });
     }
 
     if (err instanceof GeminiRateLimitError) {
-      return {
-        status: 503,
-        body: {
+      return error(
+        503,
+        {
           error: 'PROVIDER_RATE_LIMIT',
           message: 'Upstream LLM provider rate limit exceeded. Please retry in a few moments.',
           requestId,
         },
-        headers: { 'Retry-After': '10' },
-      };
+        { 'Retry-After': '10' },
+      );
     }
 
     const isUpstreamFailure =
@@ -1036,27 +1123,22 @@ export async function executeInvestigationRequest(
       errorMessage.toLowerCase().includes('rate limit');
 
     if (isUpstreamFailure) {
-      return {
-        status: 503,
-        body: {
+      return error(
+        503,
+        {
           error: 'UPSTREAM_PROVIDER_UNAVAILABLE',
           message:
             'Upstream AI provider is temporarily unavailable or experiencing high demand. Please retry shortly.',
           requestId,
         },
-        headers: { 'Retry-After': '5' },
-      };
+        { 'Retry-After': '5' },
+      );
     }
 
-    return {
-      status: 500,
-      body: {
-        error: 'INTERNAL_ERROR',
-        message: 'An unexpected internal error occurred during the investigation.',
-        requestId,
-      },
-    };
-  } finally {
-    releaseConcurrencySlot();
+    return error(500, {
+      error: 'INTERNAL_ERROR',
+      message: 'An unexpected internal error occurred during the investigation.',
+      requestId,
+    });
   }
 }

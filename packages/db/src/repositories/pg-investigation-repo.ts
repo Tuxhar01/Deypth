@@ -34,7 +34,7 @@ export class PgInvestigationRepository implements IInvestigationRepository {
          statement_framing = EXCLUDED.statement_framing,
          updated_at = NOW()
        RETURNING id, target_claim_or_event as "targetClaimOrEvent", status, metadata, 
-                 statement_framing as "statementFraming",
+                 statement_framing as "statementFraming", owner_id as "ownerId", access_mode as "accessMode",
                  created_at as "createdAt", updated_at as "updatedAt";`,
       [
         inv.id,
@@ -51,7 +51,7 @@ export class PgInvestigationRepository implements IInvestigationRepository {
   async findInvestigationById(id: string): Promise<InvestigationEntity | null> {
     const res = await this.session.query<InvestigationEntity>(
       `SELECT id, target_claim_or_event as "targetClaimOrEvent", status, metadata, 
-              statement_framing as "statementFraming",
+              statement_framing as "statementFraming", owner_id as "ownerId", access_mode as "accessMode",
               created_at as "createdAt", updated_at as "updatedAt"
        FROM investigations WHERE id = $1;`,
       [id],
@@ -85,7 +85,7 @@ export class PgInvestigationRepository implements IInvestigationRepository {
   async listInvestigations(limit = 20): Promise<InvestigationEntity[]> {
     const res = await this.session.query<InvestigationEntity>(
       `SELECT id, target_claim_or_event as "targetClaimOrEvent", status, metadata, 
-              statement_framing as "statementFraming",
+              statement_framing as "statementFraming", owner_id as "ownerId", access_mode as "accessMode",
               created_at as "createdAt", updated_at as "updatedAt"
        FROM investigations ORDER BY created_at DESC LIMIT $1;`,
       [limit],
@@ -234,7 +234,7 @@ export class PgDocumentClaimRepository implements IDocumentClaimRepository {
   }
 
   async saveClaims(claims: AtomicClaim[], investigationId: string): Promise<void> {
-    for (const claim of claims) {
+    for (const [position, claim] of claims.entries()) {
       const validated = AtomicClaimSchema.parse(claim);
 
       // Collision check: verify if claim with this ID already exists
@@ -261,8 +261,8 @@ export class PgDocumentClaimRepository implements IDocumentClaimRepository {
            factual_status, framing_status,
            confidence_raw_model_score, confidence_evidence_quality_score,
            confidence_calibrated_band, confidence_calibration_status, confidence_audit_rationale,
-           origin, extracted_at
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+           origin, extracted_at, context_notes, uncertainty_reasons, report_position
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
          ON CONFLICT (id) DO UPDATE SET
            claim_text = EXCLUDED.claim_text,
            span_start_offset = EXCLUDED.span_start_offset,
@@ -274,7 +274,10 @@ export class PgDocumentClaimRepository implements IDocumentClaimRepository {
            confidence_calibrated_band = EXCLUDED.confidence_calibrated_band,
            confidence_calibration_status = EXCLUDED.confidence_calibration_status,
            confidence_audit_rationale = EXCLUDED.confidence_audit_rationale,
-           origin = EXCLUDED.origin;`,
+           origin = EXCLUDED.origin,
+           context_notes = EXCLUDED.context_notes,
+           uncertainty_reasons = EXCLUDED.uncertainty_reasons,
+           report_position = EXCLUDED.report_position;`,
         [
           validated.id,
           investigationId,
@@ -291,6 +294,9 @@ export class PgDocumentClaimRepository implements IDocumentClaimRepository {
           validated.confidence?.auditRationale ?? null,
           validated.origin ?? 'MODEL_GENERATED',
           validated.extractedAt ?? new Date().toISOString(),
+          validated.contextNotes ?? null,
+          validated.uncertaintyReasons ? JSON.stringify(validated.uncertaintyReasons) : null,
+          position,
         ],
       );
     }
@@ -312,12 +318,16 @@ export class PgDocumentClaimRepository implements IDocumentClaimRepository {
       confidence_audit_rationale: string | null;
       origin: string;
       extracted_at: string;
+      context_notes: string | null;
+      uncertainty_reasons: unknown;
+      report_position: number | null;
     }>(
       `SELECT id, document_id, claim_text, span_start_offset, span_end_offset,
               factual_status, framing_status, confidence_raw_model_score, confidence_evidence_quality_score,
               confidence_calibrated_band, confidence_calibration_status, confidence_audit_rationale,
-              origin, extracted_at
-       FROM atomic_claims WHERE investigation_id = $1 ORDER BY extracted_at ASC;`,
+              origin, extracted_at, context_notes, uncertainty_reasons, report_position
+       FROM atomic_claims WHERE investigation_id = $1
+       ORDER BY COALESCE(report_position, 2147483647) ASC, extracted_at ASC;`,
       [investigationId],
     );
 
@@ -331,6 +341,15 @@ export class PgDocumentClaimRepository implements IDocumentClaimRepository {
         origin: row.origin,
         extractedAt: new Date(row.extracted_at).toISOString(),
       };
+      if (row.context_notes !== null && row.context_notes !== undefined) {
+        claimObj['contextNotes'] = row.context_notes;
+      }
+      if (row.uncertainty_reasons !== null && row.uncertainty_reasons !== undefined) {
+        claimObj['uncertaintyReasons'] =
+          typeof row.uncertainty_reasons === 'string'
+            ? JSON.parse(row.uncertainty_reasons)
+            : row.uncertainty_reasons;
+      }
 
       if (row.span_start_offset !== null && row.span_end_offset !== null) {
         claimObj['span'] = {

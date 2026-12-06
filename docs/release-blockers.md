@@ -1,0 +1,58 @@
+# Outstanding release blockers
+
+Recorded at the start of Phase 6 (December 6, 2026), carried over from the Phase 5B final round (`5c925e5`). None of these is resolved by Phase 6. Persistence, authentication and durable jobs do not change evidence quality, and a persisted report carries the same limitations as a live one.
+
+Each item blocks a claim of production-grade factual accuracy. None of them blocks the Phase 6 engineering work.
+
+## 1. Numerical precision inference
+
+Numerical precision must not be inferred solely from trailing zeros. Exact integer counts must remain distinguishable from approximate measurements.
+
+The numeric compatibility gate (`packages/pipeline/src/numeric-compatibility.ts`) still uses surface form, including trailing zeros, as one precision signal. For example, "1,500 passengers" (possibly exact) and "1,500 km" (possibly rounded) can receive the same tolerance. The fix needs an explicit precision model that separates:
+
+- an exact count: an integer the source presents as a tally;
+- a rounded or approximate value: marked by words such as "about" or "roughly", or by measurement units;
+- a range.
+
+The fix also needs labelled fixtures for each case.
+
+## 2. Provisional qualification of the Qwen comparison model
+
+The comparison qualification criteria (v2) were adopted after the v1 results had been observed. The Groq Qwen record for `comparison/v1+bounded` therefore remains provisional pending independent held-out validation. That means a labelled set that was not used to design the criteria, scored once, without re-tuning.
+
+Until then, a report served through the Qwen fallback carries provisional semantic qualification. The per-call provenance (`modelProvenance.providersUsed`) shows when that happened.
+
+## 3. Lexical framing grounding
+
+Narrative grounding (`narrative-grounding.ts`) checks that each narrative segment is anchored to verified spans through lexical overlap and number matching. A lexical anchor does not establish that the segment's meaning follows from the span. Paraphrase, negation and scope changes can pass. Framing findings remain bounded by the existing established-source eligibility rule, but the narrative text is not semantically verified.
+
+## 4. Pattern-based injection defenses
+
+The untrusted-content defenses have three parts:
+
+- fencing with `fenceUntrusted` and `sanitizeInlineUntrusted`;
+- the evidence-consistency injection scan;
+- adversarial fixtures.
+
+All three are pattern-based. They reduce risk and do not eliminate it. Paraphrased, encoded or novel instructions can evade the patterns.
+
+The controls that actually bound damage are unchanged and deterministic:
+
+- verbatim span verification;
+- schema validation;
+- stance gating;
+- tier eligibility;
+- model output never choosing URLs, tiers, offsets or hashes.
+
+## 5. Degraded comparison fallback throughput
+
+When the primary comparison provider is rate limited, the fallback chain runs with smaller token-per-minute allowances (Groq) and bounded passages. Investigations that fall back complete fewer comparisons within the 105 s pipeline window. They report this through `evidenceCoverage.isComplete = false` and technical notices rather than through a factual verdict. Throughput under fallback has not been measured against a labelled load profile.
+
+## 6. Labels pending owner review
+
+The evaluation labels in `docs/evaluation-owner-review-v2.md` have not been reviewed by the owner. Every metric computed from them (screening, qualification and end-to-end acceptance) is provisional until that review is complete.
+
+## What Phase 6 does not change
+
+- A persisted report is a faithful copy of what the pipeline produced. Persistence does not re-verify semantics and does not upgrade a provisional result.
+- Private storage is access control, not confidential AI processing. Confidential routing remains disabled. A private investigation still sends its text and derived search queries to the same providers as a public demo run. See `docs/security.md`.

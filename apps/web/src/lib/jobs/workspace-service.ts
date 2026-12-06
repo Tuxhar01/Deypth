@@ -1,0 +1,598 @@
+import crypto from 'node:crypto';
+import {
+  MAX_SHARE_LIFETIME_DAYS,
+  PgJobRepository,
+  PgWorkspaceRepository,
+  type IDatabaseClient,
+  type JobRecord,
+} from '@ghostwriter/db';
+import { loadValidatedBudgetConfig } from '@ghostwriter/providers';
+import { z } from 'zod';
+import { InvestigationRequestSchema, MAX_RAW_BODY_BYTES } from '../api-types';
+import { checkSameOrigin } from '../auth/csrf';
+import { readAuthConfig } from '../auth/config';
+import { isSessionFresh, resolveSession, type AuthenticatedPrincipal } from '../auth/session';
+import { getDatabaseClient } from '../db-client';
+import {
+  checkServerConfiguration,
+  getProcessAllowanceState,
+  incrementProcessAllowance,
+  releaseConcurrencySlot,
+  runInvestigationAttempt,
+  tryAcquireConcurrencySlot,
+} from '../investigation-service';
+import { loadVerifiedReport } from '../report-store';
+import { JobRunner, type JobRunnerConfig, type JobRunnerDeps } from './job-runner';
+
+export interface ServiceResponse {
+  status: number;
+  body: unknown;
+  headers?: Record<string, string>;
+}
+
+/** Owner-scoped responses must never be cached by a shared cache. */
+export const PRIVATE_HEADERS = {
+  'Cache-Control': 'private, no-store, no-cache, must-revalidate',
+  Vary: 'Cookie',
+};
+
+const fail = (
+  status: number,
+  error: string,
+  message: string,
+  headers: Record<string, string> = {},
+): ServiceResponse => ({
+  status,
+  body: { error, message },
+  headers: { ...PRIVATE_HEADERS, ...headers },
+});
+
+const ok = (body: unknown, status = 200): ServiceResponse => ({
+  status,
+  body,
+  headers: PRIVATE_HEADERS,
+});
+
+const intEnv = (name: string, fallback: number, min: number, max: number): number => {
+  const v = Number(process.env[name]);
+  return Number.isInteger(v) && v >= min && v <= max ? v : fallback;
+};
+
+export interface WorkspaceLimits {
+  maxAttempts: number;
+  queueDeadlineMs: number;
+  maxActivePerOwner: number;
+  maxDailyAttemptsPerOwner: number;
+}
+
+export function readWorkspaceLimits(): WorkspaceLimits {
+  return {
+    maxAttempts: intEnv('JOB_MAX_ATTEMPTS', 2, 1, 5),
+    queueDeadlineMs: intEnv('JOB_QUEUE_DEADLINE_MS', 15 * 60_000, 60_000, 24 * 60 * 60_000),
+    maxActivePerOwner: intEnv('WORKSPACE_MAX_ACTIVE_JOBS_PER_USER', 2, 1, 20),
+    maxDailyAttemptsPerOwner: intEnv('WORKSPACE_DAILY_ATTEMPTS_PER_USER', 5, 1, 500),
+  };
+}
+
+export function readJobRunnerConfig(): JobRunnerConfig {
+  const budget = loadValidatedBudgetConfig(process.env);
+  return {
+    leaseMs: intEnv('JOB_LEASE_MS', 30_000, 5_000, 300_000),
+    heartbeatMs: intEnv('JOB_HEARTBEAT_MS', 10_000, 1_000, 60_000),
+    maxRunning: intEnv('MAX_CONCURRENT_INVESTIGATIONS', 1, 1, 10),
+    globalDailyAttemptLimit: intEnv(
+      'WORKSPACE_DAILY_ATTEMPTS_GLOBAL',
+      intEnv('MAX_PROCESS_INVESTIGATIONS', 25, 1, 10_000),
+      1,
+      10_000,
+    ),
+    reservedModelRequests: budget.maxTotalBudget,
+    attemptDeadlineMs: budget.serviceDeadlineMs,
+    retention: {
+      privateRetentionDays: intEnv('PRIVATE_RETENTION_DAYS', 90, 1, 3650),
+      legacyRetentionDays: intEnv('LEGACY_REPORT_RETENTION_DAYS', 30, 1, 3650),
+      ledgerRetentionDays: intEnv('DISPATCH_LEDGER_RETENTION_DAYS', 35, 2, 3650),
+      shareRetentionDays: intEnv('SHARE_RECORD_RETENTION_DAYS', 30, 1, 3650),
+    },
+    purgeIntervalMs: 60 * 60_000,
+  };
+}
+
+let runnerInstance: JobRunner | null = null;
+let runnerOverride: JobRunner | null | undefined;
+let backgroundScheduler: (task: () => Promise<void>) => void = (task) => {
+  void task();
+};
+
+export function setJobRunnerForTesting(runner: JobRunner | null | undefined): void {
+  runnerOverride = runner;
+}
+
+/** Test seam: run background drains synchronously, or capture them. */
+export function setBackgroundSchedulerForTesting(
+  scheduler: ((task: () => Promise<void>) => void) | null,
+): void {
+  backgroundScheduler =
+    scheduler ??
+    ((task) => {
+      void task();
+    });
+}
+
+export function createDefaultJobRunner(client: IDatabaseClient): JobRunner {
+  const deps: JobRunnerDeps = {
+    client,
+    config: readJobRunnerConfig(),
+    acquireSlot: tryAcquireConcurrencySlot,
+    releaseSlot: releaseConcurrencySlot,
+    isProcessAllowanceExhausted: () => getProcessAllowanceState().exhausted,
+    onAttemptAdmitted: incrementProcessAllowance,
+    executeAttempt: async (job, ctx) => {
+      const configCheck = checkServerConfiguration();
+      if (!configCheck.isConfigured) {
+        return {
+          kind: 'ERROR',
+          status: 503,
+          errorCode: 'CONFIGURATION_ERROR',
+          body: {
+            error: 'CONFIGURATION_ERROR',
+            message: 'Server-side provider credentials are not configured.',
+            requestId: `job-${job.investigationId}`,
+          },
+        };
+      }
+      return runInvestigationAttempt({
+        text: job.inputText,
+        requestId: `job-${job.investigationId}-${job.attemptCount}`,
+        investigationId: job.investigationId,
+        signal: ctx.signal,
+        deadlineMs: ctx.deadlineMs,
+        onStageEvent: ctx.onStageEvent,
+      });
+    },
+  };
+  return new JobRunner(deps);
+}
+
+export function getJobRunner(client: IDatabaseClient): JobRunner {
+  if (runnerOverride !== undefined && runnerOverride !== null) return runnerOverride;
+  if (!runnerInstance) {
+    runnerInstance = createDefaultJobRunner(client);
+    if (typeof process !== 'undefined') {
+      process.once('SIGTERM', () => runnerInstance?.abortAll('SHUTDOWN'));
+    }
+  }
+  return runnerInstance;
+}
+
+/** Starts a drain after the current response; never awaited by the request. */
+export function scheduleDrain(client: IDatabaseClient): void {
+  if (runnerOverride === null) return;
+  const runner = getJobRunner(client);
+  backgroundScheduler(() => runner.drain());
+}
+
+type Guard =
+  | { ok: true; principal: AuthenticatedPrincipal; client: IDatabaseClient }
+  | { ok: false; response: ServiceResponse };
+
+/**
+ * Every workspace request passes this guard: same-origin for mutations, a valid server-side
+ * session, an allowlisted account and a configured database. The owner id used by every query
+ * comes from the session only.
+ */
+export async function requireWorkspace(method: string, headers: Headers): Promise<Guard> {
+  const client = getDatabaseClient();
+  if (!client || !readAuthConfig().configured) {
+    return {
+      ok: false,
+      response: fail(
+        503,
+        'WORKSPACE_NOT_CONFIGURED',
+        'Private workspaces are not configured on this server.',
+      ),
+    };
+  }
+  const origin = checkSameOrigin(method, headers);
+  if (!origin.ok) {
+    return {
+      ok: false,
+      response: fail(403, 'CSRF_REJECTED', 'Cross-origin request refused.'),
+    };
+  }
+  const principal = await resolveSession(headers);
+  if (!principal) {
+    return { ok: false, response: fail(401, 'AUTHENTICATION_REQUIRED', 'Sign in to continue.') };
+  }
+  if (!principal.isAllowed) {
+    return {
+      ok: false,
+      response: fail(
+        403,
+        'ACCOUNT_NOT_ALLOWED',
+        'This account is not allowed to use the workspace.',
+      ),
+    };
+  }
+  return { ok: true, principal, client };
+}
+
+const notFound = () => fail(404, 'INVESTIGATION_NOT_FOUND', 'Investigation not found.');
+const IdSchema = z.string().uuid();
+const IdempotencyKeySchema = z.string().regex(/^[A-Za-z0-9_\-:.]{8,128}$/);
+
+/** Job status as served to its owner. Never includes the input text or lease internals. */
+export function toJobStatus(job: JobRecord, reportStatus: string | null) {
+  return {
+    investigationId: job.investigationId,
+    state: job.state,
+    attemptCount: job.attemptCount,
+    maxAttempts: job.maxAttempts,
+    createdAt: job.createdAt,
+    startedAt: job.startedAt,
+    finishedAt: job.finishedAt,
+    deadlineAt: job.deadlineAt,
+    currentStage: job.currentStage,
+    stages: job.stageProgress,
+    cancelRequested: job.cancelRequestedAt !== null,
+    errorCode: job.errorCode,
+    reportAvailable: reportStatus !== null,
+    reportStatus,
+  };
+}
+
+export async function submitInvestigation(input: {
+  method: string;
+  headers: Headers;
+  rawBody: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace(input.method, input.headers);
+  if (!guard.ok) return guard.response;
+  const { principal, client } = guard;
+
+  const contentType = input.headers.get('content-type');
+  if (!contentType || !contentType.toLowerCase().includes('application/json')) {
+    return fail(415, 'UNSUPPORTED_MEDIA_TYPE', 'Expected application/json.');
+  }
+  if (Buffer.byteLength(input.rawBody, 'utf8') > MAX_RAW_BODY_BYTES) {
+    return fail(413, 'PAYLOAD_TOO_LARGE', 'Request body is too large.');
+  }
+  const key = IdempotencyKeySchema.safeParse(input.headers.get('idempotency-key') ?? '');
+  if (!key.success) {
+    return fail(
+      400,
+      'IDEMPOTENCY_KEY_REQUIRED',
+      'An Idempotency-Key header of 8 to 128 characters [A-Za-z0-9_-:.] is required.',
+    );
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(input.rawBody);
+  } catch {
+    return fail(400, 'MALFORMED_JSON', 'Request body must be valid JSON.');
+  }
+  const body = InvestigationRequestSchema.safeParse(parsed);
+  if (!body.success) {
+    // Fixed message: validation details could echo submitted text.
+    return fail(400, 'VALIDATION_ERROR', 'The statement must be 1 to 5000 characters.');
+  }
+
+  const limits = readWorkspaceLimits();
+  const now = new Date();
+  const jobs = new PgJobRepository(client);
+  const outcome = await jobs.submit({
+    ownerId: principal.userId,
+    investigationId: crypto.randomUUID(),
+    idempotencyKey: key.data,
+    inputText: body.data.text,
+    maxAttempts: limits.maxAttempts,
+    deadlineAt: new Date(now.getTime() + limits.queueDeadlineMs),
+    now,
+    maxActivePerOwner: limits.maxActivePerOwner,
+    maxDailyAttemptsPerOwner: limits.maxDailyAttemptsPerOwner,
+  });
+
+  switch (outcome.kind) {
+    case 'IDEMPOTENCY_CONFLICT':
+      return fail(
+        409,
+        'IDEMPOTENCY_KEY_REUSED',
+        'This Idempotency-Key was already used with a different statement.',
+      );
+    case 'ACTIVE_LIMIT':
+      return fail(
+        429,
+        'ACTIVE_JOB_LIMIT',
+        'You already have the maximum number of queued or running investigations.',
+        { 'Retry-After': '30' },
+      );
+    case 'DAILY_LIMIT':
+      return fail(
+        429,
+        'DAILY_ALLOWANCE_EXHAUSTED',
+        'Your daily investigation allowance is used up. It renews over the next 24 hours.',
+        { 'Retry-After': '3600' },
+      );
+    case 'CREATED':
+    case 'EXISTING': {
+      scheduleDrain(client);
+      return ok(
+        { ...toJobStatus(outcome.job, null), replayed: outcome.kind === 'EXISTING' },
+        outcome.kind === 'CREATED' ? 202 : 200,
+      );
+    }
+  }
+}
+
+export async function listInvestigations(input: {
+  headers: Headers;
+  limit?: string | null;
+  before?: string | null;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace('GET', input.headers);
+  if (!guard.ok) return guard.response;
+  const limit = Math.min(Math.max(Number(input.limit) || 20, 1), 100);
+  let before: Date | undefined;
+  if (input.before) {
+    const d = new Date(input.before);
+    if (Number.isNaN(d.getTime())) return fail(400, 'INVALID_CURSOR', 'Invalid cursor.');
+    before = d;
+  }
+  const rows = await new PgJobRepository(guard.client).listForOwner(guard.principal.userId, {
+    limit,
+    createdBefore: before,
+  });
+  scheduleDrain(guard.client);
+  return ok({
+    items: rows.map((row) => ({
+      ...toJobStatus(row, row.reportStatus),
+      stages: undefined,
+      inputPreview: row.inputPreview,
+    })),
+    nextCursor: rows.length === limit ? rows[rows.length - 1]!.createdAt : null,
+  });
+}
+
+export async function getInvestigationStatus(input: {
+  headers: Headers;
+  id: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace('GET', input.headers);
+  if (!guard.ok) return guard.response;
+  if (!IdSchema.safeParse(input.id).success) return notFound();
+  const jobs = new PgJobRepository(guard.client);
+  const job = await jobs.findForOwner(guard.principal.userId, input.id);
+  if (!job) return notFound();
+  const reportStatus = await jobs.reportStatusForOwner(guard.principal.userId, input.id);
+  scheduleDrain(guard.client);
+  return ok(toJobStatus(job, reportStatus));
+}
+
+export async function cancelInvestigation(input: {
+  method: string;
+  headers: Headers;
+  id: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace(input.method, input.headers);
+  if (!guard.ok) return guard.response;
+  if (!IdSchema.safeParse(input.id).success) return notFound();
+  const outcome = await new PgJobRepository(guard.client).requestCancel({
+    ownerId: guard.principal.userId,
+    investigationId: input.id,
+    now: new Date(),
+  });
+  if (!outcome) return notFound();
+  return ok({ investigationId: input.id, ...outcome }, 202);
+}
+
+export async function getInvestigationReport(input: {
+  headers: Headers;
+  id: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace('GET', input.headers);
+  if (!guard.ok) return guard.response;
+  if (!IdSchema.safeParse(input.id).success) return notFound();
+  const job = await new PgJobRepository(guard.client).findForOwner(
+    guard.principal.userId,
+    input.id,
+  );
+  if (!job) return notFound();
+  const loaded = await loadVerifiedReport(guard.client, input.id);
+  if (loaded.kind === 'MISSING') {
+    return fail(409, 'REPORT_NOT_AVAILABLE', 'No report is stored for this investigation.', {});
+  }
+  if (loaded.kind === 'INTEGRITY_FAILED') {
+    console.error(
+      JSON.stringify({
+        level: 'ERROR',
+        event: 'REPORT_INTEGRITY_FAILED',
+        investigationId: input.id,
+        reason: loaded.reason,
+      }),
+    );
+    return fail(500, 'REPORT_INTEGRITY_FAILED', 'The stored report failed its integrity checks.');
+  }
+  return ok(loaded.response);
+}
+
+export async function deleteInvestigation(input: {
+  method: string;
+  headers: Headers;
+  id: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace(input.method, input.headers);
+  if (!guard.ok) return guard.response;
+  if (!IdSchema.safeParse(input.id).success) return notFound();
+  const deleted = await new PgWorkspaceRepository(guard.client).deleteOwnedInvestigation(
+    guard.principal.userId,
+    input.id,
+  );
+  if (!deleted) return notFound();
+  // A running attempt notices at its next heartbeat (lease lost) and discards its results.
+  return { status: 204, body: null, headers: PRIVATE_HEADERS };
+}
+
+const ShareRequestSchema = z.object({
+  lifetimeDays: z.number().int().min(1).max(MAX_SHARE_LIFETIME_DAYS).default(7),
+});
+
+export async function createShare(input: {
+  method: string;
+  headers: Headers;
+  id: string;
+  rawBody: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace(input.method, input.headers);
+  if (!guard.ok) return guard.response;
+  if (!IdSchema.safeParse(input.id).success) return notFound();
+  let parsedBody: unknown = {};
+  if (input.rawBody.trim().length > 0) {
+    try {
+      parsedBody = JSON.parse(input.rawBody);
+    } catch {
+      return fail(400, 'MALFORMED_JSON', 'Request body must be valid JSON.');
+    }
+  }
+  const body = ShareRequestSchema.safeParse(parsedBody);
+  if (!body.success) {
+    return fail(400, 'VALIDATION_ERROR', `lifetimeDays must be 1 to ${MAX_SHARE_LIFETIME_DAYS}.`);
+  }
+  const created = await new PgWorkspaceRepository(guard.client).createShare({
+    ownerId: guard.principal.userId,
+    investigationId: input.id,
+    lifetimeDays: body.data.lifetimeDays,
+    now: new Date(),
+  });
+  if (!created) return notFound();
+  // The token is returned once. The link carries it in the fragment, which browsers do not send
+  // to the server or in Referer headers.
+  return ok({ ...created.share, token: created.token, sharePath: `/shared#${created.token}` }, 201);
+}
+
+export async function listShares(input: {
+  headers: Headers;
+  id: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace('GET', input.headers);
+  if (!guard.ok) return guard.response;
+  if (!IdSchema.safeParse(input.id).success) return notFound();
+  const workspace = new PgWorkspaceRepository(guard.client);
+  if (!(await workspace.findOwnedInvestigation(guard.principal.userId, input.id)))
+    return notFound();
+  return ok({ items: await workspace.listShares(guard.principal.userId, input.id) });
+}
+
+export async function revokeShare(input: {
+  method: string;
+  headers: Headers;
+  id: string;
+  shareId: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace(input.method, input.headers);
+  if (!guard.ok) return guard.response;
+  if (!IdSchema.safeParse(input.id).success || !IdSchema.safeParse(input.shareId).success) {
+    return notFound();
+  }
+  const revoked = await new PgWorkspaceRepository(guard.client).revokeShare({
+    ownerId: guard.principal.userId,
+    investigationId: input.id,
+    shareId: input.shareId,
+    now: new Date(),
+  });
+  if (!revoked) return notFound();
+  return { status: 204, body: null, headers: PRIVATE_HEADERS };
+}
+
+const SHARE_TOKEN = /^[A-Za-z0-9_-]{43}$/;
+
+/** Public share retrieval. The token arrives in a header, never in the URL. */
+export async function getSharedReport(input: { headers: Headers }): Promise<ServiceResponse> {
+  const headers = { ...PRIVATE_HEADERS, 'Referrer-Policy': 'no-referrer' };
+  const client = getDatabaseClient();
+  const token = input.headers.get('x-share-token')?.trim() ?? '';
+  const invalid = {
+    status: 404,
+    body: { error: 'SHARE_NOT_FOUND', message: 'This share link is invalid, expired or revoked.' },
+    headers,
+  };
+  if (!client || !SHARE_TOKEN.test(token)) return invalid;
+  const resolved = await new PgWorkspaceRepository(client).resolveShare(token, new Date());
+  if (!resolved) return invalid;
+  const loaded = await loadVerifiedReport(client, resolved.investigationId);
+  if (loaded.kind !== 'OK') {
+    return {
+      status: loaded.kind === 'MISSING' ? 404 : 500,
+      body: {
+        error: loaded.kind === 'MISSING' ? 'SHARE_NOT_FOUND' : 'REPORT_INTEGRITY_FAILED',
+        message:
+          loaded.kind === 'MISSING'
+            ? 'This share link is invalid, expired or revoked.'
+            : 'The stored report failed its integrity checks.',
+      },
+      headers,
+    };
+  }
+  return { status: 200, body: loaded.response, headers };
+}
+
+export async function getAccount(input: { headers: Headers }): Promise<ServiceResponse> {
+  const authConfigured = readAuthConfig();
+  const providers = authConfigured.configured ? Object.keys(authConfigured.config.providers) : [];
+  const principal = authConfigured.configured ? await resolveSession(input.headers) : null;
+  const client = getDatabaseClient();
+  const usage =
+    principal && client
+      ? await new PgJobRepository(client).usageForOwner(principal.userId, new Date())
+      : null;
+  const limits = readWorkspaceLimits();
+  return ok({
+    workspaceEnabled: authConfigured.configured && !!client,
+    providers,
+    signedIn: !!principal,
+    user: principal
+      ? { name: principal.name, email: principal.email, allowed: principal.isAllowed }
+      : null,
+    usage: usage
+      ? {
+          attemptsLast24h: usage.attempts,
+          uncertainAttemptsLast24h: usage.uncertainAttempts,
+          dailyAttemptLimit: limits.maxDailyAttemptsPerOwner,
+        }
+      : null,
+  });
+}
+
+export async function deleteAccount(input: {
+  method: string;
+  headers: Headers;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace(input.method, input.headers);
+  if (!guard.ok) return guard.response;
+  if (input.headers.get('x-confirm-delete') !== 'DELETE MY ACCOUNT') {
+    return fail(
+      400,
+      'CONFIRMATION_REQUIRED',
+      'Send the header X-Confirm-Delete: DELETE MY ACCOUNT to confirm.',
+    );
+  }
+  if (!isSessionFresh(guard.principal)) {
+    return fail(403, 'REAUTHENTICATION_REQUIRED', 'Sign in again before deleting your account.');
+  }
+  const result = await new PgWorkspaceRepository(guard.client).deleteAccount(
+    guard.principal.userId,
+  );
+  if (!result.deleted) return fail(404, 'ACCOUNT_NOT_FOUND', 'Account not found.');
+  return ok({ deleted: true, investigationsDeleted: result.investigations });
+}
+
+export async function signOutEverywhere(input: {
+  method: string;
+  headers: Headers;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace(input.method, input.headers);
+  if (!guard.ok) return guard.response;
+  const revoked = await new PgWorkspaceRepository(guard.client).revokeAllSessions(
+    guard.principal.userId,
+  );
+  return ok({ revokedSessions: revoked });
+}

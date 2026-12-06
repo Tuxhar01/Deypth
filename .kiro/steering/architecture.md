@@ -4,7 +4,7 @@ inclusion: always
 
 # Architecture and technical stack
 
-TypeScript pnpm monorepo. Zod validates at runtime boundaries. Next.js 15 and React 19 for the web app. Vitest for tests. PostgreSQL persistence is optional; production currently runs in transient mode.
+TypeScript pnpm monorepo. Zod validates at runtime boundaries. Next.js 15 and React 19 for the web app. Vitest for tests. PostgreSQL persistence is optional; production currently runs in transient mode (no `DATABASE_URL`). Phase 6 persistence, sign-in and durable jobs activate only when the owner configures them.
 
 ## Packages
 
@@ -12,7 +12,7 @@ TypeScript pnpm monorepo. Zod validates at runtime boundaries. Next.js 15 and Re
 - `@ghostwriter/verification`: deterministic span, hash and citation verification.
 - `@ghostwriter/providers`: LLM (Gemini), search adapters, SSRF-safe fetch, budget coordinator, failure classification, Phase 5B routing contracts.
 - `@ghostwriter/pipeline`: stages, evidence policy, deadline plan, telemetry, status derivation.
-- `@ghostwriter/db`: repositories and migrations.
+- `@ghostwriter/db`: repositories, checksummed migrations (001 to 006), report records, job queue, workspace (ownership, shares, deletion, retention). `@ghostwriter/db/testing` holds test-only factories.
 - `@ghostwriter/evaluation`: versioned datasets (36 end-to-end, 16 comparison, 8 framing, dev and held-out), scorers, qualification stages and budget estimator. Runner and CLIs are in `scripts/`. Labels are a DRAFT pending owner review.
 - `apps/web`: API routes, investigation service, UI.
 
@@ -49,13 +49,21 @@ The coordinator admits every physical attempt, including retries, with one synch
 - **Corroboration-seeking retrieval.** Done: one bounded search per claim, two per investigation, no model-written query, different registered domain, established or verified-secondary hosts only. Outcome is on the claim (`CORROBORATION_NOT_FOUND`, `CORROBORATION_SEARCH_NOT_RUN`). Counts are in `evidenceCoverage.retrieval`.
 - **Provider router.** Built (`providers/src/routing`), wired into the service only when an alternative route is configured or `LLM_ROUTER_ENABLED=true`. Only the incumbent Gemini baseline is qualified. No other model serves any task until a reviewed record exists. Do not implement routing inside a stage.
 - **Passage selector.** Built, off by default (`PASSAGE_MODE=bounded` is a separate comparison prompt version). Recommended on (6,000) for the comparison fallback; only the comparison fingerprint depends on it.
-- **Persistence fidelity.** Still outstanding. Reports retrieved from the database must match the live response before persistence is enabled in production.
+- **Persistence fidelity.** Done in Phase 6 (see below).
 
 - **Behavior fingerprints.** `computeBehaviorContracts` (pipeline) produces the fingerprints the router checks. Do not hand-edit a record's fingerprint.
 - **Status.** `deriveInvestigationStatus` takes `unevaluatedClaimCount`. The pipeline and the web API use `countUnevaluatedClaims` so they agree.
 
 ## Mandatory upcoming work (recorded, not yet implemented)
 
-- **Persistence fidelity.** Reports retrieved from the database must match the live response: per-claim uncertainty reasons, technical notices, coverage completeness (including `retrieval`), real source evaluation status and the derived overall status. Today retrieval hard-codes "evaluated" and drops these fields. This must be done before persistence is enabled in production.
 - **Live qualification.** Needs owner review of the dataset labels, threshold calibration against the incumbent, and approval of `docs/live-qualification-plan.md`.
 - **Confidential routing.** Embeddings, caches, logs and storage are not validated. Keep it off.
+
+## Phase 6 rules (persistence, identity, jobs)
+
+- **Migrations are immutable once applied.** Fix with a new numbered migration. The runner verifies checksums and refuses edited, unknown or out-of-order history. Add a rollback script under `migrations/rollback/` for every new migration. Never run migrations on application start.
+- **Stored report = served report.** Persist through `writeReportBundle` (evidence rows + `investigation_reports` in one transaction) and read through `loadVerifiedReport`. Never rebuild a report from rows with defaulted fields. Status is derived before persistence; never store an incomplete run as completed.
+- **One attempt runner.** `runInvestigationAttempt` serves both the demo endpoint and the job worker. Do not fork the error mapping.
+- **Jobs.** Claims are compare-and-set on `state`; every worker write is fenced by `lease_token`. Dispatch intent (ledger row) commits with the claim, before provider calls. Unknown usage stays accounted at the full reservation. Never claim exactly-once execution. No always-on worker and no keepalive pings on the free tier: drains are request-driven.
+- **Ownership.** The owner id comes from the server-side session only. Every workspace query is owner-scoped, and a foreign id must look exactly like a missing one. Owned records never go through the legacy token path.
+- **Privacy.** Private storage is access control, not confidential AI processing. Confidential routing stays off.

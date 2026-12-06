@@ -213,3 +213,98 @@ If Render Free is unavailable, deploy to Railway Free Trial:
 ## Phase 5B environment
 
 See `.env.example` for the full list. New variables are all optional: `SEARCH_FAILOVER`, `*_MONTHLY_LIMIT`, `LLM_ROUTER_ENABLED`, `GEMINI_FALLBACK_MODELS`, `CLOUDFLARE_*`, `GROQ_*`, `OPENROUTER_*`, `LLM_QUALIFICATION_FILE`, `CONFIDENTIAL_ROUTING_ENABLED`, `PASSAGE_MODE`, `PASSAGE_MAX_CHARS`. The deadline envelope is unchanged. With two or more search keys set (production has Serper and Tavily), search failover turns on at the next deploy. Set `SEARCH_FAILOVER=off` to keep a single provider.
+
+## Phase 6: persistence, sign-in and durable jobs
+
+Nothing in this section is active until the owner configures it. Without `DATABASE_URL` the service stays in transient mode exactly as before. Without the authentication settings, `/workspace` reports "not configured" and every `/api/workspace/*` route returns `503 WORKSPACE_NOT_CONFIGURED`. The public demo is unchanged in both cases. `render.yaml` was not changed.
+
+### P6.1 Database choice: Neon free plan
+
+Evaluated against Neon's official documentation (December 2026):
+
+| Item               | Neon Free plan                                                                                                    |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| Price              | $0/month, no time limit, no card required                                                                         |
+| Compute            | 100 CU-hours per project per month; scales to zero after 5 minutes idle (cannot be disabled); autoscaling to 2 CU |
+| Storage            | 1 GB per project (20 GB across projects). Writes that would grow storage fail above the cap; data is not deleted  |
+| Egress             | 5 GB per project per month; compute is suspended until the next month when exceeded                               |
+| Connections        | 0.25 CU: 112 `max_connections` (105 usable). Pooler (PgBouncer, transaction mode) accepts 10,000 clients          |
+| History and backup | 6-hour instant restore window (capped at 1 GB of changes); 1 manual snapshot                                      |
+| Cold start         | Resumes in a few hundred milliseconds after scale-to-zero                                                         |
+| Use                | Described as for prototypes, side projects and small teams                                                        |
+
+Sources: [free plan limits](https://neon.com/faqs/free-plan-limits-and-quotas), [plans](https://neon.com/docs/introduction/plans), [connection pooling](https://neon.com/docs/connect/connection-pooling). Content was rephrased for compliance with licensing restrictions.
+
+Implications for Deypth:
+
+- **Scale-to-zero suits this workload.** A low-traffic app consumes CU-hours only while queries run, and the first query after idle adds latency.
+- **Use the pooled connection string** (`-pooler` host) for the application. Transaction-mode pooling forbids session state; the application uses none. The migration runner's lock is transaction-scoped.
+- **Use the direct string for migrations** (`MIGRATION_DATABASE_URL`) and `pg_dump`, as Neon recommends.
+- **Storage is the binding limit.** The fetcher caps each source snapshot at 1 MB. A typical article snapshot is tens of kilobytes, but an investigation with several large sources can reach several megabytes. 1 GB therefore holds somewhere between a few hundred and a few thousand investigations; this was not measured. Retention (90 days by default) bounds growth. When storage is full, new investigations fail to persist and their jobs end `FAILED` with `PERSISTENCE_FAILED`.
+- **Backups are short.** The 6-hour restore window is not a backup strategy. Take a manual snapshot or `pg_dump` before migrations.
+- **Not reviewed:** Neon's full Terms of Service, including any commercial-use clauses. The owner should review them before commercial use.
+- **Render Postgres free is not suitable.** Free Render databases expire 30 days after creation and have no backups ([Render free tier](https://render.com/docs/free)).
+
+The code uses only standard PostgreSQL through `pg`. Any PostgreSQL 14+ service with verified TLS works.
+
+### P6.2 What Render's free tier allows
+
+From [Render's free tier documentation](https://render.com/docs/free) (rephrased):
+
+- **Spin-down.** A free web service stops after 15 minutes without inbound traffic and takes about a minute to start again.
+- **Restarts.** Render may restart a free service at any time.
+- **Ephemeral filesystem.** Local files are lost on restart, redeploy and spin-down.
+- **Hours.** 750 free instance hours per month.
+- **Single instance.** There is no scaling, no one-off jobs and no shell.
+- **Outbound traffic.** Render may suspend a free service that initiates unusually high outbound traffic.
+
+Design consequences:
+
+- **No always-on worker, no keepalive pings.** Jobs are processed by the web process itself, triggered by requests. Every workspace request (submit, list, status poll) calls `drain()`. Drain recovers expired leases, claims runnable jobs up to `MAX_CONCURRENT_INVESTIGATIONS` (shared with the demo endpoint) and runs them after the response is sent.
+- **Queued work waits for traffic.** If the process stops, a queued job waits until the next request reaches a running instance. The browser polls every 4 seconds while it has active jobs, which keeps that delay short while someone is watching. A job nobody returns to fails with `QUEUE_DEADLINE_EXCEEDED` once its 15-minute deadline passes, at the next drain.
+- **Interrupted attempts.** If the process stops mid-attempt (restart, redeploy, suspension), the 30-second lease expires. The next drain requeues the job if attempts remain (`JOB_MAX_ATTEMPTS=2`) and the deadline has not passed, and otherwise marks it `INTERRUPTED`. The lost attempt's provider usage stays accounted at its full reservation.
+- **Durable allowances.** Per-user and all-user allowances live in the database, so they survive restarts, unlike the in-memory process allowance.
+- **Single instance.** Per-IP throttling stays in memory and per instance. The all-user allowance check before a claim is not serialized across instances; with one free instance there is no second instance.
+
+Guarantees:
+
+| Guarantee                                                          | Holds?                                                                                                                                   |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| A submitted job is recorded durably before the response            | Yes (one transaction)                                                                                                                    |
+| Duplicate submissions with the same Idempotency-Key create one job | Yes (unique constraint, per-owner lock)                                                                                                  |
+| At most one worker holds a job's lease at a time                   | Yes (compare-and-set claim, fencing token)                                                                                               |
+| A worker that lost its lease cannot write results                  | Yes (every write is conditioned on the lease token)                                                                                      |
+| Dispatch intent is committed before any provider call              | Yes (ledger row in the claim transaction)                                                                                                |
+| A report is never half-written                                     | Yes (evidence, report, job completion and ledger in one transaction)                                                                     |
+| Exactly-once execution                                             | **No.** A crash after provider calls and before completion leads to a retry that repeats those calls. They are accounted conservatively. |
+| A queued job runs without further traffic after a restart          | **No.** It waits for the next request.                                                                                                   |
+| Resume from a checkpoint                                           | **No.** Checkpoints record progress for status and accounting. A retry restarts the pipeline, because stage outputs are held in memory.  |
+
+### P6.3 Owner setup (when ready to enable persistence)
+
+All steps use free resources. None is done by the repository.
+
+1. **Neon.** Create a free project (region near Render's, for example AWS us-east-2 for Render Ohio). Copy both the pooled and the direct connection strings from Connect.
+2. **Migrate from a trusted machine:**
+   ```powershell
+   $env:MIGRATION_DATABASE_URL = '<direct connection string>'
+   pnpm migrate --verify
+   pnpm migrate
+   pnpm migrate --verify
+   ```
+3. **GitHub OAuth app.** GitHub → Settings → Developer settings → OAuth Apps → New:
+   - Homepage URL: `https://<your-service>.onrender.com`
+   - Authorization callback URL: `https://<your-service>.onrender.com/api/auth/callback/github`
+     Copy the client id and generate a client secret. Google works the same way with the callback `/api/auth/callback/google`.
+4. **Render environment** (dashboard, all "secret"; never commit them):
+   - `DATABASE_URL`: the pooled string
+   - `BETTER_AUTH_SECRET`: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`
+   - `BETTER_AUTH_URL`: `https://<your-service>.onrender.com`
+   - `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`
+   - `WORKSPACE_ALLOWED_EMAILS`: the owner's GitHub primary email (comma-separated for more)
+   - optional: `WORKSPACE_DAILY_ATTEMPTS_PER_USER` (5), `WORKSPACE_DAILY_ATTEMPTS_GLOBAL` (25), `PRIVATE_RETENTION_DAYS` (90)
+5. **Deploy**, then check `/api/health` reports `"database": "connected"` and the deployed commit.
+6. **Smoke test** in a browser: open `/workspace`, sign in with GitHub, submit one statement, watch the stages, open the report, create and open a share link, revoke it, delete the investigation. This makes live AI and search calls; run it only when you intend to.
+7. **Optional real-PostgreSQL tests** against a disposable database or Neon branch, never production: `$env:TEST_DATABASE_URL='<branch connection string>'; pnpm test:real-postgres`.
+
+To turn persistence off again, unset `DATABASE_URL`. The service returns to transient mode and stored data stays in Neon until deleted.

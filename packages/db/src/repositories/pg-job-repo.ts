@@ -1,0 +1,651 @@
+import * as crypto from 'node:crypto';
+import type { IDatabaseClient, IDatabaseSession } from '../client';
+
+export const JOB_STATES = [
+  'QUEUED',
+  'RUNNING',
+  'COMPLETED',
+  'PARTIAL_FAILURE',
+  'FAILED',
+  'CANCELLED',
+  'INTERRUPTED',
+] as const;
+export type JobState = (typeof JOB_STATES)[number];
+export type TerminalJobState = Exclude<JobState, 'QUEUED' | 'RUNNING'>;
+
+export function isTerminalJobState(state: JobState): state is TerminalJobState {
+  return state !== 'QUEUED' && state !== 'RUNNING';
+}
+
+/** One recorded pipeline stage transition. Times are ISO strings. */
+export interface JobStageProgress {
+  stage: string;
+  status: 'RUNNING' | 'COMPLETED' | 'FAILED' | 'SKIPPED';
+  startedAt: string;
+  completedAt?: string;
+}
+
+export interface JobRecord {
+  investigationId: string;
+  ownerId: string;
+  idempotencyKey: string;
+  requestFingerprint: string;
+  state: JobState;
+  attemptCount: number;
+  maxAttempts: number;
+  leaseOwner: string | null;
+  leaseToken: number;
+  leaseExpiresAt: string | null;
+  heartbeatAt: string | null;
+  cancelRequestedAt: string | null;
+  deadlineAt: string;
+  currentStage: string | null;
+  stageProgress: JobStageProgress[];
+  checkpoint: Record<string, unknown>;
+  errorCode: string | null;
+  createdAt: string;
+  updatedAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
+/** A claimed job, including the input text, which only the worker receives. */
+export interface ClaimedJob extends JobRecord {
+  inputText: string;
+  ledgerEntryId: string;
+}
+
+export type SubmitOutcome =
+  | { kind: 'CREATED'; job: JobRecord }
+  | { kind: 'EXISTING'; job: JobRecord }
+  | { kind: 'IDEMPOTENCY_CONFLICT' }
+  | { kind: 'ACTIVE_LIMIT'; active: number }
+  | { kind: 'DAILY_LIMIT'; used: number };
+
+export interface SubmitJobInput {
+  ownerId: string;
+  investigationId: string;
+  idempotencyKey: string;
+  inputText: string;
+  maxAttempts: number;
+  deadlineAt: Date;
+  now: Date;
+  maxActivePerOwner: number;
+  maxDailyAttemptsPerOwner: number;
+}
+
+export type ClaimOutcome =
+  | { kind: 'CLAIMED'; job: ClaimedJob }
+  | { kind: 'NONE' }
+  | { kind: 'AT_CAPACITY' }
+  | { kind: 'ALLOWANCE_EXHAUSTED'; failedInvestigationId: string };
+
+export interface ClaimInput {
+  workerId: string;
+  now: Date;
+  leaseMs: number;
+  maxRunning: number;
+  /** Attempts admitted across all owners in the trailing 24 hours (durable allowance). */
+  globalDailyAttemptLimit: number;
+  /** Model requests one attempt may make. Recorded as the reservation before dispatch. */
+  reservedModelRequests: number;
+}
+
+export interface RecoveryResult {
+  requeued: string[];
+  interrupted: string[];
+  cancelled: string[];
+  expiredQueued: string[];
+}
+
+const JOB_COLUMNS = `investigation_id, owner_id, idempotency_key, request_fingerprint, state,
+  attempt_count, max_attempts, lease_owner, lease_token, lease_expires_at, heartbeat_at,
+  cancel_requested_at, deadline_at, current_stage, stage_progress, checkpoint, error_code,
+  created_at, updated_at, started_at, finished_at`;
+
+const PREFIXED_JOB_COLUMNS = JOB_COLUMNS.split(',')
+  .map((c) => `j.${c.trim()}`)
+  .join(', ');
+
+interface JobRow {
+  investigation_id: string;
+  owner_id: string;
+  idempotency_key: string;
+  request_fingerprint: string;
+  state: JobState;
+  attempt_count: number | string;
+  max_attempts: number | string;
+  lease_owner: string | null;
+  lease_token: number | string;
+  lease_expires_at: string | Date | null;
+  heartbeat_at: string | Date | null;
+  cancel_requested_at: string | Date | null;
+  deadline_at: string | Date;
+  current_stage: string | null;
+  stage_progress: unknown;
+  checkpoint: unknown;
+  error_code: string | null;
+  created_at: string | Date;
+  updated_at: string | Date;
+  started_at: string | Date | null;
+  finished_at: string | Date | null;
+  input_text?: string;
+}
+
+const iso = (v: string | Date | null | undefined): string | null =>
+  v === null || v === undefined ? null : new Date(v).toISOString();
+
+function parseJson<T>(value: unknown, fallback: T): T {
+  if (value === null || value === undefined) return fallback;
+  return (typeof value === 'string' ? JSON.parse(value) : value) as T;
+}
+
+export function mapJobRow(row: JobRow): JobRecord {
+  return {
+    investigationId: row.investigation_id,
+    ownerId: row.owner_id,
+    idempotencyKey: row.idempotency_key,
+    requestFingerprint: row.request_fingerprint,
+    state: row.state,
+    attemptCount: Number(row.attempt_count),
+    maxAttempts: Number(row.max_attempts),
+    leaseOwner: row.lease_owner,
+    leaseToken: Number(row.lease_token),
+    leaseExpiresAt: iso(row.lease_expires_at),
+    heartbeatAt: iso(row.heartbeat_at),
+    cancelRequestedAt: iso(row.cancel_requested_at),
+    deadlineAt: iso(row.deadline_at)!,
+    currentStage: row.current_stage,
+    stageProgress: parseJson<JobStageProgress[]>(row.stage_progress, []),
+    checkpoint: parseJson<Record<string, unknown>>(row.checkpoint, {}),
+    errorCode: row.error_code,
+    createdAt: iso(row.created_at)!,
+    updatedAt: iso(row.updated_at)!,
+    startedAt: iso(row.started_at),
+    finishedAt: iso(row.finished_at),
+  };
+}
+
+export function fingerprintRequest(inputText: string): string {
+  return crypto.createHash('sha256').update(inputText, 'utf8').digest('hex');
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * PostgreSQL-backed job queue.
+ *
+ * Claiming is a compare-and-set UPDATE conditioned on `state = 'QUEUED'`. Under READ COMMITTED a
+ * concurrent claimer blocks on the row lock, re-evaluates the condition after the first commit,
+ * and updates nothing, so a job is claimed by at most one worker per lease. Every later write by
+ * a worker is conditioned on the lease token it claimed with (fencing). This does not make
+ * execution exactly-once: a worker can crash after provider calls and before completion, and a
+ * retry then repeats those calls. The dispatch ledger accounts for that conservatively.
+ */
+export class PgJobRepository {
+  constructor(private readonly client: IDatabaseClient) {}
+
+  async submit(input: SubmitJobInput): Promise<SubmitOutcome> {
+    const fingerprint = fingerprintRequest(input.inputText);
+    return this.client.transaction(async (session) => {
+      // Serialize submissions per owner so limit checks and the insert are atomic.
+      const owner = await session.query<{ id: string }>(
+        'SELECT id FROM auth_users WHERE id = $1 FOR UPDATE;',
+        [input.ownerId],
+      );
+      if (owner.rows.length === 0) throw new Error('Unknown owner.');
+
+      const existing = await session.query<JobRow>(
+        `SELECT ${JOB_COLUMNS} FROM investigation_jobs WHERE owner_id = $1 AND idempotency_key = $2;`,
+        [input.ownerId, input.idempotencyKey],
+      );
+      if (existing.rows[0]) {
+        const job = mapJobRow(existing.rows[0]);
+        return job.requestFingerprint === fingerprint
+          ? { kind: 'EXISTING' as const, job }
+          : { kind: 'IDEMPOTENCY_CONFLICT' as const };
+      }
+
+      const active = await session.query<{ n: number | string }>(
+        `SELECT COUNT(*) AS n FROM investigation_jobs
+         WHERE owner_id = $1 AND state IN ('QUEUED', 'RUNNING');`,
+        [input.ownerId],
+      );
+      const activeCount = Number(active.rows[0]?.n ?? 0);
+      if (activeCount >= input.maxActivePerOwner) {
+        return { kind: 'ACTIVE_LIMIT' as const, active: activeCount };
+      }
+
+      const since = new Date(input.now.getTime() - DAY_MS).toISOString();
+      const used = await session.query<{ n: number | string }>(
+        `SELECT COUNT(*) AS n FROM provider_dispatch_ledger WHERE owner_id = $1 AND intent_at > $2;`,
+        [input.ownerId, since],
+      );
+      // Queued jobs will each consume at least one attempt, so they count against the allowance.
+      const usedCount = Number(used.rows[0]?.n ?? 0) + activeCount;
+      if (usedCount >= input.maxDailyAttemptsPerOwner) {
+        return { kind: 'DAILY_LIMIT' as const, used: usedCount };
+      }
+
+      const nowIso = input.now.toISOString();
+      await session.query(
+        `INSERT INTO investigations (id, target_claim_or_event, status, metadata, owner_id, access_mode, created_at, updated_at)
+         VALUES ($1, $2, 'CREATED', '{}'::jsonb, $3, 'OWNER', $4, $4);`,
+        [input.investigationId, input.inputText.slice(0, 255), input.ownerId, nowIso],
+      );
+      const inserted = await session.query<JobRow>(
+        `INSERT INTO investigation_jobs (
+           investigation_id, owner_id, idempotency_key, request_fingerprint, input_text, state,
+           attempt_count, max_attempts, lease_token, deadline_at, stage_progress, checkpoint,
+           created_at, updated_at
+         ) VALUES ($1, $2, $3, $4, $5, 'QUEUED', 0, $6, 0, $7, '[]'::jsonb, '{}'::jsonb, $8, $8)
+         RETURNING ${JOB_COLUMNS};`,
+        [
+          input.investigationId,
+          input.ownerId,
+          input.idempotencyKey,
+          fingerprint,
+          input.inputText,
+          input.maxAttempts,
+          input.deadlineAt.toISOString(),
+          nowIso,
+        ],
+      );
+      return { kind: 'CREATED' as const, job: mapJobRow(inserted.rows[0]!) };
+    });
+  }
+
+  /**
+   * Claims the oldest runnable job. The claim and the dispatch-intent ledger row commit in one
+   * transaction, so no attempt can start without its intent recorded first.
+   */
+  async claimNext(input: ClaimInput): Promise<ClaimOutcome> {
+    const nowIso = input.now.toISOString();
+    const running = await this.client.query<{ n: number | string }>(
+      `SELECT COUNT(*) AS n FROM investigation_jobs WHERE state = 'RUNNING' AND lease_expires_at > $1;`,
+      [nowIso],
+    );
+    if (Number(running.rows[0]?.n ?? 0) >= input.maxRunning) return { kind: 'AT_CAPACITY' };
+
+    const candidates = await this.client.query<{ investigation_id: string }>(
+      `SELECT investigation_id FROM investigation_jobs
+       WHERE state = 'QUEUED' AND deadline_at > $1 AND cancel_requested_at IS NULL
+       ORDER BY created_at ASC, investigation_id ASC LIMIT 5;`,
+      [nowIso],
+    );
+
+    for (const candidate of candidates.rows) {
+      const outcome = await this.client.transaction(async (session) => {
+        const since = new Date(input.now.getTime() - DAY_MS).toISOString();
+        const used = await session.query<{ n: number | string }>(
+          'SELECT COUNT(*) AS n FROM provider_dispatch_ledger WHERE intent_at > $1;',
+          [since],
+        );
+        if (Number(used.rows[0]?.n ?? 0) >= input.globalDailyAttemptLimit) {
+          const failed = await session.query<{ investigation_id: string }>(
+            `UPDATE investigation_jobs
+             SET state = 'FAILED', error_code = 'GLOBAL_ALLOWANCE_EXHAUSTED', finished_at = $2, updated_at = $2
+             WHERE investigation_id = $1 AND state = 'QUEUED'
+             RETURNING investigation_id;`,
+            [candidate.investigation_id, nowIso],
+          );
+          if (failed.rows[0]) {
+            await session.query(
+              `UPDATE investigations SET status = 'FAILED', updated_at = $2 WHERE id = $1;`,
+              [candidate.investigation_id, nowIso],
+            );
+            return {
+              kind: 'ALLOWANCE_EXHAUSTED' as const,
+              failedInvestigationId: candidate.investigation_id,
+            };
+          }
+          return null;
+        }
+
+        const claimed = await session.query<JobRow>(
+          `UPDATE investigation_jobs
+           SET state = 'RUNNING',
+               attempt_count = attempt_count + 1,
+               lease_token = lease_token + 1,
+               lease_owner = $2,
+               lease_expires_at = $3,
+               heartbeat_at = $4,
+               started_at = COALESCE(started_at, $4),
+               updated_at = $4
+           WHERE investigation_id = $1 AND state = 'QUEUED' AND attempt_count < max_attempts
+           RETURNING ${JOB_COLUMNS}, input_text;`,
+          [
+            candidate.investigation_id,
+            input.workerId,
+            new Date(input.now.getTime() + input.leaseMs).toISOString(),
+            nowIso,
+          ],
+        );
+        const row = claimed.rows[0];
+        if (!row) return null;
+        const job = mapJobRow(row);
+
+        const ledgerEntryId = crypto.randomUUID();
+        await session.query(
+          `INSERT INTO provider_dispatch_ledger (
+             id, owner_id, investigation_id, attempt_number, lease_token, outcome,
+             reserved_model_requests, accounted_model_requests, intent_at
+           ) VALUES ($1, $2, $3, $4, $5, 'DISPATCHED', $6, $6, $7);`,
+          [
+            ledgerEntryId,
+            job.ownerId,
+            job.investigationId,
+            job.attemptCount,
+            job.leaseToken,
+            input.reservedModelRequests,
+            nowIso,
+          ],
+        );
+        await session.query(
+          `UPDATE investigations SET status = 'IN_PROGRESS', updated_at = $2 WHERE id = $1;`,
+          [job.investigationId, nowIso],
+        );
+        return {
+          kind: 'CLAIMED' as const,
+          job: { ...job, inputText: row.input_text ?? '', ledgerEntryId },
+        };
+      });
+      if (outcome) return outcome;
+    }
+    return { kind: 'NONE' };
+  }
+
+  /**
+   * Extends the lease and records progress. Returns ok=false when the lease was lost (expired
+   * and reclaimed, cancelled to a terminal state, or the investigation was deleted).
+   */
+  async heartbeat(input: {
+    investigationId: string;
+    leaseToken: number;
+    now: Date;
+    leaseMs: number;
+    currentStage?: string | null;
+    stageProgress?: JobStageProgress[];
+    checkpoint?: Record<string, unknown>;
+  }): Promise<{ ok: boolean; cancelRequested: boolean }> {
+    const nowIso = input.now.toISOString();
+    const res = await this.client.query<{ cancel_requested_at: string | Date | null }>(
+      `UPDATE investigation_jobs
+       SET heartbeat_at = $3,
+           lease_expires_at = $4,
+           updated_at = $3,
+           current_stage = COALESCE($5, current_stage),
+           stage_progress = COALESCE($6::jsonb, stage_progress),
+           checkpoint = COALESCE($7::jsonb, checkpoint)
+       WHERE investigation_id = $1 AND lease_token = $2 AND state = 'RUNNING'
+       RETURNING cancel_requested_at;`,
+      [
+        input.investigationId,
+        input.leaseToken,
+        nowIso,
+        new Date(input.now.getTime() + input.leaseMs).toISOString(),
+        input.currentStage ?? null,
+        input.stageProgress ? JSON.stringify(input.stageProgress) : null,
+        input.checkpoint ? JSON.stringify(input.checkpoint) : null,
+      ],
+    );
+    const row = res.rows[0];
+    if (!row) return { ok: false, cancelRequested: false };
+    return { ok: true, cancelRequested: row.cancel_requested_at !== null };
+  }
+
+  /**
+   * Fenced terminal transition, run inside the caller's completion transaction. Returns false
+   * when this worker no longer holds the lease; the caller must then discard its results.
+   */
+  async completeAttempt(
+    session: IDatabaseSession,
+    input: {
+      investigationId: string;
+      leaseToken: number;
+      state: TerminalJobState;
+      errorCode: string | null;
+      now: Date;
+      stageProgress: JobStageProgress[];
+      checkpoint?: Record<string, unknown>;
+    },
+  ): Promise<boolean> {
+    const nowIso = input.now.toISOString();
+    const res = await session.query<{ investigation_id: string }>(
+      `UPDATE investigation_jobs
+       SET state = $3, error_code = $4, finished_at = $5, updated_at = $5,
+           lease_owner = NULL, lease_expires_at = NULL, current_stage = NULL,
+           stage_progress = $6::jsonb, checkpoint = COALESCE($7::jsonb, checkpoint)
+       WHERE investigation_id = $1 AND lease_token = $2 AND state = 'RUNNING'
+       RETURNING investigation_id;`,
+      [
+        input.investigationId,
+        input.leaseToken,
+        input.state,
+        input.errorCode,
+        nowIso,
+        JSON.stringify(input.stageProgress),
+        input.checkpoint ? JSON.stringify(input.checkpoint) : null,
+      ],
+    );
+    return res.rows.length > 0;
+  }
+
+  /** Records what an attempt actually admitted. Only called after a fenced completion. */
+  async settleLedger(
+    session: IDatabaseSession,
+    input: {
+      ledgerEntryId: string;
+      observedModelRequests: number | null;
+      observedSearchRequests: number | null;
+      now: Date;
+    },
+  ): Promise<void> {
+    // Unknown observations keep the full reservation accounted.
+    await session.query(
+      `UPDATE provider_dispatch_ledger
+       SET outcome = 'SETTLED', settled_at = $2,
+           observed_model_requests = $3, observed_search_requests = $4,
+           accounted_model_requests = COALESCE($3, reserved_model_requests)
+       WHERE id = $1 AND outcome = 'DISPATCHED';`,
+      [
+        input.ledgerEntryId,
+        input.now.toISOString(),
+        input.observedModelRequests,
+        input.observedSearchRequests,
+      ],
+    );
+  }
+
+  /**
+   * Crash recovery. A RUNNING job whose lease expired is requeued when attempts and deadline
+   * remain, cancelled when cancellation was requested, and otherwise marked INTERRUPTED. Its
+   * dispatch intent becomes UNCERTAIN and stays accounted at the full reservation. Queued jobs
+   * past their deadline fail with QUEUE_DEADLINE_EXCEEDED.
+   */
+  async recoverStale(now: Date): Promise<RecoveryResult> {
+    const nowIso = now.toISOString();
+    const result: RecoveryResult = {
+      requeued: [],
+      interrupted: [],
+      cancelled: [],
+      expiredQueued: [],
+    };
+
+    const stale = await this.client.query<JobRow>(
+      `SELECT ${JOB_COLUMNS} FROM investigation_jobs
+       WHERE state = 'RUNNING' AND lease_expires_at <= $1;`,
+      [nowIso],
+    );
+    for (const row of stale.rows) {
+      const job = mapJobRow(row);
+      await this.client.transaction(async (session) => {
+        let next: JobState;
+        let errorCode: string | null = null;
+        if (job.cancelRequestedAt) {
+          next = 'CANCELLED';
+        } else if (job.attemptCount < job.maxAttempts && new Date(job.deadlineAt) > now) {
+          next = 'QUEUED';
+        } else {
+          next = 'INTERRUPTED';
+          errorCode = 'LEASE_EXPIRED';
+        }
+        const updated = await session.query<{ investigation_id: string }>(
+          `UPDATE investigation_jobs
+           SET state = $3, error_code = $4, lease_owner = NULL, lease_expires_at = NULL,
+               current_stage = NULL, updated_at = $5, finished_at = $6
+           WHERE investigation_id = $1 AND lease_token = $2 AND state = 'RUNNING' AND lease_expires_at <= $5
+           RETURNING investigation_id;`,
+          [
+            job.investigationId,
+            job.leaseToken,
+            next,
+            errorCode,
+            nowIso,
+            next === 'QUEUED' ? null : nowIso,
+          ],
+        );
+        if (!updated.rows[0]) return;
+        await session.query(
+          `UPDATE provider_dispatch_ledger SET outcome = 'UNCERTAIN'
+           WHERE investigation_id = $1 AND lease_token = $2 AND outcome = 'DISPATCHED';`,
+          [job.investigationId, job.leaseToken],
+        );
+        if (next !== 'QUEUED') {
+          await session.query(
+            `UPDATE investigations SET status = $2, updated_at = $3 WHERE id = $1;`,
+            // The job state carries the precise outcome; the investigation status is coarse.
+            [job.investigationId, 'FAILED', nowIso],
+          );
+        }
+        if (next === 'QUEUED') result.requeued.push(job.investigationId);
+        else if (next === 'CANCELLED') result.cancelled.push(job.investigationId);
+        else result.interrupted.push(job.investigationId);
+      });
+    }
+
+    const expired = await this.client.query<{ investigation_id: string }>(
+      `UPDATE investigation_jobs
+       SET state = 'FAILED', error_code = 'QUEUE_DEADLINE_EXCEEDED', finished_at = $1, updated_at = $1
+       WHERE state = 'QUEUED' AND deadline_at <= $1
+       RETURNING investigation_id;`,
+      [nowIso],
+    );
+    for (const row of expired.rows) {
+      result.expiredQueued.push(row.investigation_id);
+      await this.client.query(
+        `UPDATE investigations SET status = 'FAILED', updated_at = $2 WHERE id = $1;`,
+        [row.investigation_id, nowIso],
+      );
+    }
+    return result;
+  }
+
+  /**
+   * Owner-scoped cancellation. A queued job is cancelled immediately. A running job is flagged;
+   * its worker observes the flag at the next heartbeat and aborts. Returns null when the job does
+   * not exist or belongs to someone else.
+   */
+  async requestCancel(input: {
+    ownerId: string;
+    investigationId: string;
+    now: Date;
+  }): Promise<{ state: JobState; cancelRequested: boolean } | null> {
+    const nowIso = input.now.toISOString();
+    const queued = await this.client.query<{ state: JobState }>(
+      `UPDATE investigation_jobs
+       SET state = 'CANCELLED', cancel_requested_at = $3, finished_at = $3, updated_at = $3
+       WHERE investigation_id = $1 AND owner_id = $2 AND state = 'QUEUED'
+       RETURNING state;`,
+      [input.investigationId, input.ownerId, nowIso],
+    );
+    if (queued.rows[0]) {
+      await this.client.query(
+        `UPDATE investigations SET status = 'FAILED', updated_at = $2 WHERE id = $1 AND owner_id = $3;`,
+        [input.investigationId, nowIso, input.ownerId],
+      );
+      return { state: 'CANCELLED', cancelRequested: true };
+    }
+    const running = await this.client.query<{ state: JobState }>(
+      `UPDATE investigation_jobs
+       SET cancel_requested_at = COALESCE(cancel_requested_at, $3), updated_at = $3
+       WHERE investigation_id = $1 AND owner_id = $2 AND state = 'RUNNING'
+       RETURNING state;`,
+      [input.investigationId, input.ownerId, nowIso],
+    );
+    if (running.rows[0]) return { state: 'RUNNING', cancelRequested: true };
+
+    const current = await this.findForOwner(input.ownerId, input.investigationId);
+    if (!current) return null;
+    return { state: current.state, cancelRequested: current.cancelRequestedAt !== null };
+  }
+
+  async findForOwner(ownerId: string, investigationId: string): Promise<JobRecord | null> {
+    const res = await this.client.query<JobRow>(
+      `SELECT ${JOB_COLUMNS} FROM investigation_jobs WHERE investigation_id = $1 AND owner_id = $2;`,
+      [investigationId, ownerId],
+    );
+    return res.rows[0] ? mapJobRow(res.rows[0]) : null;
+  }
+
+  async listForOwner(
+    ownerId: string,
+    options: { limit: number; createdBefore?: Date },
+  ): Promise<Array<JobRecord & { inputPreview: string; reportStatus: string | null }>> {
+    const limit = Math.min(Math.max(options.limit, 1), 100);
+    const params: unknown[] = [ownerId, limit];
+    let cursorClause = '';
+    if (options.createdBefore) {
+      params.push(options.createdBefore.toISOString());
+      cursorClause = 'AND j.created_at < $3';
+    }
+    const res = await this.client.query<
+      JobRow & { input_preview: string; report_status: string | null }
+    >(
+      `SELECT ${PREFIXED_JOB_COLUMNS}, SUBSTRING(j.input_text FROM 1 FOR 160) AS input_preview,
+              r.report_status AS report_status
+       FROM investigation_jobs j
+       LEFT JOIN investigation_reports r ON r.investigation_id = j.investigation_id
+       WHERE j.owner_id = $1 ${cursorClause}
+       ORDER BY j.created_at DESC, j.investigation_id DESC LIMIT $2;`,
+      params,
+    );
+    return res.rows.map((row) => ({
+      ...mapJobRow(row),
+      inputPreview: row.input_preview ?? '',
+      reportStatus: row.report_status ?? null,
+    }));
+  }
+
+  /** Report status for an owned job, or null when no report is stored. */
+  async reportStatusForOwner(ownerId: string, investigationId: string): Promise<string | null> {
+    const res = await this.client.query<{ report_status: string }>(
+      `SELECT r.report_status FROM investigation_reports r
+       JOIN investigations i ON i.id = r.investigation_id
+       WHERE r.investigation_id = $1 AND i.owner_id = $2;`,
+      [investigationId, ownerId],
+    );
+    return res.rows[0]?.report_status ?? null;
+  }
+
+  /** Accounted attempts and model requests for one owner over the trailing 24 hours. */
+  async usageForOwner(
+    ownerId: string,
+    now: Date,
+  ): Promise<{ attempts: number; uncertainAttempts: number; accountedModelRequests: number }> {
+    const since = new Date(now.getTime() - DAY_MS).toISOString();
+    const res = await this.client.query<{ outcome: string; accounted_model_requests: number }>(
+      `SELECT outcome, accounted_model_requests FROM provider_dispatch_ledger
+       WHERE owner_id = $1 AND intent_at > $2;`,
+      [ownerId, since],
+    );
+    return {
+      attempts: res.rows.length,
+      uncertainAttempts: res.rows.filter((r) => r.outcome !== 'SETTLED').length,
+      accountedModelRequests: res.rows.reduce(
+        (sum, r) => sum + Number(r.accounted_model_requests),
+        0,
+      ),
+    };
+  }
+}
