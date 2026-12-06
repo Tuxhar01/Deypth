@@ -14,7 +14,11 @@ import type {
 import { classifyProviderFailure, validateUrlForSsrf } from '@ghostwriter/providers';
 import { assessFactualEvidence, type EvidenceItem } from '../policy/evidence-policy';
 import { getRegisteredDomain } from '../policy/registered-domain';
-import { buildCorroborationQuery, priorityOfUrl } from '../retrieval-scheduling';
+import {
+  buildCorroborationQuery,
+  corroborationQueryBase,
+  priorityOfUrl,
+} from '../retrieval-scheduling';
 import { ClaimSourceComparisonStage } from './claim-source-comparison';
 import { normalizeUrl, type EvidenceCollectionStage } from './evidence-collection';
 import { SourceQualityAnalysisStage } from './source-quality-analysis';
@@ -30,6 +34,8 @@ export interface CorroborationTarget {
   claim: AtomicClaim;
   /** Registered domains of the single source that would otherwise decide the claim. */
   existingDomains: string[];
+  /** Stance and verified quotation of that source. Shapes the query, never the conclusion. */
+  deciding?: { stance: 'SUPPORTS' | 'CONTRADICTS'; quote: string };
 }
 
 /**
@@ -80,7 +86,15 @@ export function findCorroborationTargets(params: {
         .map((id) => sourceMap.get(id))
         .filter((s): s is EvidenceSource => s !== undefined)
         .map((s) => getRegisteredDomain(s.url));
-      targets.push({ claim, existingDomains: domains });
+      const decidingId = ids[0];
+      const deciding = items.find((i) => i.context.source.id === decidingId);
+      targets.push({
+        claim,
+        existingDomains: domains,
+        ...(deciding?.context.quote
+          ? { deciding: { stance: deciding.stance, quote: deciding.context.quote } }
+          : {}),
+      });
     }
   }
   return targets;
@@ -170,7 +184,10 @@ export class CorroborationSeekingStage {
       }
 
       // 1. One search, clamped to the time left.
-      const query = buildCorroborationQuery(claim.claimText, target.existingDomains);
+      const query = buildCorroborationQuery(
+        corroborationQueryBase(claim.claimText, target.deciding),
+        target.existingDomains,
+      );
       let results;
       try {
         outcome.metrics.searchesRun++;

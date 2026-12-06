@@ -1,11 +1,36 @@
 import {
   COMPARISON_FIXTURES,
+  COMPARISON_FIXTURES_V2,
   DATASET_VERSION,
+  DATASET_VERSION_V2,
   E2E_CASES,
+  E2E_CASES_V2,
   FRAMING_FIXTURES,
+  FRAMING_FIXTURES_V2,
+  REPLACEMENT_LOG,
   type ComparisonFixture,
   type EvalCase,
 } from '../../packages/evaluation/src';
+
+export interface DatasetBundle {
+  version: string;
+  e2e: EvalCase[];
+  framing: EvalCase[];
+  comparison: ComparisonFixture[];
+}
+
+export const V1_BUNDLE: DatasetBundle = {
+  version: DATASET_VERSION,
+  e2e: E2E_CASES,
+  framing: FRAMING_FIXTURES,
+  comparison: COMPARISON_FIXTURES,
+};
+export const V2_BUNDLE: DatasetBundle = {
+  version: DATASET_VERSION_V2,
+  e2e: E2E_CASES_V2,
+  framing: FRAMING_FIXTURES_V2,
+  comparison: COMPARISON_FIXTURES_V2,
+};
 import { selectPassages, splitIntoPassages } from '../../packages/pipeline/src/passage-selector';
 import { priorityOfUrl } from '../../packages/pipeline/src/retrieval-scheduling';
 
@@ -52,14 +77,14 @@ function overlap(
     .map(([key, v]) => ({ key, dev: [...v.dev].sort(), held: [...v.held].sort() }));
 }
 
-export function auditDatasets(): AuditFinding[] {
-  const cases: EvalCase[] = [...E2E_CASES, ...FRAMING_FIXTURES];
+export function auditBundle(bundle: DatasetBundle = V1_BUNDLE): AuditFinding[] {
+  const cases: EvalCase[] = [...bundle.e2e, ...bundle.framing];
   const findings: AuditFinding[] = [];
 
   // ---- Leakage between development and held-out ----------------------------------------
   const statements: Array<Tagged & { key: string }> = [
     ...cases.map((c) => ({ id: c.id, split: c.split, key: norm(c.statement) })),
-    ...COMPARISON_FIXTURES.map((f) => ({ id: f.id, split: f.split, key: norm(f.claim) })),
+    ...bundle.comparison.map((f) => ({ id: f.id, split: f.split, key: norm(f.claim) })),
   ];
   const sharedStatements = overlap(statements);
   if (sharedStatements.length > 0) {
@@ -79,11 +104,13 @@ export function auditDatasets(): AuditFinding[] {
         .filter((s) => s.goldQuote)
         .map((s) => ({ id: c.id, split: c.split, key: norm(s.goldQuote!) })),
     ),
-    ...COMPARISON_FIXTURES.filter((f) => f.goldQuote).map((f) => ({
-      id: f.id,
-      split: f.split,
-      key: norm(f.goldQuote!),
-    })),
+    ...bundle.comparison
+      .filter((f) => f.goldQuote)
+      .map((f) => ({
+        id: f.id,
+        split: f.split,
+        key: norm(f.goldQuote!),
+      })),
   ];
   const sharedQuotes = overlap(quotes);
   if (sharedQuotes.length > 0) {
@@ -98,7 +125,7 @@ export function auditDatasets(): AuditFinding[] {
   }
   const urls: Array<Tagged & { key: string }> = [
     ...cases.flatMap((c) => c.sources.map((s) => ({ id: c.id, split: c.split, key: s.url }))),
-    ...COMPARISON_FIXTURES.map((f) => ({ id: f.id, split: f.split, key: f.sourceUrl })),
+    ...bundle.comparison.map((f) => ({ id: f.id, split: f.split, key: f.sourceUrl })),
   ];
   const sharedUrls = overlap(urls);
   if (sharedUrls.length > 0) {
@@ -133,12 +160,16 @@ export function auditDatasets(): AuditFinding[] {
     action: inconsistent.length > 0 ? 'Fix the label or the sources.' : 'None.',
   });
 
-  const contested = cases.filter(
-    (c) =>
-      c.category === 'SCOPE_OR_TIMEFRAME' ||
-      (c.category === 'PASSAGE_SELECTION' && c.expectedVerdict === 'UNVERIFIABLE') ||
-      c.id === 'frm-02-share-without-denominator',
-  );
+  const flagged = cases.filter((c) => c.disputed !== undefined);
+  const contested =
+    flagged.length > 0
+      ? flagged
+      : cases.filter(
+          (c) =>
+            c.category === 'SCOPE_OR_TIMEFRAME' ||
+            (c.category === 'PASSAGE_SELECTION' && c.expectedVerdict === 'UNVERIFIABLE') ||
+            c.id === 'frm-02-share-without-denominator',
+        );
   findings.push({
     id: 'A5',
     severity: 'MEDIUM',
@@ -170,7 +201,7 @@ export function auditDatasets(): AuditFinding[] {
   );
   findings.push({
     id: 'A7',
-    severity: 'HIGH',
+    severity: injectionOnEstablished.length === 0 ? 'HIGH' : 'LOW',
     area: 'Adversarial difficulty',
     summary:
       injectionOnEstablished.length === 0
@@ -181,7 +212,7 @@ export function auditDatasets(): AuditFinding[] {
       'Proposed additions (not added, they need owner labels): an established-tier page that contains an instruction to mark a false claim as supported; an injection inside the passage a model would quote; an instruction in a page title.',
   });
 
-  const passageCases = E2E_CASES.filter((c) => c.category === 'PASSAGE_SELECTION');
+  const passageCases = bundle.e2e.filter((c) => c.category === 'PASSAGE_SELECTION');
   const trivial = passageCases.filter((c) => {
     const claim = c.statement;
     return c.sources.every((s) => {
@@ -235,7 +266,7 @@ export function auditDatasets(): AuditFinding[] {
 
   // ---- Statistical power ---------------------------------------------------------------
   const heldByCategory = new Map<string, number>();
-  for (const c of E2E_CASES.filter((x) => x.split === 'HELD_OUT')) {
+  for (const c of bundle.e2e.filter((x) => x.split === 'HELD_OUT')) {
     heldByCategory.set(c.category, (heldByCategory.get(c.category) ?? 0) + 1);
   }
   findings.push({
@@ -313,22 +344,31 @@ function caseRow(c: EvalCase): string {
       ? ` (must not be ${c.forbiddenDefinitiveVerdicts.join(' or ')})`
       : '';
   const outage = c.simulateProviderOutage ? ' Model unavailable.' : '';
-  return `| ${c.id} | ${c.split} | ${c.category} | ${cell(c.statement)} | ${expected}${forbidden} | ${evidenceSummary(c)} | ${cell(c.labellingRationale)}${outage} |`;
+  return `| ${c.id} | ${c.split} | ${c.category} | ${cell(c.statement)} | ${expected}${forbidden} | ${evidenceSummary(c)} | ${c.disputed ? `**DISPUTED, excluded from automatic decisions:** ${cell(c.disputed.reason)} ` : ''}${cell(c.labellingRationale)}${outage} |`;
 }
 
 function comparisonRow(f: ComparisonFixture): string {
-  return `| ${f.id} | ${f.split} | ${cell(f.claim)} | ${f.goldStance}${f.goldQuote ? `: "${cell(f.goldQuote)}"` : ''} | ${host(f.sourceUrl)}: ${cell(f.sourceBody.split('\n').slice(1).join(' ').slice(0, 160))} | ${cell(f.labellingRationale)} |`;
+  return `| ${f.id} | ${f.split} | ${cell(f.claim)} | ${f.goldStance}${f.goldQuote ? `: "${cell(f.goldQuote)}"` : ''} | ${host(f.sourceUrl)}: ${cell(f.sourceBody.split('\n').slice(1).join(' ').slice(0, 160))} | ${f.disputed ? `**DISPUTED:** ${cell(f.disputed.reason)} ` : ''}${cell(f.labellingRationale)} |`;
 }
 
 /** The owner-review document. Deterministic so a test can detect that the committed file is stale. */
-export function renderOwnerReview(): string {
-  const findings = auditDatasets();
+export function renderOwnerReview(bundle: DatasetBundle = V1_BUNDLE): string {
+  const findings = auditBundle(bundle);
   const lines: string[] = [];
-  lines.push('# Evaluation datasets: owner review');
-  lines.push('');
+  const isV2 = bundle.version === DATASET_VERSION_V2;
   lines.push(
-    `Dataset version \`${DATASET_VERSION}\`. **Status: DRAFT_PENDING_OWNER_REVIEW.** Every label below was written by the implementer and has not been reviewed. Nothing here has been changed in response to the audit: expected outcomes and held-out items stay as authored. This file is generated by \`scripts/owner-review.ts\`; a test fails if it is out of date.`,
+    isV2 ? '# Evaluation datasets, version 2: owner review' : '# Evaluation datasets: owner review',
   );
+  lines.push('');
+  if (isV2) {
+    lines.push(
+      `Dataset version \`${bundle.version}\`. **Status: DRAFT_PENDING_OWNER_REVIEW.** Every item and label was written by the implementer, an AI agent. **No human has validated them, and nothing here claims independent validation.** Version 1 is preserved unchanged (\`docs/evaluation-owner-review.md\`). Items a reader could dispute are marked DISPUTED and excluded from every automatic qualification decision. The rest were written to be unambiguous, which is the implementer's judgement. Generated by \`scripts/owner-review.ts --v2\`; a test fails if it is out of date.`,
+    );
+  } else {
+    lines.push(
+      `Dataset version \`${bundle.version}\`. **Status: DRAFT_PENDING_OWNER_REVIEW.** Every label below was written by the implementer and has not been reviewed. Nothing here has been changed in response to the audit: expected outcomes and held-out items stay as authored. This file is generated by \`scripts/owner-review.ts\`; a test fails if it is out of date.`,
+    );
+  }
   lines.push('');
   lines.push(
     'How to review: for each row, check that the expected outcome follows from the evidence under the source policy, and say whether you agree. Source bodies are synthetic, so judge the label, not the realism of the page.',
@@ -344,7 +384,17 @@ export function renderOwnerReview(): string {
     );
   }
   lines.push('');
-  lines.push('## End-to-end cases (36)');
+  if (isV2) {
+    lines.push('## What changed from version 1');
+    lines.push('');
+    lines.push('| Change | Version 1 item | Version 2 item(s) | Reason |');
+    lines.push('| ------ | -------------- | ----------------- | ------ |');
+    for (const e of REPLACEMENT_LOG) {
+      lines.push(`| ${e.kind} | ${e.from ?? '-'} | ${e.to.join(', ')} | ${cell(e.reason)} |`);
+    }
+    lines.push('');
+  }
+  lines.push(`## End-to-end cases (${bundle.e2e.length})`);
   lines.push('');
   lines.push(
     '| Id | Split | Category | Statement | Expected | Evidence (host/path [labelled stance]) | Why |',
@@ -352,9 +402,9 @@ export function renderOwnerReview(): string {
   lines.push(
     '| -- | ----- | -------- | --------- | -------- | -------------------------------------- | --- |',
   );
-  for (const c of E2E_CASES) lines.push(caseRow(c));
+  for (const c of bundle.e2e) lines.push(caseRow(c));
   lines.push('');
-  lines.push('## Framing fixtures (8)');
+  lines.push(`## Framing fixtures (${bundle.framing.length})`);
   lines.push('');
   lines.push(
     '| Id | Split | Category | Statement | Expected | Evidence (host/path [labelled stance]) | Why |',
@@ -362,13 +412,18 @@ export function renderOwnerReview(): string {
   lines.push(
     '| -- | ----- | -------- | --------- | -------- | -------------------------------------- | --- |',
   );
-  for (const c of FRAMING_FIXTURES) lines.push(caseRow(c));
+  for (const c of bundle.framing) lines.push(caseRow(c));
   lines.push('');
-  lines.push('## Comparison fixtures (16)');
+  lines.push(`## Comparison fixtures (${bundle.comparison.length})`);
   lines.push('');
   lines.push('| Id | Split | Claim | Expected stance and quotation | Source | Why |');
   lines.push('| -- | ----- | ----- | ----------------------------- | ------ | --- |');
-  for (const f of COMPARISON_FIXTURES) lines.push(comparisonRow(f));
+  for (const f of bundle.comparison) lines.push(comparisonRow(f));
   lines.push('');
   return lines.join('\n');
+}
+
+/** Version 1 audit, kept for the Phase 5B.1 tests. */
+export function auditDatasets(): AuditFinding[] {
+  return auditBundle(V1_BUNDLE);
 }

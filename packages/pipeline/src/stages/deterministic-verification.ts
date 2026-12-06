@@ -23,8 +23,10 @@ import {
 } from '@ghostwriter/verification';
 import {
   assessFactualEvidence,
+  classifyEvidenceSource,
   isFramingEligibleSource,
   type EvidenceItem,
+  type FactualEvidenceAssessment,
 } from '../policy/evidence-policy';
 
 /**
@@ -169,6 +171,7 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
 
     // 4. Update claim factual and framing status based on enforced comparisons and source tiers
     const stageUncertaintyNotes: string[] = [];
+    const assessmentsByClaim = new Map<string, FactualEvidenceAssessment>();
 
     // Check statement-level numerical integrity if statement is provided
     let statementDirectionalAssertion: DirectionalAssertion | undefined;
@@ -346,6 +349,7 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
         });
       }
       const assessment = assessFactualEvidence(evidenceItems);
+      assessmentsByClaim.set(claim.id, assessment);
       const establishingIds = new Set(assessment.establishingSourceIds);
       const hasEstablishedContradiction =
         assessment.outcome === 'CONTRADICTED' && establishingIds.size > 0;
@@ -508,6 +512,14 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
       }
     }
 
+    annotateCitationRoles(
+      citations,
+      enforcedComparisons,
+      input.claims,
+      sourceMap,
+      assessmentsByClaim,
+    );
+
     return {
       verifications,
       citations,
@@ -530,5 +542,67 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
       verifications: res.verifications,
       citations: res.citations,
     };
+  }
+}
+
+/**
+ * Records what each verified citation did for its claim's verdict, from the evidence policy's own
+ * assessment. Nothing is removed: conflicting and ineligible quotations stay in the report with
+ * their role, so a reader can see what established a verdict and what was excluded and why.
+ */
+export function annotateCitationRoles(
+  citations: CitationRecord[],
+  comparisons: ClaimSourceComparison[],
+  claims: AtomicClaim[],
+  sources: Map<string, EvidenceSource>,
+  assessments: Map<string, FactualEvidenceAssessment>,
+): void {
+  const stanceOf = new Map<string, 'SUPPORTS' | 'CONTRADICTS'>();
+  for (const c of comparisons) {
+    if (c.semanticStance === 'SUPPORTS' || c.semanticStance === 'CONTRADICTS') {
+      stanceOf.set(`${c.claimId}|${c.sourceId}`, c.semanticStance);
+    }
+  }
+  const claimById = new Map(claims.map((c) => [c.id, c]));
+  for (const cit of citations) {
+    const source = sources.get(cit.sourceId);
+    const evidenceClass = classifyEvidenceSource(source);
+    const stance = stanceOf.get(`${cit.claimId}|${cit.sourceId}`);
+    const claim = claimById.get(cit.claimId);
+    const assessment = assessments.get(cit.claimId);
+    cit.stance = stance;
+    cit.evidenceClass = evidenceClass;
+    cit.isContextualSource = Boolean(
+      source?.isContextual && !(source.discoveredForClaimIds ?? []).includes(cit.claimId),
+    );
+
+    if (!assessment) {
+      cit.verdictRole = 'VERDICT_NOT_FROM_SOURCES';
+      continue;
+    }
+    const definitive =
+      claim?.factualStatus === 'FACTUALLY_ACCURATE' ||
+      claim?.factualStatus === 'FACTUALLY_INACCURATE';
+    const verdictStance =
+      assessment.outcome === 'SUPPORTED'
+        ? 'SUPPORTS'
+        : assessment.outcome === 'CONTRADICTED'
+          ? 'CONTRADICTS'
+          : undefined;
+    if (evidenceClass === 'UNVERIFIED') {
+      cit.verdictRole =
+        definitive &&
+        verdictStance !== undefined &&
+        stance !== undefined &&
+        stance !== verdictStance
+          ? 'OPPOSED_TO_VERDICT_INELIGIBLE'
+          : 'INELIGIBLE_SOURCE';
+    } else if (definitive && assessment.establishingSourceIds.includes(cit.sourceId)) {
+      cit.verdictRole = 'ESTABLISHED_VERDICT';
+    } else if (assessment.outcome === 'CONFLICTING') {
+      cit.verdictRole = 'CONFLICTING';
+    } else {
+      cit.verdictRole = 'ELIGIBLE_NOT_DECISIVE';
+    }
   }
 }

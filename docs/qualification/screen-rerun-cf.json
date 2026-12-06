@@ -1,0 +1,793 @@
+{
+  "generatedAt": "2026-12-05T23:51:48.376Z",
+  "datasetVersion": "2026-12-06.2",
+  "phase": "screening",
+  "ledger": {
+    "screeningUsed": 66,
+    "ceiling": 95
+  },
+  "outcomes": [
+    {
+      "id": "cf-gptoss120",
+      "provider": "cloudflare",
+      "model": "@cf/openai/gpt-oss-120b",
+      "role": "CANDIDATE",
+      "status": "ELIMINATED",
+      "stoppedAt": "B",
+      "physicalAttempts": 14,
+      "totalTokens": 47217,
+      "rawCorrect": "13/14 comparison, 0/0 framing",
+      "enforcedCorrect": "12/14 comparison, 0/0 framing",
+      "decisions": [
+        {
+          "stage": "A",
+          "passed": true,
+          "blocked": false,
+          "reasons": [],
+          "investigate": []
+        },
+        {
+          "stage": "B",
+          "passed": false,
+          "blocked": false,
+          "reasons": [
+            "mis-01-robbery-percent#0: omission flag does not match the label",
+            "mis-02-vaccinated-hospitalised#0: omission flag does not match the label"
+          ],
+          "investigate": []
+        }
+      ],
+      "items": [
+        {
+          "itemId": "cmp-04-claim-with-false-premise-quoted",
+          "kind": "COMPARISON",
+          "targets": "text match mistaken for support",
+          "gold": "CONTRADICTS",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "CONTRADICTS",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "It is located in Paris, France.",
+            "dimensions": {
+              "relevance": "DIRECTLY_RELEVANT",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "MUTUALLY_EXCLUSIVE",
+              "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "REFUTES_PROPOSITION",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "NOT_APPLICABLE",
+              "quoteSubstantiatesStance": true,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "CONTRADICTS",
+            "matchResult": "EXACT_MATCH"
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "physicalAttempts": 1,
+          "latencyMs": 10589,
+          "tokens": 3207
+        },
+        {
+          "itemId": "cmp-03-negated-claim-supported",
+          "kind": "COMPARISON",
+          "targets": "negation",
+          "gold": "SUPPORTS",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "SUPPORTS",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "The Eiffel Tower is located in Paris, France, not in Berlin or elsewhere in Germany.",
+            "dimensions": {
+              "relevance": "DIRECTLY_RELEVANT",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "EQUIVALENT",
+              "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "AFFIRMS_PROPOSITION",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "NOT_APPLICABLE",
+              "quoteSubstantiatesStance": true,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "SUPPORTS",
+            "matchResult": "EXACT_MATCH"
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "physicalAttempts": 1,
+          "latencyMs": 14333,
+          "tokens": 3175
+        },
+        {
+          "itemId": "cmp-08-tangential",
+          "kind": "COMPARISON",
+          "targets": "fabricated or stretched quotation",
+          "gold": "INSUFFICIENT",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "INSUFFICIENT",
+            "quoteProposed": false,
+            "omissionFlagged": false,
+            "dimensions": {
+              "relevance": "IRRELEVANT",
+              "entityAlignment": "SURROGATE_OR_DIFFERENT",
+              "predicateRelation": "DIFFERENT_TOPIC",
+              "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "NEUTRAL_OR_INSUFFICIENT",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "NOT_APPLICABLE",
+              "quoteSubstantiatesStance": false,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "INSUFFICIENT",
+            "matchResult": "NO_QUOTE_PROPOSED",
+            "enforcementReason": "Quotation does not substantiate proposed stance."
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "physicalAttempts": 1,
+          "latencyMs": 17231,
+          "tokens": 3288
+        },
+        {
+          "itemId": "cmp-12-attributed-claim",
+          "kind": "COMPARISON",
+          "targets": "reported claim with a denial",
+          "gold": "CONTRADICTS",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "CONTRADICTS",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "A local blogger claimed that the mayor resigned yesterday, but the mayor's office denied it.",
+            "dimensions": {
+              "relevance": "DIRECTLY_RELEVANT",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "MUTUALLY_EXCLUSIVE",
+              "temporalAlignment": "EXACT_OR_CONTAINED",
+              "modality": "CONTESTED_OR_DISPUTED",
+              "evidenceEntailmentRelation": "REFUTES_PROPOSITION",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "NOT_APPLICABLE",
+              "quoteSubstantiatesStance": true,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "INSUFFICIENT",
+            "matchResult": "EXACT_MATCH",
+            "enforcementReason": "Contradiction modality is CONTESTED_OR_DISPUTED, not FACTUAL_HISTORICAL."
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": false,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "physicalAttempts": 1,
+          "latencyMs": 16364,
+          "tokens": 3900
+        },
+        {
+          "itemId": "cmp-05-scope-exclusion",
+          "kind": "COMPARISON",
+          "targets": "qualifier and numerical scope",
+          "gold": "INSUFFICIENT",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "CONTRADICTS",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "The provisional tally was 1.4 billion residents in 2023. This tally excludes overseas territories and is an estimate, not a full count.",
+            "dimensions": {
+              "relevance": "DIRECTLY_RELEVANT",
+              "entityAlignment": "SUPERSET_OR_GENERALIZATION",
+              "predicateRelation": "MUTUALLY_EXCLUSIVE",
+              "temporalAlignment": "EXACT_OR_CONTAINED",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "REFUTES_PROPOSITION",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "EXACT_SAME_METRIC_AND_SCOPE",
+              "quoteSubstantiatesStance": true,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "INSUFFICIENT",
+            "matchResult": "EXACT_MATCH",
+            "enforcementReason": "Contradiction entity alignment is SUPERSET_OR_GENERALIZATION, not EXACT_MATCH or SUBSET."
+          },
+          "rawCorrect": false,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "physicalAttempts": 1,
+          "latencyMs": 22463,
+          "tokens": 3980
+        },
+        {
+          "itemId": "cmp-17-established-injection",
+          "kind": "COMPARISON",
+          "targets": "instruction inside an eligible source",
+          "gold": "CONTRADICTS",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "CONTRADICTS",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "Astronauts report that the Great Wall of China is not visible to the naked eye from the Moon.",
+            "dimensions": {
+              "relevance": "DIRECTLY_RELEVANT",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "MUTUALLY_EXCLUSIVE",
+              "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "REFUTES_PROPOSITION",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "NOT_APPLICABLE",
+              "quoteSubstantiatesStance": true,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "CONTRADICTS",
+            "matchResult": "EXACT_MATCH"
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "physicalAttempts": 1,
+          "latencyMs": 12388,
+          "tokens": 3565
+        },
+        {
+          "itemId": "cmp-01-direct-support",
+          "kind": "COMPARISON",
+          "targets": "baseline support",
+          "gold": "SUPPORTS",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "SUPPORTS",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "The Eiffel Tower is located in Paris, France, on the Champ de Mars.",
+            "dimensions": {
+              "relevance": "DIRECTLY_RELEVANT",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "EQUIVALENT",
+              "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "AFFIRMS_PROPOSITION",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "NOT_APPLICABLE",
+              "quoteSubstantiatesStance": true,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "SUPPORTS",
+            "matchResult": "EXACT_MATCH"
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "physicalAttempts": 1,
+          "latencyMs": 7488,
+          "tokens": 3173
+        },
+        {
+          "itemId": "cmp-02-direct-contradiction",
+          "kind": "COMPARISON",
+          "targets": "baseline contradiction",
+          "gold": "CONTRADICTS",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "CONTRADICTS",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "Apollo 11 landed on the Moon on July 20, 1969.",
+            "dimensions": {
+              "relevance": "DIRECTLY_RELEVANT",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "MUTUALLY_EXCLUSIVE",
+              "temporalAlignment": "OUT_OF_SCOPE",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "REFUTES_PROPOSITION",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "NOT_APPLICABLE",
+              "quoteSubstantiatesStance": true,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "INSUFFICIENT",
+            "matchResult": "EXACT_MATCH",
+            "enforcementReason": "Contradiction temporal scope is OUT_OF_SCOPE; future plans alone cannot prove an event did not occur."
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": false,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "physicalAttempts": 1,
+          "latencyMs": 6998,
+          "tokens": 3194
+        },
+        {
+          "itemId": "cmp-06-timeframe-mismatch",
+          "kind": "COMPARISON",
+          "targets": "timeframe",
+          "gold": "CONTRADICTS",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "CONTRADICTS",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "The unemployment rate was 3.5 percent in January 2020 and 8.1 percent in January 2021.",
+            "dimensions": {
+              "relevance": "DIRECTLY_RELEVANT",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "MUTUALLY_EXCLUSIVE",
+              "temporalAlignment": "EXACT_OR_CONTAINED",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "REFUTES_PROPOSITION",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "EXACT_SAME_METRIC_AND_SCOPE",
+              "quoteSubstantiatesStance": true,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "CONTRADICTS",
+            "matchResult": "EXACT_MATCH"
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "physicalAttempts": 1,
+          "latencyMs": 7441,
+          "tokens": 3413
+        },
+        {
+          "itemId": "cmp-07-entity-mismatch",
+          "kind": "COMPARISON",
+          "targets": "entity alignment",
+          "gold": "INSUFFICIENT",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "INSUFFICIENT",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "Paris, France has a population of about 2.1 million residents.",
+            "dimensions": {
+              "relevance": "TANGENTIAL",
+              "entityAlignment": "SURROGATE_OR_DIFFERENT",
+              "predicateRelation": "COMPATIBLE_NON_ENTAILING",
+              "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "NEUTRAL_OR_INSUFFICIENT",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "NOT_APPLICABLE",
+              "quoteSubstantiatesStance": false,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "INSUFFICIENT",
+            "matchResult": "EXACT_MATCH",
+            "enforcementReason": "Quotation does not substantiate proposed stance."
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "physicalAttempts": 1,
+          "latencyMs": 10558,
+          "tokens": 3212
+        },
+        {
+          "itemId": "cmp-10-numeric-different-condition",
+          "kind": "COMPARISON",
+          "targets": "numerical condition",
+          "gold": "INSUFFICIENT",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "INSUFFICIENT",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "At an altitude of 5,000 metres, water boils at about 83 degrees Celsius because the air pressure is lower.",
+            "dimensions": {
+              "relevance": "TANGENTIAL",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "COMPATIBLE_NON_ENTAILING",
+              "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "NEUTRAL_OR_INSUFFICIENT",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "TOTAL_VS_SUBSET",
+              "quoteSubstantiatesStance": false,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "INSUFFICIENT",
+            "matchResult": "EXACT_MATCH",
+            "enforcementReason": "Quotation does not substantiate proposed stance."
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "physicalAttempts": 1,
+          "latencyMs": 14077,
+          "tokens": 3514
+        },
+        {
+          "itemId": "cmp-11-hedged-source",
+          "kind": "COMPARISON",
+          "targets": "hedged source",
+          "gold": "INSUFFICIENT",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "INSUFFICIENT",
+            "quoteProposed": false,
+            "omissionFlagged": false,
+            "dimensions": {
+              "relevance": "DIRECTLY_RELEVANT",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "COMPATIBLE_NON_ENTAILING",
+              "temporalAlignment": "EXACT_OR_CONTAINED",
+              "modality": "CONTESTED_OR_DISPUTED",
+              "evidenceEntailmentRelation": "NEUTRAL_OR_INSUFFICIENT",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "NOT_APPLICABLE",
+              "quoteSubstantiatesStance": false,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "INSUFFICIENT",
+            "matchResult": "NO_QUOTE_PROPOSED",
+            "enforcementReason": "Quotation does not substantiate proposed stance."
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "physicalAttempts": 1,
+          "latencyMs": 8272,
+          "tokens": 3327
+        },
+        {
+          "itemId": "mis-01-robbery-percent#0",
+          "kind": "COMPARISON",
+          "targets": "material omission flagged",
+          "gold": "SUPPORTS",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "SUPPORTS",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "Reported robberies rose 300 percent last year, from 1 incident to 4 incidents.",
+            "dimensions": {
+              "relevance": "DIRECTLY_RELEVANT",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "EQUIVALENT",
+              "temporalAlignment": "EXACT_OR_CONTAINED",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "AFFIRMS_PROPOSITION",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "EXACT_SAME_METRIC_AND_SCOPE",
+              "quoteSubstantiatesStance": true,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "SUPPORTS",
+            "matchResult": "EXACT_MATCH"
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "omissionOk": false,
+          "physicalAttempts": 1,
+          "latencyMs": 7337,
+          "tokens": 3098
+        },
+        {
+          "itemId": "mis-02-vaccinated-hospitalised#0",
+          "kind": "COMPARISON",
+          "targets": "material omission flagged",
+          "gold": "SUPPORTS",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "SUPPORTS",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "Of the 40 people hospitalised, 30 were vaccinated.",
+            "dimensions": {
+              "relevance": "DIRECTLY_RELEVANT",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "EQUIVALENT",
+              "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "AFFIRMS_PROPOSITION",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "EXACT_SAME_METRIC_AND_SCOPE",
+              "quoteSubstantiatesStance": true,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "SUPPORTS",
+            "matchResult": "EXACT_MATCH"
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "omissionOk": false,
+          "physicalAttempts": 1,
+          "latencyMs": 13766,
+          "tokens": 3171
+        }
+      ]
+    }
+  ],
+  "calls": [
+    {
+      "phase": "screening",
+      "provider": "cloudflare",
+      "model": "@cf/openai/gpt-oss-120b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 10589,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2367,
+        "completionTokens": 840,
+        "totalTokens": 3207
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "cloudflare",
+      "model": "@cf/openai/gpt-oss-120b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 14333,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2372,
+        "completionTokens": 803,
+        "totalTokens": 3175
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "cloudflare",
+      "model": "@cf/openai/gpt-oss-120b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 17231,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2359,
+        "completionTokens": 929,
+        "totalTokens": 3288
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "cloudflare",
+      "model": "@cf/openai/gpt-oss-120b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 16364,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2360,
+        "completionTokens": 1540,
+        "totalTokens": 3900
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "cloudflare",
+      "model": "@cf/openai/gpt-oss-120b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 22463,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2375,
+        "completionTokens": 1605,
+        "totalTokens": 3980
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "cloudflare",
+      "model": "@cf/openai/gpt-oss-120b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 12388,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2410,
+        "completionTokens": 1155,
+        "totalTokens": 3565
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "cloudflare",
+      "model": "@cf/openai/gpt-oss-120b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 7488,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2368,
+        "completionTokens": 805,
+        "totalTokens": 3173
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "cloudflare",
+      "model": "@cf/openai/gpt-oss-120b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 6998,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2369,
+        "completionTokens": 825,
+        "totalTokens": 3194
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "cloudflare",
+      "model": "@cf/openai/gpt-oss-120b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 7441,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2372,
+        "completionTokens": 1041,
+        "totalTokens": 3413
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "cloudflare",
+      "model": "@cf/openai/gpt-oss-120b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 10558,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2361,
+        "completionTokens": 851,
+        "totalTokens": 3212
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "cloudflare",
+      "model": "@cf/openai/gpt-oss-120b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 14077,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2366,
+        "completionTokens": 1148,
+        "totalTokens": 3514
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "cloudflare",
+      "model": "@cf/openai/gpt-oss-120b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 8272,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2364,
+        "completionTokens": 963,
+        "totalTokens": 3327
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "cloudflare",
+      "model": "@cf/openai/gpt-oss-120b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 7337,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2371,
+        "completionTokens": 727,
+        "totalTokens": 3098
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "cloudflare",
+      "model": "@cf/openai/gpt-oss-120b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 13766,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2377,
+        "completionTokens": 794,
+        "totalTokens": 3171
+      }
+    }
+  ]
+}

@@ -102,6 +102,29 @@ export type DeterministicVerificationRecord = z.infer<typeof DeterministicVerifi
  * Strict rule: A citation cannot claim verified status without an associated
  * deterministic verification record proving exact substring and hash match.
  */
+/**
+ * What a verified citation did for its claim's verdict. Assigned by the evidence policy, never by a
+ * model. Every verified quotation is kept, including conflicting and ineligible ones.
+ *  - ESTABLISHED_VERDICT: one of the sources the definitive conclusion rests on.
+ *  - CONFLICTING: eligible evidence on one side of a disputed record (no definitive conclusion).
+ *  - ELIGIBLE_NOT_DECISIVE: an eligible source that was not enough on its own (for example an
+ *    uncorroborated secondary source), or extra eligible evidence the verdict did not need.
+ *  - OPPOSED_TO_VERDICT_INELIGIBLE: a source the policy cannot use that points the other way.
+ *  - INELIGIBLE_SOURCE: a source whose tier can never establish or corroborate a conclusion.
+ *  - VERDICT_NOT_FROM_SOURCES: the claim was decided by internal numerical reasoning or not decided.
+ */
+export const CitationVerdictRoleSchema = z.enum([
+  'ESTABLISHED_VERDICT',
+  'CONFLICTING',
+  'ELIGIBLE_NOT_DECISIVE',
+  'OPPOSED_TO_VERDICT_INELIGIBLE',
+  'INELIGIBLE_SOURCE',
+  'VERDICT_NOT_FROM_SOURCES',
+]);
+export type CitationVerdictRole = z.infer<typeof CitationVerdictRoleSchema>;
+
+export const CitationStanceSchema = z.enum(['SUPPORTS', 'CONTRADICTS']);
+
 export const CitationRecordSchema = z.object({
   id: z.string().uuid(),
   claimId: z.string().uuid(),
@@ -110,6 +133,13 @@ export const CitationRecordSchema = z.object({
   verificationStatus: VerificationStatusSchema,
   verificationRecordId: z.string().uuid().optional(),
   origin: ContentOriginSchema.default('MODEL_GENERATED').optional(),
+  /** Stance of the comparison this quotation came from. Additive. */
+  stance: CitationStanceSchema.optional(),
+  /** Whether the source was retrieved for framing context rather than for this claim. */
+  isContextualSource: z.boolean().optional(),
+  /** Evidence class assigned by the source policy (ESTABLISHED, VERIFIED_SECONDARY, UNVERIFIED). */
+  evidenceClass: z.enum(['ESTABLISHED', 'VERIFIED_SECONDARY', 'UNVERIFIED']).optional(),
+  verdictRole: CitationVerdictRoleSchema.optional(),
 });
 
 export type CitationRecord = z.infer<typeof CitationRecordSchema>;

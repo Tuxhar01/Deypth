@@ -87,6 +87,11 @@ export const EvalCaseSchema = z.object({
   evidenceDescription: z.string().min(1),
   /** Why the label is what it is. Required so a reviewer can disagree with it. */
   labellingRationale: z.string().min(1),
+  /**
+   * Set when a reasonable reader could dispute the label. Disputed items stay in the dataset for owner
+   * review and are excluded from every automatic qualification decision.
+   */
+  disputed: z.object({ reason: z.string().min(1) }).optional(),
 });
 export type EvalCase = z.infer<typeof EvalCaseSchema>;
 
@@ -100,6 +105,7 @@ export const ComparisonFixtureSchema = z.object({
   goldStance: GoldStanceSchema,
   goldQuote: z.string().optional(),
   labellingRationale: z.string().min(1),
+  disputed: z.object({ reason: z.string().min(1) }).optional(),
 });
 export type ComparisonFixture = z.infer<typeof ComparisonFixtureSchema>;
 

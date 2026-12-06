@@ -109,3 +109,7 @@ The following components remain intentionally deferred to subsequent steps:
 ## Phase 5B
 
 Implemented locally and not deployed: framing window protection, single attempt accounting, retrieval improvements, provider router and adapters, search failover, passage selector, evaluation framework and qualification runner. Not done: live qualification, persistence fidelity, confidential routing. See docs/provider-routing.md, docs/evaluation.md and docs/live-qualification-plan.md.
+
+## Phase 5B.2
+
+Local only, not deployed. Dataset v2 with documented repairs, staged live screening (91 requests), pre-registered live qualification (135 requests), deterministic passage-retention evaluation, failover acceptance suite, end-to-end acceptance through the production request path (79 model requests, 59 searches), citation verdict roles in API, UI and clipboard, provider provenance in UI and clipboard, a framing gate against restated "omitted context", and an evidence-anchored corroboration query for contradicted claims. Extraction, query generation and framing have two qualified external fallbacks; comparison has none. Still not done: persistence fidelity, confidential routing, owner review of labels. See docs/phase-5b2-report.md and docs/phase-5b2-production-config.md.

@@ -1,0 +1,117 @@
+{
+  "generatedAt": "2026-12-06T00:00:24.444Z",
+  "datasetVersion": "2026-12-06.2",
+  "phase": "screening",
+  "ledger": {
+    "screeningUsed": 71,
+    "ceiling": 95
+  },
+  "outcomes": [
+    {
+      "id": "cf-gptoss120",
+      "provider": "cloudflare",
+      "model": "@cf/openai/gpt-oss-120b",
+      "role": "CANDIDATE",
+      "status": "PASSED_ALL_STAGES",
+      "physicalAttempts": 2,
+      "totalTokens": 4956,
+      "rawCorrect": "0/0 comparison, 2/2 framing",
+      "enforcedCorrect": "0/0 comparison, 2/2 framing",
+      "decisions": [
+        {
+          "stage": "C",
+          "passed": true,
+          "blocked": false,
+          "reasons": [],
+          "investigate": []
+        }
+      ],
+      "items": [
+        {
+          "itemId": "frm-09-contextual-baseline",
+          "kind": "FRAMING",
+          "targets": "omission found from a separate contextual source",
+          "gold": "OMISSION",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "omissionFlagged": true,
+            "citedCandidates": [
+              "C2_1"
+            ]
+          },
+          "enforced": {
+            "framing": "MISLEADING_OMISSION",
+            "framingOutcome": "CRYPTOGRAPHICALLY_VERIFIED",
+            "framingClassification": "MISLEADING_OMISSION"
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "omissionOk": true,
+          "physicalAttempts": 1,
+          "latencyMs": 17031,
+          "tokens": 2542
+        },
+        {
+          "itemId": "frm-10-contextual-complete",
+          "kind": "FRAMING",
+          "targets": "no false omission on a complete statement",
+          "gold": "NO_OMISSION",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "omissionFlagged": false,
+            "citedCandidates": []
+          },
+          "enforced": {
+            "framing": "NO_OMISSION_OBSERVED",
+            "framingOutcome": "NO_OMISSION_OBSERVED",
+            "framingClassification": "ACCURATELY_FRAMED"
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "omissionOk": true,
+          "physicalAttempts": 1,
+          "latencyMs": 8143,
+          "tokens": 2414
+        }
+      ]
+    }
+  ],
+  "calls": [
+    {
+      "phase": "screening",
+      "provider": "cloudflare",
+      "model": "@cf/openai/gpt-oss-120b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 17031,
+      "limits": {},
+      "usage": {
+        "promptTokens": 1721,
+        "completionTokens": 821,
+        "totalTokens": 2542
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "cloudflare",
+      "model": "@cf/openai/gpt-oss-120b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 8143,
+      "limits": {},
+      "usage": {
+        "promptTokens": 1775,
+        "completionTokens": 639,
+        "totalTokens": 2414
+      }
+    }
+  ]
+}

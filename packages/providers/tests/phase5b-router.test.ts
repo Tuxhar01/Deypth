@@ -811,3 +811,54 @@ describe('Phase 5B runtime configuration', () => {
     expect(dump).not.toContain('SCHEMA');
   });
 });
+
+describe('Phase 5B.2 OpenAI-compatible adapter completion budget', () => {
+  it('sends a default completion budget and reports a truncated reply by finish reason, without content', async () => {
+    const requests: string[] = [];
+    const fn = (async (_url: string, init: RequestInit) => {
+      requests.push(init.body as string);
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: '{"stance": "SUPP' }, finish_reason: 'length' }],
+        }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+    const provider = new OpenAICompatibleProvider({
+      providerId: 'cloudflare',
+      baseUrl: 'https://api.cloudflare.com/client/v4/accounts/x/ai/v1',
+      apiKey: 'k',
+      model: '@cf/openai/gpt-oss-120b',
+      fetchFn: fn,
+      defaultMaxTokens: 4096,
+    });
+    const err = (await provider.generateStructured('p', 's').then(
+      () => new Error('no error'),
+      (e: unknown) => e as Error,
+    )) as Error & { issuePaths?: string[] };
+    expect(JSON.parse(requests[0]!).max_tokens).toBe(4096);
+    expect(err.issuePaths).toEqual(['$json(finish=length)']);
+    expect(err.message).not.toContain('SUPP');
+    expect(provider.lastFinishReason).toBe('length');
+  });
+
+  it('an explicit maxTokens wins over the default', async () => {
+    const requests: string[] = [];
+    const fn = (async (_url: string, init: RequestInit) => {
+      requests.push(init.body as string);
+      return new Response(JSON.stringify({ choices: [{ message: { content: '{"a":1}' } }] }), {
+        status: 200,
+      });
+    }) as unknown as typeof fetch;
+    const provider = new OpenAICompatibleProvider({
+      providerId: 'groq',
+      baseUrl: 'https://api.groq.com/openai/v1',
+      apiKey: 'k',
+      model: 'm',
+      fetchFn: fn,
+      defaultMaxTokens: 4096,
+    });
+    await provider.generateStructured('p', 's', { maxTokens: 300 });
+    expect(JSON.parse(requests[0]!).max_tokens).toBe(300);
+  });
+});

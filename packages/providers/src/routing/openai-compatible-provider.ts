@@ -24,6 +24,11 @@ export interface OpenAICompatibleOptions {
   extraHeaders?: Record<string, string>;
   /** json_object asks for JSON output. none relies on the prompt alone. */
   structuredMode?: 'json_object' | 'none';
+  /**
+   * Completion budget used when a call sets none. Some providers default to a few hundred tokens,
+   * which a reasoning model can spend before it writes any answer.
+   */
+  defaultMaxTokens?: number;
   /** Fields the provider rejects, removed from the request body (for example logprobs). */
   omitFields?: string[];
 }
@@ -39,6 +44,8 @@ export class OpenAICompatibleProvider implements ILLMProvider {
   private readonly opts: OpenAICompatibleOptions;
   private readonly fetchFn: typeof fetch;
   private lastModel?: string;
+  /** finish_reason of the last reply, for diagnostics. A code, never content. */
+  lastFinishReason?: string;
 
   constructor(options: OpenAICompatibleOptions) {
     this.opts = options;
@@ -72,7 +79,9 @@ export class OpenAICompatibleProvider implements ILLMProvider {
       messages,
       temperature: config?.temperature ?? 0,
       stream: false,
-      ...(config?.maxTokens ? { max_tokens: config.maxTokens } : {}),
+      ...((config?.maxTokens ?? this.opts.defaultMaxTokens)
+        ? { max_tokens: config?.maxTokens ?? this.opts.defaultMaxTokens }
+        : {}),
       ...(json && (this.opts.structuredMode ?? 'json_object') === 'json_object'
         ? { response_format: { type: 'json_object' } }
         : {}),
@@ -131,12 +140,17 @@ export class OpenAICompatibleProvider implements ILLMProvider {
     }
     const parsed = data as {
       model?: unknown;
-      choices?: Array<{ message?: { content?: unknown } }>;
+      choices?: Array<{ message?: { content?: unknown }; finish_reason?: unknown }>;
     };
     if (typeof parsed.model === 'string') this.lastModel = parsed.model;
+    const finish = parsed.choices?.[0]?.finish_reason;
+    this.lastFinishReason =
+      typeof finish === 'string' ? finish.replace(/[^a-z_]/gi, '').slice(0, 32) : undefined;
     const content = parsed.choices?.[0]?.message?.content;
     if (typeof content !== 'string' || content.length === 0) {
-      throw new ModelOutputSchemaError(['$choices[0].message.content']);
+      throw new ModelOutputSchemaError([
+        `$choices[0].message.content(empty,finish=${this.lastFinishReason ?? 'none'})`,
+      ]);
     }
     return content;
   }
@@ -160,7 +174,7 @@ export class OpenAICompatibleProvider implements ILLMProvider {
       return JSON.parse(clean.trim()) as T;
     } catch {
       // Not MalformedModelOutputError: its message embeds raw model output.
-      throw new ModelOutputSchemaError(['$json']);
+      throw new ModelOutputSchemaError([`$json(finish=${this.lastFinishReason ?? 'none'})`]);
     }
   }
 

@@ -81,6 +81,30 @@ function siteExclusion(domain: string): string | undefined {
 }
 
 /**
+ * The text a corroboration query is built from: the fact the deciding source asserts. When that
+ * source supports the claim, the claim states the fact. When it contradicts the claim, the claim
+ * describes what the source denies (for example a wrong city), so searching the claim wording finds
+ * pages about the wrong subject. The source's own verified quotation is used instead, with
+ * bracketed asides removed. Falls back to the claim when the quotation is too short to search.
+ */
+export function corroborationQueryBase(
+  claimText: string,
+  deciding?: { stance: 'SUPPORTS' | 'CONTRADICTS'; quote: string },
+): string {
+  if (!deciding || deciding.stance !== 'CONTRADICTS') return claimText;
+  const cleaned = deciding.quote
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/[^\p{L}\p{N}\s,.%-]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .split(' ')
+    .slice(0, 18)
+    .join(' ');
+  return cleaned.split(' ').length >= 4 ? cleaned : claimText;
+}
+
+/**
  * Builds the single query used to look for a second source. It reuses the claim wording (the same
  * disclosure to the search vendor as the first-round queries) and excludes the registered domains
  * of the sources already found, so the result is a different publisher.

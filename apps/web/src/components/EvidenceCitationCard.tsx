@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import type { FrontendVerifiedCitation } from '../lib/api-types';
 import { VERIFICATION_STATUS_META } from '../lib/status-labels';
+import { CITATION_ROLE_META, citationStanceLabel } from '../lib/citation-roles';
 
 export interface EvidenceCitationCardProps {
   citation: FrontendVerifiedCitation;
@@ -66,6 +67,20 @@ export function EvidenceCitationCard({
           </a>
         </div>
       </div>
+
+      {(citation.verdictRole || citation.stance) && (
+        <div className="citation-role-row" data-verdict-role={citation.verdictRole}>
+          <span className="citation-stance">{citationStanceLabel(citation)}</span>
+          {citation.verdictRole && (
+            <span
+              className="citation-role"
+              title={CITATION_ROLE_META[citation.verdictRole].description}
+            >
+              {CITATION_ROLE_META[citation.verdictRole].label}
+            </span>
+          )}
+        </div>
+      )}
 
       <div className="citation-source-title-row">
         <h4 id={`citation-${citation.id}-title`} className="citation-source-title">

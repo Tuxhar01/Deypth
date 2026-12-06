@@ -1,0 +1,372 @@
+{
+  "generatedAt": "2026-12-06T01:34:54.562Z",
+  "case": {
+    "id": "B",
+    "name": "Eiffel Tower in Berlin",
+    "text": "The Eiffel Tower is located in Berlin, Germany.",
+    "expected": "FACTUALLY_INACCURATE from an established or corroborated source placing it in Paris. No framing finding."
+  },
+  "httpStatus": 200,
+  "wallMs": 31643,
+  "calls": [
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2268,
+      "tokens": 648
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 995,
+      "tokens": 467
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1784
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 2180
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 3318
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2075,
+      "tokens": 407
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 2501
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1331
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 2041
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2181,
+      "tokens": 9381
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2973,
+      "tokens": 3799
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2024,
+      "tokens": 6456
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1607,
+      "tokens": 4045
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 2594
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2668,
+      "tokens": 36428
+    }
+  ],
+  "response": {
+    "schemaVersion": "2.0.0",
+    "requestId": "acceptance-B",
+    "investigationId": "9e41bfb3-cb72-4a39-8a23-aefaf8b1987f",
+    "status": "INSUFFICIENT_EVIDENCE",
+    "submittedText": "The Eiffel Tower is located in Berlin, Germany.",
+    "generatedAt": "2026-12-06T01:34:54.349Z",
+    "durationMs": 31642,
+    "modelProvenance": {
+      "requestedModel": "gemini-3.1-flash-lite",
+      "actualModel": "gemini-3.1-flash-lite",
+      "providersUsed": [
+        "gemini:gemini-3.1-flash-lite"
+      ]
+    },
+    "summary": "Investigation evaluated evidence for 3 source(s) across 1 claim(s). Insufficient corroborating evidence was found; 1 claim(s) remain unverifiable. This investigation was technically incomplete; findings reflect only the evidence that could be evaluated (see technical notices).",
+    "claims": [
+      {
+        "id": "0b1b044d-4ead-47f7-91c3-6d69a9bfae71",
+        "claimText": "The Eiffel Tower is located in Berlin, Germany.",
+        "factualStatus": "UNVERIFIABLE",
+        "framingStatus": "UNDETERMINED",
+        "contextNotes": "Temporal uncertainty: One or more evidence sources lack a documented publication date; assertions may be outdated or superseded.; Only a single verified secondary source addresses this claim; meaningful corroboration from a second verified source is required for a definitive conclusion.",
+        "uncertaintyReasons": [
+          {
+            "code": "TEMPORAL_UNCERTAINTY",
+            "message": "Temporal uncertainty: One or more evidence sources lack a documented publication date; assertions may be outdated or superseded."
+          },
+          {
+            "code": "UNCORROBORATED_SECONDARY_SOURCE",
+            "message": "Only a single verified secondary source addresses this claim; meaningful corroboration from a second verified source is required for a definitive conclusion."
+          },
+          {
+            "code": "CORROBORATION_NOT_FOUND",
+            "message": "A bounded search for a second qualifying source on a different registered domain ran and found none. This does not show that no such source exists."
+          }
+        ],
+        "hasEvaluatedEvidence": true
+      }
+    ],
+    "sources": [
+      {
+        "id": "fb77e267-bb96-49df-895c-a23eab6485bc",
+        "url": "https://en.wikipedia.org/wiki/Eiffel_Tower",
+        "title": "Eiffel Tower - Wikipedia",
+        "trustTier": "SECONDARY_REPORTING",
+        "snapshotHashSha256": "954dbf99ba23990d9fb929ca442700b21f806295b37c069db0cb186aa40b047d",
+        "retrievedAt": "2026-12-06T01:34:42.230Z",
+        "evaluationStatus": "EVALUATED",
+        "perClaimStatus": {
+          "0b1b044d-4ead-47f7-91c3-6d69a9bfae71": "EVALUATED"
+        }
+      },
+      {
+        "id": "03bd042b-4c5f-49db-88ee-59f07d9d2296",
+        "url": "https://www.instagram.com/popular/the-eiffel-tower-is-located-in-berlin",
+        "title": "Instagram",
+        "trustTier": "SELF_PUBLISHED_OR_SOCIAL",
+        "snapshotHashSha256": "bad57ef7837c8e6bf99c2a5935cc9d6fe5324a53d88744ad5551db0e46b03cd6",
+        "retrievedAt": "2026-12-06T01:34:42.276Z",
+        "evaluationStatus": "BUDGET_SKIPPED",
+        "perClaimStatus": {
+          "0b1b044d-4ead-47f7-91c3-6d69a9bfae71": "BUDGET_SKIPPED"
+        }
+      },
+      {
+        "id": "9960c17b-9de8-4d6e-9aac-ce529e938a94",
+        "url": "https://secretberlin.co/en/the-eiffel-tower-in-berlin-wedding/",
+        "title": "The Eiffel Tower in Wedding Brings 13 Meters of Paris to Berlin",
+        "trustTier": "UNKNOWN_UNVERIFIED",
+        "snapshotHashSha256": "7ecccb3157c12d0c0f62a27b6e6dc5231b8f4c8750cabf079e7b96bc8a205444",
+        "retrievedAt": "2026-12-06T01:34:42.829Z",
+        "evaluationStatus": "EVALUATED",
+        "perClaimStatus": {
+          "0b1b044d-4ead-47f7-91c3-6d69a9bfae71": "EVALUATED"
+        }
+      },
+      {
+        "id": "60346363-75ef-4bb1-9a61-6f5a9469eb38",
+        "url": "https://www.wonders-of-the-world.net/Eiffel-Tower/Repliques/Replicas-of-the-Eiffel-tower-in-Germany.php",
+        "title": "Copies, replicas and reproductions of the Eiffel Tower in Germany",
+        "trustTier": "UNKNOWN_UNVERIFIED",
+        "snapshotHashSha256": "dbd46991848d46f85b72fcf9b580da01b4c58e4354ab87a940784784227be609",
+        "retrievedAt": "2026-12-06T01:34:42.832Z",
+        "evaluationStatus": "EVALUATED",
+        "perClaimStatus": {
+          "0b1b044d-4ead-47f7-91c3-6d69a9bfae71": "EVALUATED"
+        }
+      },
+      {
+        "id": "25187609-45d3-44a7-a2c4-4f1dcb59e1b8",
+        "url": "https://travelpander.com/in-what-city-is-the-eiffel-tower-located/",
+        "title": "Eiffel Tower Location: Discover Its Paris Address, History, And Access Guide [Updated On: December 2026]",
+        "trustTier": "UNKNOWN_UNVERIFIED",
+        "snapshotHashSha256": "d67435c25ae5284f9a8ba0aee23269f538bfa7ae06e131eabb866f1f49850061",
+        "retrievedAt": "2026-12-06T01:34:43.924Z",
+        "evaluationStatus": "EVALUATED",
+        "perClaimStatus": {
+          "0b1b044d-4ead-47f7-91c3-6d69a9bfae71": "EVALUATED"
+        }
+      },
+      {
+        "id": "3b5c5ac9-7bde-4a9c-a03c-0c00e354d950",
+        "url": "https://geographypin.com/eiffel-tower-location/",
+        "title": "Eiffel Tower Location: Address, Metro Stops and Entrances",
+        "trustTier": "UNKNOWN_UNVERIFIED",
+        "snapshotHashSha256": "0be980b54f68a62f76ac0b9edffcca35579e03bf5f91df36a07658ea92f28e36",
+        "retrievedAt": "2026-12-06T01:34:44.184Z",
+        "evaluationStatus": "BUDGET_SKIPPED",
+        "perClaimStatus": {
+          "0b1b044d-4ead-47f7-91c3-6d69a9bfae71": "BUDGET_SKIPPED"
+        }
+      }
+    ],
+    "citations": [
+      {
+        "id": "7c5d2d44-4a2f-4947-bc93-ea5f9d1bfd3e",
+        "claimId": "0b1b044d-4ead-47f7-91c3-6d69a9bfae71",
+        "sourceId": "fb77e267-bb96-49df-895c-a23eab6485bc",
+        "sourceUrl": "https://en.wikipedia.org/wiki/Eiffel_Tower",
+        "sourceTitle": "Eiffel Tower - Wikipedia",
+        "quotation": "The Eiffel Tower ( / ˈ aɪ f əl / ⓘ EYE -fəl ; French : Tour Eiffel [ tuʁ ɛfɛl ] ⓘ ) is a lattice tower on the Champ de Mars in Paris , France .",
+        "offsets": {
+          "startOffset": 9034,
+          "endOffset": 9177
+        },
+        "spanHashSha256": "6e714f0a4361369724157afd682b4c2f886fba3c871696655b6511dcbd72fdab",
+        "verificationStatus": "EXACT_MATCH_VERIFIED",
+        "stance": "CONTRADICTS",
+        "verdictRole": "ELIGIBLE_NOT_DECISIVE",
+        "evidenceClass": "VERIFIED_SECONDARY",
+        "isContextualSource": false
+      },
+      {
+        "id": "fc0c3ace-a789-4844-beea-273246175f4a",
+        "claimId": "0b1b044d-4ead-47f7-91c3-6d69a9bfae71",
+        "sourceId": "25187609-45d3-44a7-a2c4-4f1dcb59e1b8",
+        "sourceUrl": "https://travelpander.com/in-what-city-is-the-eiffel-tower-located/",
+        "sourceTitle": "Eiffel Tower Location: Discover Its Paris Address, History, And Access Guide [Updated On: December 2026]",
+        "quotation": "The Eiffel Tower is located in Paris, France.",
+        "offsets": {
+          "startOffset": 2295,
+          "endOffset": 2340
+        },
+        "spanHashSha256": "27dfce3b87229e59f268c64d50e954a6d7b640bd75557ed0185b622284d0ec1b",
+        "verificationStatus": "EXACT_MATCH_VERIFIED",
+        "stance": "CONTRADICTS",
+        "verdictRole": "INELIGIBLE_SOURCE",
+        "evidenceClass": "UNVERIFIED",
+        "isContextualSource": false
+      },
+      {
+        "id": "a3ec74c0-ea59-4344-8396-8184cc7407f0",
+        "claimId": "0b1b044d-4ead-47f7-91c3-6d69a9bfae71",
+        "sourceId": "60346363-75ef-4bb1-9a61-6f5a9469eb38",
+        "sourceUrl": "https://www.wonders-of-the-world.net/Eiffel-Tower/Repliques/Replicas-of-the-Eiffel-tower-in-Germany.php",
+        "sourceTitle": "Copies, replicas and reproductions of the Eiffel Tower in Germany",
+        "quotation": "Location: Paris, France",
+        "offsets": {
+          "startOffset": 483,
+          "endOffset": 506
+        },
+        "spanHashSha256": "286bf0137fc3025d839faa8b37f775e312af274243a0dcc06a96439d9dc13611",
+        "verificationStatus": "EXACT_MATCH_VERIFIED",
+        "stance": "CONTRADICTS",
+        "verdictRole": "INELIGIBLE_SOURCE",
+        "evidenceClass": "UNVERIFIED",
+        "isContextualSource": true
+      }
+    ],
+    "uncertaintyNotes": "Retrieved citations are inconclusive, disputed, or from unverified sources; insufficient to substantiate a definitive factual determination. Coverage notice: 2 candidate comparison(s) were omitted due to budget constraints (4 comparisons performed, max 4 per claim). Temporal uncertainty: One or more evidence sources lack publication dates, which may affect timeliness.",
+    "technicalNotices": [
+      {
+        "code": "FETCH_INCOMPLETE",
+        "message": "Technical notice: 2 candidate source page(s) could not be retrieved, so evidence coverage may be incomplete.",
+        "count": 2
+      }
+    ],
+    "evidenceCoverage": {
+      "totalDiscoveredSources": 6,
+      "atomicSourcesCount": 3,
+      "contextualSourcesCount": 3,
+      "evaluatedSources": 3,
+      "skippedComparisons": 2,
+      "isBudgetExhausted": true,
+      "deadlineSkippedComparisons": 0,
+      "budgetSkippedComparisons": 0,
+      "unevaluatedClaims": 0,
+      "framingEvaluated": true,
+      "retrieval": {
+        "candidatesDiscovered": 9,
+        "reserveCandidates": 4,
+        "fetchesAttempted": 8,
+        "fetchesSucceeded": 6,
+        "fetchesFailed": 2,
+        "establishedSourcesRetrieved": 0,
+        "recoveryFetchesAttempted": 0,
+        "recoveryFetchesSucceeded": 0,
+        "corroborationClaimsTriggered": 1,
+        "corroborationSearchesRun": 1,
+        "corroborationSourcesFetched": 0,
+        "corroborationNotFound": 1,
+        "corroborationNotRun": 0
+      },
+      "isComplete": false,
+      "perClaimMetrics": {
+        "0b1b044d-4ead-47f7-91c3-6d69a9bfae71": {
+          "claimId": "0b1b044d-4ead-47f7-91c3-6d69a9bfae71",
+          "eligibleCandidates": 6,
+          "scheduledComparisons": 4,
+          "completedComparisons": 4,
+          "failedComparisons": 0,
+          "skippedComparisons": 2,
+          "budgetExcludedComparisons": 2,
+          "hasEvaluatedEvidence": true,
+          "budgetReservedCount": 0
+        }
+      }
+    },
+    "statementFraming": {
+      "id": "cac93e88-4305-40f6-a3cd-db4aac7d2a32",
+      "statement": "The Eiffel Tower is located in Berlin, Germany.",
+      "proposedFraming": "MISLEADING_OMISSION",
+      "materialImplication": "The statement implies that the famous Eiffel Tower is located in Berlin, Germany, which is factually incorrect.",
+      "missingContext": "The Eiffel Tower is located in Paris, France. While there is a small replica in Berlin, it is not the original landmark.",
+      "evidenceOutcome": "LOW_CREDIBILITY_SOURCE",
+      "supportingSourceIds": [
+        "fb77e267-bb96-49df-895c-a23eab6485bc",
+        "25187609-45d3-44a7-a2c4-4f1dcb59e1b8",
+        "60346363-75ef-4bb1-9a61-6f5a9469eb38"
+      ],
+      "contextualSourceIds": [],
+      "verifiedSpans": [],
+      "framingClassification": "UNDETERMINED",
+      "explanation": "Source(s) [\"Eiffel Tower - Wikipedia\" (SECONDARY_REPORTING), \"The Eiffel Tower in Wedding Brings 13 Meters of Paris to Berlin\" (UNKNOWN_UNVERIFIED)] do not meet institutional editorial credibility standards required to substantiate a material framing omission, and no corroborating evidence was found in eligible institutional sources. (Note: Subclaim(s) \"The Eiffel Tower is located in Berlin, Germany.\" remained unverifiable due to limited corroborating evidence.)",
+      "uncertaintyNotes": "Source trust tier is ineligible to overturn framing.",
+      "isVerified": false,
+      "semanticSupportVerified": false,
+      "contextualCoverageStatus": "ADEQUATE",
+      "contextualConflictDetected": false
+    },
+    "hasSufficientEvidence": false,
+    "persisted": false,
+    "persistenceStatus": "TRANSIENT_NON_PERSISTED",
+    "accessToken": "1b7fcc8be8004a63a2ea73aea8c6671644b6197ed55a4d83938f75315b618eba"
+  }
+}

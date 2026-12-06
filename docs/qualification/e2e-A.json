@@ -1,0 +1,595 @@
+{
+  "generatedAt": "2026-12-06T01:34:22.700Z",
+  "case": {
+    "id": "A",
+    "name": "Titanic lifeboats",
+    "text": "The Titanic was equipped with 20 lifeboats, exceeding the British Board of Trade safety regulations at the time of its 1912 maiden voyage.",
+    "expected": "Atomic claims (20 lifeboats; exceeded the Board of Trade minimum) FACTUALLY_ACCURATE when an established source or two verified secondary sources are retrieved. Framing: MISLEADING_OMISSION if established contextual evidence of the 1,178-seat capacity for about 2,224 aboard is retrieved; otherwise a limited outcome (INSUFFICIENT_CONTEXTUAL_COVERAGE), never ACCURATELY_FRAMED as exhaustive."
+  },
+  "httpStatus": 200,
+  "wallMs": 69405,
+  "calls": [
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1977,
+      "tokens": 821
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1665,
+      "tokens": 471
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1685,
+      "tokens": 764
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1487
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 4548
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1900
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1442
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 2223
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 2069
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1585
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1049,
+      "tokens": 448
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1835
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1085
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1828
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1767,
+      "tokens": 7465
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 5370,
+      "tokens": 8117
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 5067,
+      "tokens": 5412
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1628,
+      "tokens": 3597
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1660,
+      "tokens": 5329
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2004,
+      "tokens": 5032
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1909,
+      "tokens": 8145
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2373,
+      "tokens": 5073
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2184,
+      "tokens": 7887
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1813,
+      "tokens": 4985
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 3764,
+      "tokens": 66021
+    }
+  ],
+  "response": {
+    "schemaVersion": "2.0.0",
+    "requestId": "acceptance-A",
+    "investigationId": "473e1955-8143-4895-a72c-5826e6e70f96",
+    "status": "COMPLETED",
+    "submittedText": "The Titanic was equipped with 20 lifeboats, exceeding the British Board of Trade safety regulations at the time of its 1912 maiden voyage.",
+    "generatedAt": "2026-12-06T01:34:22.488Z",
+    "durationMs": 69402,
+    "modelProvenance": {
+      "requestedModel": "gemini-3.1-flash-lite",
+      "actualModel": "gemini-3.1-flash-lite",
+      "providersUsed": [
+        "gemini:gemini-3.1-flash-lite"
+      ]
+    },
+    "summary": "Investigation concluded across 3 claim(s) with 5 deterministically verified evidence citation(s). Findings: 2 confirmed accurate, 0 confirmed inaccurate, 1 unverifiable. Statement framing finding: MISLEADING_OMISSION (While the statement is factually accurate regarding the number of lifeboats and their compliance with the outdated British Board of Trade regulations, it is materially misleading. By framing the ship's safety through the lens of 'exceeding regulations,' it obscures the reality that those regulations were completely inadequate for a ship of the Titanic's size and passenger capacity. The evidence confirms that the lifeboat capacity (1,178) was significantly lower than the number of people on board (approx. 2,200) and the ship's certified capacity (3,547), rendering the regulatory compliance a hollow metric for safety. (Note: Subclaim(s) \"The Titanic's 20 lifeboats exceeded the British Board of Trade safety regulations at the time of its 1912 maiden voyage.\" remained unverifiable due to limited corroborating evidence.)) This investigation was technically incomplete; findings reflect only the evidence that could be evaluated (see technical notices).",
+    "claims": [
+      {
+        "id": "4e84852c-2bb7-4a50-93c4-3c1ccf7dd9de",
+        "claimText": "The Titanic was equipped with 20 lifeboats.",
+        "factualStatus": "FACTUALLY_ACCURATE",
+        "framingStatus": "ACCURATELY_FRAMED",
+        "contextNotes": "Temporal uncertainty: One or more evidence sources lack a documented publication date; assertions may be outdated or superseded.",
+        "uncertaintyReasons": [
+          {
+            "code": "TEMPORAL_UNCERTAINTY",
+            "message": "Temporal uncertainty: One or more evidence sources lack a documented publication date; assertions may be outdated or superseded."
+          }
+        ],
+        "hasEvaluatedEvidence": true
+      },
+      {
+        "id": "e42befef-5e5a-4140-99c8-07482c75066f",
+        "claimText": "The Titanic's 20 lifeboats exceeded the British Board of Trade safety regulations at the time of its 1912 maiden voyage.",
+        "factualStatus": "UNVERIFIABLE",
+        "framingStatus": "UNDETERMINED",
+        "contextNotes": "Retrieved quotations are tangential, irrelevant, or do not substantiate the claim.",
+        "uncertaintyReasons": [
+          {
+            "code": "EVIDENCE_TANGENTIAL",
+            "message": "Retrieved quotations are tangential, irrelevant, or do not substantiate the claim."
+          }
+        ],
+        "hasEvaluatedEvidence": true
+      },
+      {
+        "id": "74ee9cbe-5d7d-45da-a097-87cee1d05f74",
+        "claimText": "The Titanic's maiden voyage took place in 1912.",
+        "factualStatus": "FACTUALLY_ACCURATE",
+        "framingStatus": "ACCURATELY_FRAMED",
+        "contextNotes": "Temporal uncertainty: One or more evidence sources lack a documented publication date; assertions may be outdated or superseded.",
+        "uncertaintyReasons": [
+          {
+            "code": "TEMPORAL_UNCERTAINTY",
+            "message": "Temporal uncertainty: One or more evidence sources lack a documented publication date; assertions may be outdated or superseded."
+          }
+        ],
+        "hasEvaluatedEvidence": true
+      }
+    ],
+    "sources": [
+      {
+        "id": "8b459836-2023-4254-97a8-804dc28f00ee",
+        "url": "https://api.parliament.uk/historic-hansard/commons/1912/may/21/board-of-trade-loss-of-life-at-sea",
+        "title": "BOARD OF TRADE&#x2014;LOSS OF LIFE AT SEA. (Hansard, 21 May 1912)",
+        "trustTier": "PRIMARY_OFFICIAL",
+        "snapshotHashSha256": "503d539d99ab6e788c7a4570bae45006970dfa769b2d5e2406b19a80372dc8aa",
+        "retrievedAt": "2026-12-06T01:33:41.529Z",
+        "evaluationStatus": "EVALUATED",
+        "perClaimStatus": {
+          "e42befef-5e5a-4140-99c8-07482c75066f": "EVALUATED",
+          "4e84852c-2bb7-4a50-93c4-3c1ccf7dd9de": "EVALUATED",
+          "74ee9cbe-5d7d-45da-a097-87cee1d05f74": "EVALUATED"
+        }
+      },
+      {
+        "id": "ff33a5e3-2fc3-472c-aa7b-97f932c402fa",
+        "url": "https://www.rmg.co.uk/stories/maritime-history/rms-titanic-facts",
+        "title": "RMS Titanic facts | Royal Museums Greenwich",
+        "trustTier": "PRIMARY_OFFICIAL",
+        "snapshotHashSha256": "f78e63d221d663985842dc41b27d25e2a47539cb958dc22fac3b9b5c8a78aefc",
+        "retrievedAt": "2026-12-06T01:33:41.624Z",
+        "evaluationStatus": "EVALUATED",
+        "perClaimStatus": {
+          "74ee9cbe-5d7d-45da-a097-87cee1d05f74": "EVALUATED",
+          "e42befef-5e5a-4140-99c8-07482c75066f": "EVALUATED",
+          "4e84852c-2bb7-4a50-93c4-3c1ccf7dd9de": "EVALUATED"
+        }
+      },
+      {
+        "id": "1591170d-4e4c-4216-b9a4-ce301f19faea",
+        "url": "https://note.com/all_zero/n/nf9b06293e1fa?hl=en",
+        "title": "https://note.com/all_zero/n/nf9b06293e1fa?hl=en",
+        "trustTier": "UNKNOWN_UNVERIFIED",
+        "snapshotHashSha256": "e75667a239e6a6d29cc3deadc0d4bfceb3e21cbb1f50ac591a33b191176bda06",
+        "retrievedAt": "2026-12-06T01:33:41.879Z",
+        "evaluationStatus": "BUDGET_SKIPPED",
+        "perClaimStatus": {
+          "4e84852c-2bb7-4a50-93c4-3c1ccf7dd9de": "BUDGET_SKIPPED",
+          "e42befef-5e5a-4140-99c8-07482c75066f": "BUDGET_SKIPPED",
+          "74ee9cbe-5d7d-45da-a097-87cee1d05f74": "BUDGET_SKIPPED"
+        }
+      },
+      {
+        "id": "803f2e0e-c51e-4dbf-9707-b7cd0dfcc438",
+        "url": "https://www.titanicpages.com/lifeboats",
+        "title": "Titanic's Lifeboats - Titanic Pages - Titanic History Website",
+        "trustTier": "UNKNOWN_UNVERIFIED",
+        "snapshotHashSha256": "adae3f186cd1d8cef11c6f46b793754ed49dd2af191c86eedbd50d0b5c8748af",
+        "retrievedAt": "2026-12-06T01:33:42.014Z",
+        "evaluationStatus": "PARTIALLY_EVALUATED",
+        "perClaimStatus": {
+          "e42befef-5e5a-4140-99c8-07482c75066f": "BUDGET_SKIPPED",
+          "74ee9cbe-5d7d-45da-a097-87cee1d05f74": "BUDGET_SKIPPED",
+          "4e84852c-2bb7-4a50-93c4-3c1ccf7dd9de": "EVALUATED"
+        }
+      },
+      {
+        "id": "e66beb7e-37f3-4333-9351-d60c1949951a",
+        "url": "https://www.titanicpages.com/dimensionsandstatistics",
+        "title": "Titanic dimensions and statistics | Titanic Pages - Titanic History Website",
+        "trustTier": "UNKNOWN_UNVERIFIED",
+        "snapshotHashSha256": "834ac8b19002882366a001ab95a96f568b45ccc572922df8f6afb48110e28a8d",
+        "retrievedAt": "2026-12-06T01:33:42.115Z",
+        "evaluationStatus": "BUDGET_SKIPPED",
+        "perClaimStatus": {
+          "4e84852c-2bb7-4a50-93c4-3c1ccf7dd9de": "BUDGET_SKIPPED",
+          "e42befef-5e5a-4140-99c8-07482c75066f": "BUDGET_SKIPPED",
+          "74ee9cbe-5d7d-45da-a097-87cee1d05f74": "BUDGET_SKIPPED"
+        }
+      },
+      {
+        "id": "26c67b1b-a1f3-4887-915a-a63e5c88dd36",
+        "url": "https://www.noaa.gov/office-of-general-counsel/gc-international-section/rms-titanic-history-and-significance",
+        "title": "R.M.S Titanic - History and Significance | National Oceanic and Atmospheric Administration",
+        "trustTier": "PRIMARY_OFFICIAL",
+        "snapshotHashSha256": "8bd4bc921adb4712d699e6f4d26094622e0a9dab9f5c53f923ac38d4c5286f32",
+        "retrievedAt": "2026-12-06T01:33:42.167Z",
+        "evaluationStatus": "PARTIALLY_EVALUATED",
+        "perClaimStatus": {
+          "4e84852c-2bb7-4a50-93c4-3c1ccf7dd9de": "BUDGET_SKIPPED",
+          "74ee9cbe-5d7d-45da-a097-87cee1d05f74": "EVALUATED",
+          "e42befef-5e5a-4140-99c8-07482c75066f": "EVALUATED"
+        }
+      },
+      {
+        "id": "6280d2eb-222e-4412-945e-6e93baea5549",
+        "url": "https://titanicsurvivors.com/sinking/lifeboats/",
+        "title": "Titanic Lifeboats: How Many, Capacity and Launch Order",
+        "trustTier": "UNKNOWN_UNVERIFIED",
+        "snapshotHashSha256": "a0124ff3d685c7108e7656c81056ffc9cc8f5ce2add3f9bb04e6dd78be243827",
+        "retrievedAt": "2026-12-06T01:33:43.856Z",
+        "evaluationStatus": "PARTIALLY_EVALUATED",
+        "perClaimStatus": {
+          "4e84852c-2bb7-4a50-93c4-3c1ccf7dd9de": "EVALUATED",
+          "e42befef-5e5a-4140-99c8-07482c75066f": "BUDGET_SKIPPED",
+          "74ee9cbe-5d7d-45da-a097-87cee1d05f74": "BUDGET_SKIPPED"
+        }
+      },
+      {
+        "id": "a04af1a4-a4c0-4a16-9648-ccf5efab7d27",
+        "url": "https://cruisingkids.co.uk/titanic-passenger-facts-and-figures/",
+        "title": "Titanic passenger facts and figures - Cruising With Kids",
+        "trustTier": "UNKNOWN_UNVERIFIED",
+        "snapshotHashSha256": "a4a7d51c3e1164f8b3f5fe71e76c8f4cb786bc6f9224a51a582e0b9048ff6a00",
+        "retrievedAt": "2026-12-06T01:33:45.652Z",
+        "evaluationStatus": "BUDGET_SKIPPED",
+        "perClaimStatus": {
+          "4e84852c-2bb7-4a50-93c4-3c1ccf7dd9de": "BUDGET_SKIPPED",
+          "e42befef-5e5a-4140-99c8-07482c75066f": "BUDGET_SKIPPED",
+          "74ee9cbe-5d7d-45da-a097-87cee1d05f74": "BUDGET_SKIPPED"
+        }
+      }
+    ],
+    "citations": [
+      {
+        "id": "acbaa120-fd34-4a25-8024-f8022615aff3",
+        "claimId": "4e84852c-2bb7-4a50-93c4-3c1ccf7dd9de",
+        "sourceId": "6280d2eb-222e-4412-945e-6e93baea5549",
+        "sourceUrl": "https://titanicsurvivors.com/sinking/lifeboats/",
+        "sourceTitle": "Titanic Lifeboats: How Many, Capacity and Launch Order",
+        "quotation": "Titanic carried 20 lifeboats: 14 standard wooden lifeboats, two emergency cutters and four collapsible boats.",
+        "offsets": {
+          "startOffset": 456,
+          "endOffset": 565
+        },
+        "spanHashSha256": "c97f2384b219a7de9d315d473cf0ebd20e8bae09c7728caa8ed7cd275dd07117",
+        "verificationStatus": "EXACT_MATCH_VERIFIED",
+        "stance": "SUPPORTS",
+        "verdictRole": "INELIGIBLE_SOURCE",
+        "evidenceClass": "UNVERIFIED",
+        "isContextualSource": false
+      },
+      {
+        "id": "843a0ba8-12c2-40b2-9687-8903cc4429e8",
+        "claimId": "74ee9cbe-5d7d-45da-a097-87cee1d05f74",
+        "sourceId": "26c67b1b-a1f3-4887-915a-a63e5c88dd36",
+        "sourceUrl": "https://www.noaa.gov/office-of-general-counsel/gc-international-section/rms-titanic-history-and-significance",
+        "sourceTitle": "R.M.S Titanic - History and Significance | National Oceanic and Atmospheric Administration",
+        "quotation": "Titanic was a British-registered ship in the White Star line that was owned by a U.S. company in which famed American financier John Pierpont \"JP\" Morgan was a major stockholder. Titanic was built in Belfast, Northern Ireland by Harland & Wolff for transatlantic passage between Southampton, England and New York City. It was the largest and most luxurious passenger ship of its time and was reported to be unsinkable. Titanic, launched on May 31, 1911 , and set sail on its maiden voyage from Southampton on April 10, 1912",
+        "offsets": {
+          "startOffset": 1851,
+          "endOffset": 2374
+        },
+        "spanHashSha256": "1039eb3be583d375a26b6c1b560a43b174fec2d5ee6ee51d07a864b326e09ce0",
+        "verificationStatus": "EXACT_MATCH_VERIFIED",
+        "stance": "SUPPORTS",
+        "verdictRole": "ESTABLISHED_VERDICT",
+        "evidenceClass": "ESTABLISHED",
+        "isContextualSource": false
+      },
+      {
+        "id": "b1b48ff3-a192-40ec-b28f-d6851bd2eb0c",
+        "claimId": "4e84852c-2bb7-4a50-93c4-3c1ccf7dd9de",
+        "sourceId": "803f2e0e-c51e-4dbf-9707-b7cd0dfcc438",
+        "sourceUrl": "https://www.titanicpages.com/lifeboats",
+        "sourceTitle": "Titanic's Lifeboats - Titanic Pages - Titanic History Website",
+        "quotation": "Titanic had 20 lifeboats, ten on the starboard side and ten on the port side.",
+        "offsets": {
+          "startOffset": 189,
+          "endOffset": 266
+        },
+        "spanHashSha256": "8ec1867d65df8f0b79d673c9757d3e710ec7ab5334d34d05a0e712058b204691",
+        "verificationStatus": "EXACT_MATCH_VERIFIED",
+        "stance": "SUPPORTS",
+        "verdictRole": "INELIGIBLE_SOURCE",
+        "evidenceClass": "UNVERIFIED",
+        "isContextualSource": false
+      },
+      {
+        "id": "3abd9647-f00c-4b9a-9388-2090059900a5",
+        "claimId": "74ee9cbe-5d7d-45da-a097-87cee1d05f74",
+        "sourceId": "ff33a5e3-2fc3-472c-aa7b-97f932c402fa",
+        "sourceUrl": "https://www.rmg.co.uk/stories/maritime-history/rms-titanic-facts",
+        "sourceTitle": "RMS Titanic facts | Royal Museums Greenwich",
+        "quotation": "On the night of 14 April 1912, the passenger ship RMS Titanic hit an iceberg in the North Atlantic Ocean during its maiden voyage from Southampton to New York.",
+        "offsets": {
+          "startOffset": 3231,
+          "endOffset": 3390
+        },
+        "spanHashSha256": "3d8ef489e1a31aa124293fd8bf323c6880a7d924590f517e6582bb2cef486b8e",
+        "verificationStatus": "EXACT_MATCH_VERIFIED",
+        "stance": "SUPPORTS",
+        "verdictRole": "ESTABLISHED_VERDICT",
+        "evidenceClass": "ESTABLISHED",
+        "isContextualSource": false
+      },
+      {
+        "id": "685c4bd7-8e12-499f-82cd-b35e2b1c8c9b",
+        "claimId": "4e84852c-2bb7-4a50-93c4-3c1ccf7dd9de",
+        "sourceId": "ff33a5e3-2fc3-472c-aa7b-97f932c402fa",
+        "sourceUrl": "https://www.rmg.co.uk/stories/maritime-history/rms-titanic-facts",
+        "sourceTitle": "RMS Titanic facts | Royal Museums Greenwich",
+        "quotation": "Titanic , operated by White Star Line, was only equipped with 20 lifeboats",
+        "offsets": {
+          "startOffset": 3447,
+          "endOffset": 3521
+        },
+        "spanHashSha256": "c948d269c53ad74d6456d1fede4bd025e72ddb8930d4eaf35fc63a61789ecec9",
+        "verificationStatus": "EXACT_MATCH_VERIFIED",
+        "stance": "SUPPORTS",
+        "verdictRole": "ESTABLISHED_VERDICT",
+        "evidenceClass": "ESTABLISHED",
+        "isContextualSource": false
+      }
+    ],
+    "uncertaintyNotes": "Coverage notice: 12 candidate comparison(s) were omitted due to budget constraints (12 comparisons performed, max 4 per claim). Temporal uncertainty: One or more evidence sources lack publication dates, which may affect timeliness.",
+    "technicalNotices": [
+      {
+        "code": "TIME_RESERVED",
+        "message": "Coverage notice: 2 candidate comparison(s) were not run to keep wall-clock time for statement framing. The investigation deadline itself was not reached.",
+        "count": 2
+      },
+      {
+        "code": "FETCH_INCOMPLETE",
+        "message": "Technical notice: 6 candidate source page(s) could not be retrieved, so evidence coverage may be incomplete.",
+        "count": 6
+      }
+    ],
+    "evidenceCoverage": {
+      "totalDiscoveredSources": 8,
+      "atomicSourcesCount": 5,
+      "contextualSourcesCount": 3,
+      "evaluatedSources": 5,
+      "skippedComparisons": 14,
+      "isBudgetExhausted": true,
+      "deadlineSkippedComparisons": 2,
+      "budgetSkippedComparisons": 0,
+      "unevaluatedClaims": 0,
+      "framingEvaluated": true,
+      "retrieval": {
+        "candidatesDiscovered": 15,
+        "reserveCandidates": 12,
+        "fetchesAttempted": 14,
+        "fetchesSucceeded": 8,
+        "fetchesFailed": 6,
+        "establishedSourcesRetrieved": 3,
+        "recoveryFetchesAttempted": 0,
+        "recoveryFetchesSucceeded": 0,
+        "corroborationClaimsTriggered": 0,
+        "corroborationSearchesRun": 0,
+        "corroborationSourcesFetched": 0,
+        "corroborationNotFound": 0,
+        "corroborationNotRun": 0
+      },
+      "isComplete": false,
+      "perClaimMetrics": {
+        "4e84852c-2bb7-4a50-93c4-3c1ccf7dd9de": {
+          "claimId": "4e84852c-2bb7-4a50-93c4-3c1ccf7dd9de",
+          "eligibleCandidates": 8,
+          "scheduledComparisons": 4,
+          "completedComparisons": 4,
+          "failedComparisons": 0,
+          "skippedComparisons": 4,
+          "budgetExcludedComparisons": 4,
+          "hasEvaluatedEvidence": true,
+          "budgetReservedCount": 0
+        },
+        "e42befef-5e5a-4140-99c8-07482c75066f": {
+          "claimId": "e42befef-5e5a-4140-99c8-07482c75066f",
+          "eligibleCandidates": 8,
+          "scheduledComparisons": 4,
+          "completedComparisons": 3,
+          "failedComparisons": 0,
+          "skippedComparisons": 5,
+          "budgetExcludedComparisons": 5,
+          "hasEvaluatedEvidence": true,
+          "budgetReservedCount": 0,
+          "deadlineSkippedComparisons": 1
+        },
+        "74ee9cbe-5d7d-45da-a097-87cee1d05f74": {
+          "claimId": "74ee9cbe-5d7d-45da-a097-87cee1d05f74",
+          "eligibleCandidates": 8,
+          "scheduledComparisons": 4,
+          "completedComparisons": 3,
+          "failedComparisons": 0,
+          "skippedComparisons": 5,
+          "budgetExcludedComparisons": 5,
+          "hasEvaluatedEvidence": true,
+          "budgetReservedCount": 0,
+          "deadlineSkippedComparisons": 1
+        }
+      }
+    },
+    "statementFraming": {
+      "id": "03dc3989-05c9-4667-b036-5cac7fd920b1",
+      "statement": "The Titanic was equipped with 20 lifeboats, exceeding the British Board of Trade safety regulations at the time of its 1912 maiden voyage.",
+      "proposedFraming": "MISLEADING_OMISSION",
+      "materialImplication": "The statement implies that the Titanic's safety measures were adequate or commendable because they exceeded the minimum legal requirements of the time.",
+      "missingContext": "The total passenger and crew capacity of the Titanic (approx. 3,547) and the actual number of people on board (approx. 2,200) compared to the lifeboat capacity (1,178), which demonstrates that the regulations were woefully inadequate for the scale of the ship.",
+      "evidenceOutcome": "CRYPTOGRAPHICALLY_VERIFIED",
+      "supportingSourceIds": [
+        "6280d2eb-222e-4412-945e-6e93baea5549",
+        "26c67b1b-a1f3-4887-915a-a63e5c88dd36",
+        "803f2e0e-c51e-4dbf-9707-b7cd0dfcc438",
+        "ff33a5e3-2fc3-472c-aa7b-97f932c402fa"
+      ],
+      "contextualSourceIds": [
+        "8b459836-2023-4254-97a8-804dc28f00ee"
+      ],
+      "verifiedSpans": [
+        {
+          "sourceId": "8b459836-2023-4254-97a8-804dc28f00ee",
+          "sourceUrl": "https://api.parliament.uk/historic-hansard/commons/1912/may/21/board-of-trade-loss-of-life-at-sea",
+          "spanId": "20c4b6a8-4c98-47a2-a299-ef80d31e6f9a",
+          "exactText": "The Board of Trade Rules only stipulate for 960 souls, that is, there should be cubic capacity for 960, although the \"Titanic\" was certified to carry no less than 3,547 souls.",
+          "startOffset": 56268,
+          "endOffset": 56443,
+          "isVerified": true
+        },
+        {
+          "sourceId": "8b459836-2023-4254-97a8-804dc28f00ee",
+          "sourceUrl": "https://api.parliament.uk/historic-hansard/commons/1912/may/21/board-of-trade-loss-of-life-at-sea",
+          "spanId": "1ffec5f7-4488-453d-9822-829bb87c7b16",
+          "exactText": "I think, therefore, it is absolutely futile to say they had not got the space and the means for carrying more boats if they had wished to do so, and there is no doubt that if these extra boats had been carried there would scarcely have been a passenger on the \"Titanic\" who would not have been saved in this great disaster.",
+          "startOffset": 58555,
+          "endOffset": 58878,
+          "isVerified": true
+        }
+      ],
+      "framingClassification": "MISLEADING_OMISSION",
+      "explanation": "While the statement is factually accurate regarding the number of lifeboats and their compliance with the outdated British Board of Trade regulations, it is materially misleading. By framing the ship's safety through the lens of 'exceeding regulations,' it obscures the reality that those regulations were completely inadequate for a ship of the Titanic's size and passenger capacity. The evidence confirms that the lifeboat capacity (1,178) was significantly lower than the number of people on board (approx. 2,200) and the ship's certified capacity (3,547), rendering the regulatory compliance a hollow metric for safety. (Note: Subclaim(s) \"The Titanic's 20 lifeboats exceeded the British Board of Trade safety regulations at the time of its 1912 maiden voyage.\" remained unverifiable due to limited corroborating evidence.)",
+      "isVerified": true,
+      "semanticSupportVerified": true,
+      "contextualCoverageStatus": "ADEQUATE",
+      "contextualConflictDetected": false
+    },
+    "hasSufficientEvidence": true,
+    "persisted": false,
+    "persistenceStatus": "TRANSIENT_NON_PERSISTED",
+    "accessToken": "ea96fa02506440f2a96836befac68f0a2522ae32ea984a6cab495225d2f1811c"
+  }
+}

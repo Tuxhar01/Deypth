@@ -477,6 +477,12 @@ export function formatFrontendResponse(params: {
         },
         spanHashSha256: span.spanHashSha256,
         verificationStatus: cit.verificationStatus,
+        ...(cit.stance ? { stance: cit.stance } : {}),
+        ...(cit.verdictRole ? { verdictRole: cit.verdictRole } : {}),
+        ...(cit.evidenceClass ? { evidenceClass: cit.evidenceClass } : {}),
+        ...(cit.isContextualSource !== undefined
+          ? { isContextualSource: cit.isContextualSource }
+          : {}),
       });
     }
   }

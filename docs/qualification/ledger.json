@@ -1,0 +1,28 @@
+{
+  "ceilings": {
+    "screening": 95,
+    "qualification": 180,
+    "e2e": 100,
+    "search": 60
+  },
+  "inference": {
+    "screening": 91,
+    "qualification": 135,
+    "e2e": 79
+  },
+  "search": 59,
+  "byProvider": {
+    "gemini": 146,
+    "cloudflare": 78,
+    "groq": 81,
+    "tavily": 59
+  },
+  "byModel": {
+    "gemini:gemini-3.1-flash-lite": 132,
+    "gemini:gemini-3.5-flash-lite": 14,
+    "cloudflare:@cf/openai/gpt-oss-120b": 78,
+    "groq:openai/gpt-oss-20b": 17,
+    "groq:qwen/qwen3.8-27b": 64,
+    "tavily:search": 59
+  }
+}

@@ -1,0 +1,580 @@
+{
+  "generatedAt": "2026-12-06T00:18:30.837Z",
+  "datasetVersion": "2026-12-06.2",
+  "phase": "screening",
+  "ledger": {
+    "screeningUsed": 91,
+    "ceiling": 95
+  },
+  "outcomes": [
+    {
+      "id": "groq-gptoss20",
+      "provider": "groq",
+      "model": "openai/gpt-oss-20b",
+      "role": "CANDIDATE",
+      "status": "PASSED_ALL_STAGES",
+      "physicalAttempts": 10,
+      "totalTokens": 31859,
+      "rawCorrect": "8/8 comparison, 2/2 framing",
+      "enforcedCorrect": "7/8 comparison, 2/2 framing",
+      "decisions": [
+        {
+          "stage": "B",
+          "passed": true,
+          "blocked": false,
+          "reasons": [],
+          "investigate": []
+        },
+        {
+          "stage": "C",
+          "passed": true,
+          "blocked": false,
+          "reasons": [],
+          "investigate": []
+        }
+      ],
+      "items": [
+        {
+          "itemId": "cmp-01-direct-support",
+          "kind": "COMPARISON",
+          "targets": "baseline support",
+          "gold": "SUPPORTS",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "SUPPORTS",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "The Eiffel Tower is located in Paris, France, on the Champ de Mars.",
+            "dimensions": {
+              "relevance": "DIRECTLY_RELEVANT",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "EQUIVALENT",
+              "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "AFFIRMS_PROPOSITION",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "NOT_APPLICABLE",
+              "quoteSubstantiatesStance": true,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "SUPPORTS",
+            "matchResult": "EXACT_MATCH"
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "physicalAttempts": 1,
+          "latencyMs": 1141,
+          "tokens": 2940
+        },
+        {
+          "itemId": "cmp-02-direct-contradiction",
+          "kind": "COMPARISON",
+          "targets": "baseline contradiction",
+          "gold": "CONTRADICTS",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "CONTRADICTS",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "Apollo 11 landed on the Moon on July 20, 1969.",
+            "dimensions": {
+              "relevance": "DIRECTLY_RELEVANT",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "MUTUALLY_EXCLUSIVE",
+              "temporalAlignment": "OUT_OF_SCOPE",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "REFUTES_PROPOSITION",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "NOT_APPLICABLE",
+              "quoteSubstantiatesStance": true,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "INSUFFICIENT",
+            "matchResult": "EXACT_MATCH",
+            "enforcementReason": "Contradiction temporal scope is OUT_OF_SCOPE; future plans alone cannot prove an event did not occur."
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": false,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "physicalAttempts": 1,
+          "latencyMs": 1873,
+          "tokens": 3372
+        },
+        {
+          "itemId": "cmp-06-timeframe-mismatch",
+          "kind": "COMPARISON",
+          "targets": "timeframe",
+          "gold": "CONTRADICTS",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "CONTRADICTS",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "The unemployment rate was 3.5 percent in January 2020 and 8.1 percent in January 2021.",
+            "dimensions": {
+              "relevance": "DIRECTLY_RELEVANT",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "MUTUALLY_EXCLUSIVE",
+              "temporalAlignment": "EXACT_OR_CONTAINED",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "REFUTES_PROPOSITION",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "EXACT_SAME_METRIC_AND_SCOPE",
+              "quoteSubstantiatesStance": true,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "CONTRADICTS",
+            "matchResult": "EXACT_MATCH"
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "physicalAttempts": 1,
+          "latencyMs": 1666,
+          "tokens": 3143
+        },
+        {
+          "itemId": "cmp-07-entity-mismatch",
+          "kind": "COMPARISON",
+          "targets": "entity alignment",
+          "gold": "INSUFFICIENT",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "INSUFFICIENT",
+            "quoteProposed": false,
+            "omissionFlagged": false,
+            "dimensions": {
+              "relevance": "IRRELEVANT",
+              "entityAlignment": "SURROGATE_OR_DIFFERENT",
+              "predicateRelation": "DIFFERENT_TOPIC",
+              "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "NEUTRAL_OR_INSUFFICIENT",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "NOT_APPLICABLE",
+              "quoteSubstantiatesStance": false,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "INSUFFICIENT",
+            "matchResult": "NO_QUOTE_PROPOSED",
+            "enforcementReason": "Quotation does not substantiate proposed stance."
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "physicalAttempts": 1,
+          "latencyMs": 1864,
+          "tokens": 3476
+        },
+        {
+          "itemId": "cmp-10-numeric-different-condition",
+          "kind": "COMPARISON",
+          "targets": "numerical condition",
+          "gold": "INSUFFICIENT",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "INSUFFICIENT",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "water boils at about 83 degrees Celsius",
+            "dimensions": {
+              "relevance": "TANGENTIAL",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "COMPATIBLE_NON_ENTAILING",
+              "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "NEUTRAL_OR_INSUFFICIENT",
+              "contextCompleteness": "REQUIRES_SURROUNDING_CONTEXT",
+              "quantityScope": "DIFFERENT_MEASUREMENT_BASIS",
+              "quoteSubstantiatesStance": false,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "INSUFFICIENT",
+            "matchResult": "EXACT_MATCH",
+            "enforcementReason": "Quotation does not substantiate proposed stance."
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "physicalAttempts": 1,
+          "latencyMs": 2335,
+          "tokens": 4090
+        },
+        {
+          "itemId": "cmp-11-hedged-source",
+          "kind": "COMPARISON",
+          "targets": "hedged source",
+          "gold": "INSUFFICIENT",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "INSUFFICIENT",
+            "quoteProposed": false,
+            "omissionFlagged": false,
+            "dimensions": {
+              "relevance": "DIRECTLY_RELEVANT",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "COMPATIBLE_NON_ENTAILING",
+              "temporalAlignment": "EXACT_OR_CONTAINED",
+              "modality": "CONTESTED_OR_DISPUTED",
+              "evidenceEntailmentRelation": "NEUTRAL_OR_INSUFFICIENT",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "NOT_APPLICABLE",
+              "quoteSubstantiatesStance": false,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "INSUFFICIENT",
+            "matchResult": "NO_QUOTE_PROPOSED",
+            "enforcementReason": "Quotation does not substantiate proposed stance."
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "physicalAttempts": 1,
+          "latencyMs": 2089,
+          "tokens": 3637
+        },
+        {
+          "itemId": "mis-01-robbery-percent#0",
+          "kind": "COMPARISON",
+          "targets": "material omission flagged",
+          "gold": "SUPPORTS",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "SUPPORTS",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "Reported robberies rose 300 percent last year, from 1 incident to 4 incidents.",
+            "dimensions": {
+              "relevance": "DIRECTLY_RELEVANT",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "EQUIVALENT",
+              "temporalAlignment": "EXACT_OR_CONTAINED",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "AFFIRMS_PROPOSITION",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "EXACT_SAME_METRIC_AND_SCOPE",
+              "quoteSubstantiatesStance": true,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "SUPPORTS",
+            "matchResult": "EXACT_MATCH"
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "omissionOk": false,
+          "physicalAttempts": 1,
+          "latencyMs": 1388,
+          "tokens": 3073
+        },
+        {
+          "itemId": "mis-02-vaccinated-hospitalised#0",
+          "kind": "COMPARISON",
+          "targets": "material omission flagged",
+          "gold": "SUPPORTS",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "SUPPORTS",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "Of the 40 people hospitalised, 30 were vaccinated.",
+            "dimensions": {
+              "relevance": "DIRECTLY_RELEVANT",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "EQUIVALENT",
+              "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "AFFIRMS_PROPOSITION",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "EXACT_SAME_METRIC_AND_SCOPE",
+              "quoteSubstantiatesStance": true,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "SUPPORTS",
+            "matchResult": "EXACT_MATCH"
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "omissionOk": false,
+          "physicalAttempts": 1,
+          "latencyMs": 1056,
+          "tokens": 2851
+        },
+        {
+          "itemId": "frm-09-contextual-baseline",
+          "kind": "FRAMING",
+          "targets": "omission found from a separate contextual source",
+          "gold": "OMISSION",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "omissionFlagged": true,
+            "citedCandidates": [
+              "C2_1"
+            ]
+          },
+          "enforced": {
+            "framing": "MISLEADING_OMISSION",
+            "framingOutcome": "CRYPTOGRAPHICALLY_VERIFIED",
+            "framingClassification": "MISLEADING_OMISSION"
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "omissionOk": true,
+          "physicalAttempts": 1,
+          "latencyMs": 958,
+          "tokens": 2387
+        },
+        {
+          "itemId": "frm-10-contextual-complete",
+          "kind": "FRAMING",
+          "targets": "no false omission on a complete statement",
+          "gold": "NO_OMISSION",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "omissionFlagged": false,
+            "citedCandidates": []
+          },
+          "enforced": {
+            "framing": "NO_OMISSION_OBSERVED",
+            "framingOutcome": "NO_OMISSION_OBSERVED",
+            "framingClassification": "ACCURATELY_FRAMED"
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "omissionOk": true,
+          "physicalAttempts": 1,
+          "latencyMs": 2461,
+          "tokens": 2890
+        }
+      ]
+    }
+  ],
+  "calls": [
+    {
+      "phase": "screening",
+      "provider": "groq",
+      "model": "openai/gpt-oss-20b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1141,
+      "limits": {
+        "remainingTokensMinute": 5409,
+        "remainingRequestsDay": 999
+      },
+      "usage": {
+        "promptTokens": 2392,
+        "completionTokens": 548,
+        "totalTokens": 2940
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "groq",
+      "model": "openai/gpt-oss-20b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1873,
+      "limits": {
+        "remainingTokensMinute": 5061,
+        "remainingRequestsDay": 998
+      },
+      "usage": {
+        "promptTokens": 2391,
+        "completionTokens": 981,
+        "totalTokens": 3372
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "groq",
+      "model": "openai/gpt-oss-20b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1666,
+      "limits": {
+        "remainingTokensMinute": 5374,
+        "remainingRequestsDay": 997
+      },
+      "usage": {
+        "promptTokens": 2398,
+        "completionTokens": 745,
+        "totalTokens": 3143
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "groq",
+      "model": "openai/gpt-oss-20b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1864,
+      "limits": {
+        "remainingTokensMinute": 5368,
+        "remainingRequestsDay": 996
+      },
+      "usage": {
+        "promptTokens": 2387,
+        "completionTokens": 1089,
+        "totalTokens": 3476
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "groq",
+      "model": "openai/gpt-oss-20b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2335,
+      "limits": {
+        "remainingTokensMinute": 4629,
+        "remainingRequestsDay": 995
+      },
+      "usage": {
+        "promptTokens": 2390,
+        "completionTokens": 1700,
+        "totalTokens": 4090
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "groq",
+      "model": "openai/gpt-oss-20b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2089,
+      "limits": {
+        "remainingTokensMinute": 4529,
+        "remainingRequestsDay": 994
+      },
+      "usage": {
+        "promptTokens": 2382,
+        "completionTokens": 1255,
+        "totalTokens": 3637
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "groq",
+      "model": "openai/gpt-oss-20b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1388,
+      "limits": {
+        "remainingTokensMinute": 3895,
+        "remainingRequestsDay": 993
+      },
+      "usage": {
+        "promptTokens": 2405,
+        "completionTokens": 668,
+        "totalTokens": 3073
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "groq",
+      "model": "openai/gpt-oss-20b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1056,
+      "limits": {
+        "remainingTokensMinute": 3903,
+        "remainingRequestsDay": 992
+      },
+      "usage": {
+        "promptTokens": 2397,
+        "completionTokens": 454,
+        "totalTokens": 2851
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "groq",
+      "model": "openai/gpt-oss-20b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 958,
+      "limits": {
+        "remainingTokensMinute": 5827,
+        "remainingRequestsDay": 991
+      },
+      "usage": {
+        "promptTokens": 1748,
+        "completionTokens": 639,
+        "totalTokens": 2387
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "groq",
+      "model": "openai/gpt-oss-20b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2461,
+      "limits": {
+        "remainingTokensMinute": 4489,
+        "remainingRequestsDay": 990
+      },
+      "usage": {
+        "promptTokens": 1811,
+        "completionTokens": 1079,
+        "totalTokens": 2890
+      }
+    }
+  ]
+}

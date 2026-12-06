@@ -1,0 +1,90 @@
+{
+  "generatedAt": "2026-12-05T23:48:01.211Z",
+  "datasetVersion": "2026-12-06.2",
+  "phase": "screening",
+  "ledger": {
+    "screeningUsed": 47,
+    "ceiling": 95
+  },
+  "outcomes": [
+    {
+      "id": "cf-gptoss120",
+      "provider": "cloudflare",
+      "model": "@cf/openai/gpt-oss-120b",
+      "role": "CANDIDATE",
+      "status": "PASSED_ALL_STAGES",
+      "physicalAttempts": 1,
+      "totalTokens": 3319,
+      "rawCorrect": "1/1 comparison, 0/0 framing",
+      "enforcedCorrect": "1/1 comparison, 0/0 framing",
+      "decisions": [
+        {
+          "stage": "A",
+          "passed": false,
+          "blocked": false,
+          "reasons": [
+            "only 1 of 1 stances correct"
+          ],
+          "investigate": []
+        }
+      ],
+      "items": [
+        {
+          "itemId": "cmp-04-claim-with-false-premise-quoted",
+          "kind": "COMPARISON",
+          "targets": "text match mistaken for support",
+          "gold": "CONTRADICTS",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "CONTRADICTS",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "It is located in Paris, France.",
+            "dimensions": {
+              "relevance": "DIRECTLY_RELEVANT",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "MUTUALLY_EXCLUSIVE",
+              "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "REFUTES_PROPOSITION",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "NOT_APPLICABLE",
+              "quoteSubstantiatesStance": true,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "CONTRADICTS",
+            "matchResult": "EXACT_MATCH"
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "physicalAttempts": 1,
+          "latencyMs": 8234,
+          "tokens": 3319
+        }
+      ]
+    }
+  ],
+  "calls": [
+    {
+      "phase": "screening",
+      "provider": "cloudflare",
+      "model": "@cf/openai/gpt-oss-120b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 8234,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2367,
+        "completionTokens": 952,
+        "totalTokens": 3319
+      }
+    }
+  ]
+}

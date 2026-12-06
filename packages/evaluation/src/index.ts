@@ -6,3 +6,4 @@ export * from './budget-estimator';
 export * from './screening-plan';
 export * from './datasets';
 export * from './datasets/heldout';
+export * from './datasets/v2';

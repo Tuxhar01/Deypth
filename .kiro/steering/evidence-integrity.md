@@ -40,6 +40,12 @@ Internal contradictions are computed deterministically from submitted values and
 
 Keep atomic factual accuracy distinct from overall framing. Verified contextual evidence is required for a finding. NO_OMISSION_OBSERVED is a limited observation over the evaluated sample, not proof of complete framing.
 
+A verified span that adds no word or number beyond the statement cannot be omitted context (`spanAddsContextBeyondStatement`). A finding with only such spans is UNDETERMINED.
+
+## Provenance
+
+When a fallback serves any call, the API (`providersUsed`), UI and clipboard list every provider and model that served the report.
+
 ## Reporting
 
 - Claim-specific uncertainty lives on its claim (`uncertaintyReasons`). Never promote it to the investigation-level note.

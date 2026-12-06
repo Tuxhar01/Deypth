@@ -1,0 +1,528 @@
+{
+  "generatedAt": "2026-12-06T01:40:23.017Z",
+  "case": {
+    "id": "D",
+    "name": "Novel accurate: Hubble launch",
+    "text": "The Hubble Space Telescope was launched in April 1990 aboard the Space Shuttle Discovery.",
+    "expected": "FACTUALLY_ACCURATE from NASA or another established source. No misleading framing finding."
+  },
+  "httpStatus": 200,
+  "wallMs": 64526,
+  "calls": [
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 874,
+      "tokens": 732
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 813,
+      "tokens": 318
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1221,
+      "tokens": 607
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 2631
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 2559
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 2156
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 2894
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1738,
+      "tokens": 429
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 3123
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1623
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 730
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2823,
+      "tokens": 3099
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 3546,
+      "tokens": 7884
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1540,
+      "tokens": 7533
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1712,
+      "tokens": 7848
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1426,
+      "tokens": 7890
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1303,
+      "tokens": 3714
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1598,
+      "tokens": 3747
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1896,
+      "tokens": 7538
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2569,
+      "tokens": 42244
+    }
+  ],
+  "response": {
+    "schemaVersion": "2.0.0",
+    "requestId": "acceptance-D",
+    "investigationId": "7ff8a1c2-e1a3-40dc-a8ba-b693f123a7f8",
+    "status": "COMPLETED",
+    "submittedText": "The Hubble Space Telescope was launched in April 1990 aboard the Space Shuttle Discovery.",
+    "generatedAt": "2026-12-06T01:40:22.799Z",
+    "durationMs": 64526,
+    "modelProvenance": {
+      "requestedModel": "gemini-3.1-flash-lite",
+      "actualModel": "gemini-3.1-flash-lite",
+      "providersUsed": [
+        "gemini:gemini-3.1-flash-lite"
+      ]
+    },
+    "summary": "Investigation concluded across 2 claim(s) with 8 deterministically verified evidence citation(s). Findings: 2 confirmed accurate, 0 confirmed inaccurate, 0 unverifiable. This investigation was technically incomplete; findings reflect only the evidence that could be evaluated (see technical notices).",
+    "claims": [
+      {
+        "id": "3f5a0e07-179e-4107-a4ec-94429a46749a",
+        "claimText": "The Hubble Space Telescope was launched in April 1990.",
+        "factualStatus": "FACTUALLY_ACCURATE",
+        "framingStatus": "ACCURATELY_FRAMED",
+        "contextNotes": "Temporal uncertainty: One or more evidence sources lack a documented publication date; assertions may be outdated or superseded.",
+        "uncertaintyReasons": [
+          {
+            "code": "TEMPORAL_UNCERTAINTY",
+            "message": "Temporal uncertainty: One or more evidence sources lack a documented publication date; assertions may be outdated or superseded."
+          }
+        ],
+        "hasEvaluatedEvidence": true
+      },
+      {
+        "id": "9255c760-4cea-4d74-90fd-86f6b7e9aa1e",
+        "claimText": "The Hubble Space Telescope was launched aboard the Space Shuttle Discovery.",
+        "factualStatus": "FACTUALLY_ACCURATE",
+        "framingStatus": "ACCURATELY_FRAMED",
+        "contextNotes": "Temporal uncertainty: One or more evidence sources lack a documented publication date; assertions may be outdated or superseded.",
+        "uncertaintyReasons": [
+          {
+            "code": "TEMPORAL_UNCERTAINTY",
+            "message": "Temporal uncertainty: One or more evidence sources lack a documented publication date; assertions may be outdated or superseded."
+          }
+        ],
+        "hasEvaluatedEvidence": true
+      }
+    ],
+    "sources": [
+      {
+        "id": "061f2f91-4570-49e2-bce5-488db0ab362f",
+        "url": "https://www.nasa.gov/wp-content/uploads/static/history/hubble.html",
+        "title": "NASA | History - Hubble Telescope",
+        "trustTier": "PRIMARY_OFFICIAL",
+        "snapshotHashSha256": "aac88b6fa81199eb50c73b9735d82fddb3e70e02d05806ce3cca9b6a38ea06b5",
+        "retrievedAt": "2026-12-06T01:39:39.516Z",
+        "evaluationStatus": "PARTIALLY_EVALUATED",
+        "perClaimStatus": {
+          "9255c760-4cea-4d74-90fd-86f6b7e9aa1e": "BUDGET_SKIPPED",
+          "3f5a0e07-179e-4107-a4ec-94429a46749a": "EVALUATED"
+        }
+      },
+      {
+        "id": "bf4c1bf4-0e73-4740-8d7f-0492dfdc0b70",
+        "url": "https://dlab.epfl.ch/wikispeedia/wpcd/wp/h/Hubble_Space_Telescope.htm",
+        "title": "Hubble Space Telescope",
+        "trustTier": "UNKNOWN_UNVERIFIED",
+        "snapshotHashSha256": "9554e119ba6e94b7f59ff251926e346d6ef204347a4e1b1e847b4f11a4694eb9",
+        "retrievedAt": "2026-12-06T01:39:39.829Z",
+        "evaluationStatus": "EVALUATED",
+        "perClaimStatus": {
+          "3f5a0e07-179e-4107-a4ec-94429a46749a": "EVALUATED",
+          "9255c760-4cea-4d74-90fd-86f6b7e9aa1e": "EVALUATED"
+        }
+      },
+      {
+        "id": "943d1ce2-552c-4e6e-a83e-c5766dad120a",
+        "url": "https://www.nasa.gov/mission/sts-31/",
+        "title": "STS-31 - NASA",
+        "trustTier": "PRIMARY_OFFICIAL",
+        "snapshotHashSha256": "aebc74b9681ad609b96c7903b10e8232e633c2bf1d90db24403df3bdf0b57f07",
+        "retrievedAt": "2026-12-06T01:39:40.882Z",
+        "evaluationStatus": "BUDGET_SKIPPED",
+        "perClaimStatus": {
+          "3f5a0e07-179e-4107-a4ec-94429a46749a": "BUDGET_SKIPPED",
+          "9255c760-4cea-4d74-90fd-86f6b7e9aa1e": "BUDGET_SKIPPED"
+        }
+      },
+      {
+        "id": "665a9a46-bdc8-458a-9c2e-becfa617b7fc",
+        "url": "https://www.nasa.gov/history/30-years-ago-hubble-launched-to-unlock-the-secrets-of-the-universe/",
+        "title": "30 Years Ago: Hubble Launched to Unlock the Secrets of the Universe - NASA",
+        "trustTier": "PRIMARY_OFFICIAL",
+        "snapshotHashSha256": "5b5635bb5459b71f3d3e7701f46cf77e4a6592b1f520cb898b757d75dac68a13",
+        "retrievedAt": "2026-12-06T01:39:40.917Z",
+        "evaluationStatus": "PARTIALLY_EVALUATED",
+        "perClaimStatus": {
+          "3f5a0e07-179e-4107-a4ec-94429a46749a": "BUDGET_SKIPPED",
+          "9255c760-4cea-4d74-90fd-86f6b7e9aa1e": "EVALUATED"
+        }
+      },
+      {
+        "id": "4f9b93b9-3e09-4077-be52-8e8557dcd68a",
+        "url": "https://science.nasa.gov/mission/hubble/overview/the-history-of-hubble/",
+        "title": "The History of Hubble - NASA Science",
+        "trustTier": "PRIMARY_OFFICIAL",
+        "snapshotHashSha256": "5db23a43f5094518f75fd4256fd41035b649d90cc14668bd09ed92bec7393ad0",
+        "retrievedAt": "2026-12-06T01:39:41.066Z",
+        "evaluationStatus": "EVALUATED",
+        "perClaimStatus": {
+          "9255c760-4cea-4d74-90fd-86f6b7e9aa1e": "EVALUATED",
+          "3f5a0e07-179e-4107-a4ec-94429a46749a": "EVALUATED"
+        }
+      },
+      {
+        "id": "f2f4b357-0b4b-43c3-91ea-f57464ee72dd",
+        "url": "https://www.discoverychepe.com.mx/en/articles/technology/hubble-space-telescope-history",
+        "title": "Hubble Space Telescope: History, Purpose, and Discoveries",
+        "trustTier": "UNKNOWN_UNVERIFIED",
+        "snapshotHashSha256": "49c4912e9de1f47a7633c3ec2517229bfe936e7469a5b81e2e16926449380f93",
+        "retrievedAt": "2026-12-06T01:39:41.856Z",
+        "evaluationStatus": "EVALUATED",
+        "perClaimStatus": {
+          "9255c760-4cea-4d74-90fd-86f6b7e9aa1e": "EVALUATED",
+          "3f5a0e07-179e-4107-a4ec-94429a46749a": "EVALUATED"
+        }
+      }
+    ],
+    "citations": [
+      {
+        "id": "b9dd5461-60c5-41d3-8626-29fb1c7fa29a",
+        "claimId": "3f5a0e07-179e-4107-a4ec-94429a46749a",
+        "sourceId": "061f2f91-4570-49e2-bce5-488db0ab362f",
+        "sourceUrl": "https://www.nasa.gov/wp-content/uploads/static/history/hubble.html",
+        "sourceTitle": "NASA | History - Hubble Telescope",
+        "quotation": "Launched on April 24, 1990, at 12:33 UTC, the Hubble Space Telescope",
+        "offsets": {
+          "startOffset": 59,
+          "endOffset": 127
+        },
+        "spanHashSha256": "3bd259e0792c28d9b163a4c4e966bfc5ead9081137a23c8816692dd2d584940c",
+        "verificationStatus": "EXACT_MATCH_VERIFIED",
+        "stance": "SUPPORTS",
+        "verdictRole": "ESTABLISHED_VERDICT",
+        "evidenceClass": "ESTABLISHED",
+        "isContextualSource": false
+      },
+      {
+        "id": "0af9bed6-a8a6-4bac-a032-8cd450b5b780",
+        "claimId": "9255c760-4cea-4d74-90fd-86f6b7e9aa1e",
+        "sourceId": "4f9b93b9-3e09-4077-be52-8e8557dcd68a",
+        "sourceUrl": "https://science.nasa.gov/mission/hubble/overview/the-history-of-hubble/",
+        "sourceTitle": "The History of Hubble - NASA Science",
+        "quotation": "Finally, on April 24, 1990, the space shuttle Discovery lifted off from Earth with the Hubble Space Telescope nestled securely in its bay.",
+        "offsets": {
+          "startOffset": 18391,
+          "endOffset": 18529
+        },
+        "spanHashSha256": "9ecbd6cb864d346171d85c3572876cec34828d02f0dd58719fa20cad681f3063",
+        "verificationStatus": "EXACT_MATCH_VERIFIED",
+        "stance": "SUPPORTS",
+        "verdictRole": "ESTABLISHED_VERDICT",
+        "evidenceClass": "ESTABLISHED",
+        "isContextualSource": false
+      },
+      {
+        "id": "63ce5ff7-8bb4-48e6-b0da-c0c6fca8f0d8",
+        "claimId": "3f5a0e07-179e-4107-a4ec-94429a46749a",
+        "sourceId": "bf4c1bf4-0e73-4740-8d7f-0492dfdc0b70",
+        "sourceUrl": "https://dlab.epfl.ch/wikispeedia/wpcd/wp/h/Hubble_Space_Telescope.htm",
+        "sourceTitle": "Hubble Space Telescope",
+        "quotation": "Launch date\n\nApril 24, 1990",
+        "offsets": {
+          "startOffset": 452,
+          "endOffset": 479
+        },
+        "spanHashSha256": "f0c4232519e4c8be08514ec440dc43bc7face92a299e1614935caa0a95226c3b",
+        "verificationStatus": "EXACT_MATCH_VERIFIED",
+        "stance": "SUPPORTS",
+        "verdictRole": "INELIGIBLE_SOURCE",
+        "evidenceClass": "UNVERIFIED",
+        "isContextualSource": false
+      },
+      {
+        "id": "0948402e-1409-4816-856b-9fca79447ef5",
+        "claimId": "9255c760-4cea-4d74-90fd-86f6b7e9aa1e",
+        "sourceId": "665a9a46-bdc8-458a-9c2e-becfa617b7fc",
+        "sourceUrl": "https://www.nasa.gov/history/30-years-ago-hubble-launched-to-unlock-the-secrets-of-the-universe/",
+        "sourceTitle": "30 Years Ago: Hubble Launched to Unlock the Secrets of the Universe - NASA",
+        "quotation": "Tucked inside the payload bay of Space Shuttle Discovery , the 24,000-pound telescope carried five science instruments",
+        "offsets": {
+          "startOffset": 8912,
+          "endOffset": 9030
+        },
+        "spanHashSha256": "e499483da9741fc995f0dfe612df7c173bb1297239e3dc9d0c40d80afdf00159",
+        "verificationStatus": "EXACT_MATCH_VERIFIED",
+        "stance": "SUPPORTS",
+        "verdictRole": "ESTABLISHED_VERDICT",
+        "evidenceClass": "ESTABLISHED",
+        "isContextualSource": false
+      },
+      {
+        "id": "3bfcab92-ec37-465a-bc9d-862ebbe93532",
+        "claimId": "3f5a0e07-179e-4107-a4ec-94429a46749a",
+        "sourceId": "4f9b93b9-3e09-4077-be52-8e8557dcd68a",
+        "sourceUrl": "https://science.nasa.gov/mission/hubble/overview/the-history-of-hubble/",
+        "sourceTitle": "The History of Hubble - NASA Science",
+        "quotation": "Finally, on April 24, 1990, the space shuttle Discovery lifted off from Earth with the Hubble Space Telescope nestled securely in its bay.",
+        "offsets": {
+          "startOffset": 18391,
+          "endOffset": 18529
+        },
+        "spanHashSha256": "9ecbd6cb864d346171d85c3572876cec34828d02f0dd58719fa20cad681f3063",
+        "verificationStatus": "EXACT_MATCH_VERIFIED",
+        "stance": "SUPPORTS",
+        "verdictRole": "ESTABLISHED_VERDICT",
+        "evidenceClass": "ESTABLISHED",
+        "isContextualSource": false
+      },
+      {
+        "id": "8f3eeb16-21e4-4849-bcb4-cc2fd77dda8f",
+        "claimId": "9255c760-4cea-4d74-90fd-86f6b7e9aa1e",
+        "sourceId": "f2f4b357-0b4b-43c3-91ea-f57464ee72dd",
+        "sourceUrl": "https://www.discoverychepe.com.mx/en/articles/technology/hubble-space-telescope-history",
+        "sourceTitle": "Hubble Space Telescope: History, Purpose, and Discoveries",
+        "quotation": "The Hubble Space Telescope was launched into low Earth orbit on April 24, 1990, aboard the Space Shuttle Discovery.",
+        "offsets": {
+          "startOffset": 888,
+          "endOffset": 1003
+        },
+        "spanHashSha256": "13fbe05db08ea495a1ea2e1634594147ec523dc7e7b48dd206679ed666a0b816",
+        "verificationStatus": "EXACT_MATCH_VERIFIED",
+        "stance": "SUPPORTS",
+        "verdictRole": "INELIGIBLE_SOURCE",
+        "evidenceClass": "UNVERIFIED",
+        "isContextualSource": true
+      },
+      {
+        "id": "d2a79e9c-1a1a-48bb-ad97-789a0714de39",
+        "claimId": "3f5a0e07-179e-4107-a4ec-94429a46749a",
+        "sourceId": "f2f4b357-0b4b-43c3-91ea-f57464ee72dd",
+        "sourceUrl": "https://www.discoverychepe.com.mx/en/articles/technology/hubble-space-telescope-history",
+        "sourceTitle": "Hubble Space Telescope: History, Purpose, and Discoveries",
+        "quotation": "The Hubble Space Telescope was launched into low Earth orbit on April 24, 1990, aboard the Space Shuttle Discovery.",
+        "offsets": {
+          "startOffset": 888,
+          "endOffset": 1003
+        },
+        "spanHashSha256": "13fbe05db08ea495a1ea2e1634594147ec523dc7e7b48dd206679ed666a0b816",
+        "verificationStatus": "EXACT_MATCH_VERIFIED",
+        "stance": "SUPPORTS",
+        "verdictRole": "INELIGIBLE_SOURCE",
+        "evidenceClass": "UNVERIFIED",
+        "isContextualSource": true
+      },
+      {
+        "id": "bca5b628-647c-40c9-802e-c7f3b03cd26b",
+        "claimId": "9255c760-4cea-4d74-90fd-86f6b7e9aa1e",
+        "sourceId": "bf4c1bf4-0e73-4740-8d7f-0492dfdc0b70",
+        "sourceUrl": "https://dlab.epfl.ch/wikispeedia/wpcd/wp/h/Hubble_Space_Telescope.htm",
+        "sourceTitle": "Hubble Space Telescope",
+        "quotation": "Finally, on 24 April 1990, shuttle mission STS-31 saw Discovery launch the telescope successfully into its planned orbit.",
+        "offsets": {
+          "startOffset": 15092,
+          "endOffset": 15213
+        },
+        "spanHashSha256": "ffc900e95b3c740dc8fff853e705f185a1d3855a00bbdd878b956e7e67b72509",
+        "verificationStatus": "EXACT_MATCH_VERIFIED",
+        "stance": "SUPPORTS",
+        "verdictRole": "INELIGIBLE_SOURCE",
+        "evidenceClass": "UNVERIFIED",
+        "isContextualSource": false
+      }
+    ],
+    "uncertaintyNotes": "Coverage notice: 4 candidate comparison(s) were omitted due to budget constraints (8 comparisons performed, max 4 per claim). Temporal uncertainty: One or more evidence sources lack publication dates, which may affect timeliness.",
+    "technicalNotices": [
+      {
+        "code": "FETCH_INCOMPLETE",
+        "message": "Technical notice: 2 candidate source page(s) could not be retrieved, so evidence coverage may be incomplete.",
+        "count": 2
+      }
+    ],
+    "evidenceCoverage": {
+      "totalDiscoveredSources": 6,
+      "atomicSourcesCount": 4,
+      "contextualSourcesCount": 2,
+      "evaluatedSources": 4,
+      "skippedComparisons": 4,
+      "isBudgetExhausted": true,
+      "deadlineSkippedComparisons": 0,
+      "budgetSkippedComparisons": 0,
+      "unevaluatedClaims": 0,
+      "framingEvaluated": true,
+      "retrieval": {
+        "candidatesDiscovered": 12,
+        "reserveCandidates": 8,
+        "fetchesAttempted": 10,
+        "fetchesSucceeded": 8,
+        "fetchesFailed": 2,
+        "establishedSourcesRetrieved": 4,
+        "recoveryFetchesAttempted": 0,
+        "recoveryFetchesSucceeded": 0,
+        "corroborationClaimsTriggered": 0,
+        "corroborationSearchesRun": 0,
+        "corroborationSourcesFetched": 0,
+        "corroborationNotFound": 0,
+        "corroborationNotRun": 0
+      },
+      "isComplete": false,
+      "perClaimMetrics": {
+        "3f5a0e07-179e-4107-a4ec-94429a46749a": {
+          "claimId": "3f5a0e07-179e-4107-a4ec-94429a46749a",
+          "eligibleCandidates": 6,
+          "scheduledComparisons": 4,
+          "completedComparisons": 4,
+          "failedComparisons": 0,
+          "skippedComparisons": 2,
+          "budgetExcludedComparisons": 2,
+          "hasEvaluatedEvidence": true,
+          "budgetReservedCount": 0
+        },
+        "9255c760-4cea-4d74-90fd-86f6b7e9aa1e": {
+          "claimId": "9255c760-4cea-4d74-90fd-86f6b7e9aa1e",
+          "eligibleCandidates": 6,
+          "scheduledComparisons": 4,
+          "completedComparisons": 4,
+          "failedComparisons": 0,
+          "skippedComparisons": 2,
+          "budgetExcludedComparisons": 2,
+          "hasEvaluatedEvidence": true,
+          "budgetReservedCount": 0
+        }
+      }
+    },
+    "statementFraming": {
+      "id": "d99b2723-8c4c-4d00-b111-d8133ea7d3ca",
+      "statement": "The Hubble Space Telescope was launched in April 1990 aboard the Space Shuttle Discovery.",
+      "proposedFraming": "ACCURATELY_FRAMED",
+      "materialImplication": "The statement provides a factual summary of the launch date and vehicle for the Hubble Space Telescope.",
+      "evidenceOutcome": "NO_OMISSION_OBSERVED",
+      "supportingSourceIds": [
+        "061f2f91-4570-49e2-bce5-488db0ab362f",
+        "4f9b93b9-3e09-4077-be52-8e8557dcd68a",
+        "bf4c1bf4-0e73-4740-8d7f-0492dfdc0b70",
+        "665a9a46-bdc8-458a-9c2e-becfa617b7fc",
+        "f2f4b357-0b4b-43c3-91ea-f57464ee72dd"
+      ],
+      "contextualSourceIds": [
+        "943d1ce2-552c-4e6e-a83e-c5766dad120a",
+        "f2f4b357-0b4b-43c3-91ea-f57464ee72dd"
+      ],
+      "verifiedSpans": [],
+      "framingClassification": "ACCURATELY_FRAMED",
+      "explanation": "The statement is a straightforward, factually accurate summary of the Hubble Space Telescope's launch date and the vehicle used. It does not omit material context that would change the reader's understanding of these specific facts. (within evaluated sample of contextual evidence).",
+      "isVerified": false,
+      "semanticSupportVerified": false,
+      "contextualCoverageStatus": "ADEQUATE",
+      "contextualConflictDetected": false
+    },
+    "hasSufficientEvidence": true,
+    "persisted": false,
+    "persistenceStatus": "TRANSIENT_NON_PERSISTED",
+    "accessToken": "06ed7018221d480081a1d471912bcf2ee617f1f93190476ca24a339ccd8ba87e"
+  }
+}

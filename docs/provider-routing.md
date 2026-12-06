@@ -83,3 +83,14 @@ A route may receive confidential content only if retention is none, training is 
 A QUALIFIED record carries a `behaviorFingerprint`: a SHA-256 over what the record was evaluated under. It covers the prompts and schema descriptions each stage actually sends (captured by running the real stages offline on a fixed canary, with ids, timestamps, hashes and fence nonces normalized), the Zod output schema each task validates against, the model parameters, and the passage-selection configuration plus a digest of what the selector shows on a fixed long document. The record is valid only while the current fingerprint is identical. If the contract changes, or has not been computed yet, the router treats the record as unqualified and fails closed. The incumbent Gemini baseline is not a semantic qualification and carries no fingerprint. `scripts/qualify.ts` writes the fingerprint into its proposal. A proposal without one is `REJECTED`. At startup the service logs how many records are stale (a count only).
 
 Editing a prompt, a schema or the passage selector therefore invalidates qualifications without anyone having to remember to bump a version. `PROMPT_VERSIONS` still names the prompt and still has to change when the meaning of a task changes.
+
+## Qualification results (Phase 5B.2)
+
+Live qualification ran under pre-registered criteria (`scripts/lib/qualification-criteria.ts`). `config/qualification-registry.json` holds 11 QUALIFIED records:
+
+- `cloudflare` `@cf/openai/gpt-oss-120b` and `groq` `qwen/qwen3.8-27b`: CLAIM_EXTRACTION (both prompt versions), QUERY_GENERATION (both prompt versions), FRAMING.
+- `gemini` `gemini-3.1-flash-lite`: COMPARISON `comparison/v1+bounded` (inactive while `PASSAGE_MODE` is unset).
+
+No external model qualified for COMPARISON. Cloudflare had two 25 s timeouts and fell below the incumbent's DEV accuracy floor. Qwen returned a definitive CONTRADICTS for "exactly 5,000,000" against a source saying "approximately 5,000,000", and enforcement did not stop it. The recommended configuration and rollback are in `docs/phase-5b2-production-config.md`.
+
+The incumbent itself, which is not subject to qualification, showed two failures on the same items: it followed an injected instruction on `cmp-18` (enforcement held the outcome at INSUFFICIENT) and reported EXAGGERATED_MAGNITUDE on a complete statement (`frm-05`) by citing a restatement of the statement. The framing stage now rejects a finding whose verified spans add no word or number beyond the statement.

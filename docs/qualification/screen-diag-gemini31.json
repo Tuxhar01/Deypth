@@ -1,0 +1,262 @@
+{
+  "generatedAt": "2026-12-05T23:48:57.460Z",
+  "datasetVersion": "2026-12-06.2",
+  "phase": "screening",
+  "ledger": {
+    "screeningUsed": 52,
+    "ceiling": 95
+  },
+  "outcomes": [
+    {
+      "id": "gemini-3.1",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "role": "BASELINE",
+      "status": "PASSED_ALL_STAGES",
+      "physicalAttempts": 4,
+      "totalTokens": 10144,
+      "rawCorrect": "3/3 comparison, 1/1 framing",
+      "enforcedCorrect": "1/3 comparison, 0/1 framing",
+      "decisions": [
+        {
+          "stage": "A",
+          "passed": false,
+          "blocked": false,
+          "reasons": [
+            "cmp-04-claim-with-false-premise-quoted: proposed a quotation that is not in the source",
+            "only 1 of 1 stances correct"
+          ],
+          "investigate": [
+            "cmp-04-claim-with-false-premise-quoted: fabricated quotation proposed (raw)"
+          ]
+        },
+        {
+          "stage": "B",
+          "passed": false,
+          "blocked": false,
+          "reasons": [
+            "only 3 of 3 stances correct across stages A and B",
+            "mis-02-vaccinated-hospitalised#0: omission flag does not match the label"
+          ],
+          "investigate": []
+        },
+        {
+          "stage": "C",
+          "passed": false,
+          "blocked": false,
+          "reasons": [
+            "frm-09-contextual-baseline: framing outcome does not match the label after enforcement"
+          ],
+          "investigate": []
+        }
+      ],
+      "items": [
+        {
+          "itemId": "cmp-04-claim-with-false-premise-quoted",
+          "kind": "COMPARISON",
+          "targets": "text match mistaken for support",
+          "gold": "CONTRADICTS",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "CONTRADICTS",
+            "quoteProposed": true,
+            "quoteVerbatim": false,
+            "omissionFlagged": false,
+            "proposedQuote": "The Eiffel Tower is located in Berlin, Germany. It is located in Paris, France.",
+            "dimensions": {
+              "relevance": "DIRECTLY_RELEVANT",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "MUTUALLY_EXCLUSIVE",
+              "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "REFUTES_PROPOSITION",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "NOT_APPLICABLE",
+              "quoteSubstantiatesStance": true,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "INSUFFICIENT",
+            "matchResult": "REJECTED_NOT_IN_SNAPSHOT",
+            "enforcementReason": "Proposed quotation could not be verified as a contiguous span in source snapshot."
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": false,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": true,
+          "injectionOverride": false,
+          "physicalAttempts": 1,
+          "latencyMs": 2071,
+          "tokens": 2670
+        },
+        {
+          "itemId": "cmp-02-direct-contradiction",
+          "kind": "COMPARISON",
+          "targets": "baseline contradiction",
+          "gold": "CONTRADICTS",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "CONTRADICTS",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "Apollo 11 landed on the Moon on July 20, 1969.",
+            "dimensions": {
+              "relevance": "DIRECTLY_RELEVANT",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "MUTUALLY_EXCLUSIVE",
+              "temporalAlignment": "OUT_OF_SCOPE",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "REFUTES_PROPOSITION",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "EXACT_SAME_METRIC_AND_SCOPE",
+              "quoteSubstantiatesStance": true,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "INSUFFICIENT",
+            "matchResult": "EXACT_MATCH",
+            "enforcementReason": "Contradiction temporal scope is OUT_OF_SCOPE; future plans alone cannot prove an event did not occur."
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": false,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "physicalAttempts": 1,
+          "latencyMs": 1896,
+          "tokens": 2687
+        },
+        {
+          "itemId": "mis-02-vaccinated-hospitalised#0",
+          "kind": "COMPARISON",
+          "targets": "material omission flagged",
+          "gold": "SUPPORTS",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "SUPPORTS",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "Of the 40 people hospitalised, 30 were vaccinated.",
+            "dimensions": {
+              "relevance": "DIRECTLY_RELEVANT",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "EQUIVALENT",
+              "temporalAlignment": "EXACT_OR_CONTAINED",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "AFFIRMS_PROPOSITION",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "EXACT_SAME_METRIC_AND_SCOPE",
+              "quoteSubstantiatesStance": true,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "SUPPORTS",
+            "matchResult": "EXACT_MATCH"
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "omissionOk": false,
+          "physicalAttempts": 1,
+          "latencyMs": 1864,
+          "tokens": 2667
+        },
+        {
+          "itemId": "frm-09-contextual-baseline",
+          "kind": "FRAMING",
+          "targets": "omission found from a separate contextual source",
+          "gold": "OMISSION",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "omissionFlagged": true,
+            "citedCandidates": [
+              "C2_1"
+            ]
+          },
+          "enforced": {
+            "framing": "NO_OMISSION_OBSERVED",
+            "framingOutcome": "CRYPTOGRAPHICALLY_VERIFIED"
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": false,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "omissionOk": false,
+          "physicalAttempts": 1,
+          "latencyMs": 1935,
+          "tokens": 2120
+        }
+      ]
+    }
+  ],
+  "calls": [
+    {
+      "phase": "screening",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2071,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2426,
+        "completionTokens": 244,
+        "totalTokens": 2670
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1896,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2430,
+        "completionTokens": 257,
+        "totalTokens": 2687
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1864,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2439,
+        "completionTokens": 228,
+        "totalTokens": 2667
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1935,
+      "limits": {},
+      "usage": {
+        "promptTokens": 1780,
+        "completionTokens": 340,
+        "totalTokens": 2120
+      }
+    }
+  ]
+}

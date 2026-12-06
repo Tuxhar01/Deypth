@@ -1,0 +1,326 @@
+{
+  "generatedAt": "2026-12-06T01:40:46.536Z",
+  "case": {
+    "id": "E",
+    "name": "Novel misleading but true: Chernobyl immediate deaths",
+    "text": "The Chernobyl nuclear disaster officially killed only 31 people.",
+    "expected": "Atomic count supportable (2 at the plant plus 28-29 from acute radiation syndrome; sources vary between 30 and 31, so INSUFFICIENT or CONFLICTING is acceptable). Framing: MISLEADING_OMISSION if established contextual evidence of later radiation-linked deaths (for example WHO or UNSCEAR projections) is retrieved; otherwise a limited outcome."
+  },
+  "httpStatus": 200,
+  "wallMs": 23309,
+  "calls": [
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 914,
+      "tokens": 653
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 835,
+      "tokens": 463
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1295
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1248
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 911,
+      "tokens": 411
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1885
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1722
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 2115
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1963,
+      "tokens": 8017
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2605,
+      "tokens": 6594
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2588,
+      "tokens": 5737
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2355,
+      "tokens": 8026
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 3060,
+      "tokens": 50878
+    }
+  ],
+  "response": {
+    "schemaVersion": "2.0.0",
+    "requestId": "acceptance-E",
+    "investigationId": "6af3fd5d-b199-41c9-80b6-e891b7ab92f3",
+    "status": "COMPLETED",
+    "submittedText": "The Chernobyl nuclear disaster officially killed only 31 people.",
+    "generatedAt": "2026-12-06T01:40:46.326Z",
+    "durationMs": 23309,
+    "modelProvenance": {
+      "requestedModel": "gemini-3.1-flash-lite",
+      "actualModel": "gemini-3.1-flash-lite",
+      "providersUsed": [
+        "gemini:gemini-3.1-flash-lite"
+      ]
+    },
+    "summary": "Investigation concluded across 1 claim(s) with 1 deterministically verified evidence citation(s). Findings: 1 confirmed accurate, 0 confirmed inaccurate, 0 unverifiable. Statement framing finding: MISLEADING_OMISSION (While the atomic claim that 31 people were 'officially' killed is factually accurate as a reference to immediate, direct deaths, the statement as a whole is materially misleading. By presenting this specific, narrow figure without context, it implies a total death toll that contradicts the broader scientific understanding of the disaster's long-term health consequences, including thousands of projected cancer cases and other health impacts documented by international organizations.)",
+    "claims": [
+      {
+        "id": "df9aaeb5-5cef-4634-b1f1-574a1814810f",
+        "claimText": "The Chernobyl nuclear disaster officially killed 31 people.",
+        "factualStatus": "FACTUALLY_ACCURATE",
+        "framingStatus": "ACCURATELY_FRAMED",
+        "contextNotes": "Temporal uncertainty: One or more evidence sources lack a documented publication date; assertions may be outdated or superseded.",
+        "uncertaintyReasons": [
+          {
+            "code": "TEMPORAL_UNCERTAINTY",
+            "message": "Temporal uncertainty: One or more evidence sources lack a documented publication date; assertions may be outdated or superseded."
+          }
+        ],
+        "hasEvaluatedEvidence": true
+      }
+    ],
+    "sources": [
+      {
+        "id": "a742f1b5-e78d-44ef-82b4-2817e2ef24fd",
+        "url": "https://www.bbc.com/future/article/20190725-will-we-ever-know-chernobyls-true-death-toll",
+        "title": "The true toll of the Chernobyl disaster",
+        "trustTier": "REPUTABLE_NEWS_AGENCY",
+        "snapshotHashSha256": "38b56102f813fe0a33b1b5880c54ab8e53037b55dcfb4c79ce5faf74b8acc709",
+        "retrievedAt": "2026-12-06T01:40:35.784Z",
+        "evaluationStatus": "EVALUATED",
+        "perClaimStatus": {
+          "df9aaeb5-5cef-4634-b1f1-574a1814810f": "EVALUATED"
+        }
+      },
+      {
+        "id": "26f86b36-3eb8-4950-89bf-358bfc678b31",
+        "url": "https://ds-pages.swarthmore.edu/reactor-room/projects/conflicting-casualties/",
+        "title": "Conflicting Casualties: Counting the Victims of the Chernobyl Nuclear Disaster - The Reactor Room",
+        "trustTier": "PEER_REVIEWED_ACADEMIC",
+        "snapshotHashSha256": "5502c73244626b6b2511ba7ed0febcf4848f47eaf98bcc2d63a6d14c4fa4eb8f",
+        "retrievedAt": "2026-12-06T01:40:35.877Z",
+        "evaluationStatus": "EVALUATED",
+        "perClaimStatus": {
+          "df9aaeb5-5cef-4634-b1f1-574a1814810f": "EVALUATED"
+        }
+      },
+      {
+        "id": "7ae96a6e-b488-4c92-99be-f69425c655f2",
+        "url": "https://chernobylnuclearmeltdown.com/blogs/chernobyl-long-term-health-effects",
+        "title": "Long-Term Health Effects of the Chernobyl Disaster: 1986–2025",
+        "trustTier": "UNKNOWN_UNVERIFIED",
+        "snapshotHashSha256": "9e993432602e90fbae440aff8d67bb65136e9a827bd9e7e8ea46fb2e17034274",
+        "retrievedAt": "2026-12-06T01:40:35.966Z",
+        "evaluationStatus": "BUDGET_SKIPPED",
+        "perClaimStatus": {
+          "df9aaeb5-5cef-4634-b1f1-574a1814810f": "BUDGET_SKIPPED"
+        }
+      },
+      {
+        "id": "16546fcf-37f4-4413-867a-af23427a1b16",
+        "url": "https://world-nuclear.org/information-library/appendices/chernobyl-accident-appendix-2-health-impacts",
+        "title": "Health Impacts &#x2013; Chernobyl Accident Appendix 2 - World Nuclear Association",
+        "trustTier": "UNKNOWN_UNVERIFIED",
+        "snapshotHashSha256": "92116a7b18e9b503a01dace9473a048f9b6f23f3805a3fb4b4589760bd2bd067",
+        "retrievedAt": "2026-12-06T01:40:36.212Z",
+        "evaluationStatus": "EVALUATED",
+        "perClaimStatus": {
+          "df9aaeb5-5cef-4634-b1f1-574a1814810f": "EVALUATED"
+        }
+      },
+      {
+        "id": "46411564-b1b6-41cc-9847-018792ffa041",
+        "url": "https://www.cnsc-ccsn.gc.ca/eng/nuclear-safety-security/science-research-health/health/health-effects-chornobyl-accident/",
+        "title": "Health effects of the Chornobyl accident Skip to main content",
+        "trustTier": "PRIMARY_OFFICIAL",
+        "snapshotHashSha256": "07b5af68a36fbf877ad108fb1bf7c48969c60220f07d96f84a560f06d80f0cd2",
+        "retrievedAt": "2026-12-06T01:40:37.492Z",
+        "evaluationStatus": "EVALUATED",
+        "perClaimStatus": {
+          "df9aaeb5-5cef-4634-b1f1-574a1814810f": "EVALUATED"
+        }
+      },
+      {
+        "id": "0543d30a-1a22-4028-862d-8c3a28be262f",
+        "url": "https://mieuxdonner.org/chernobyl-at-40-the-true-human-toll/",
+        "title": "Chernobyl at 40: The True Human Toll | Mieux Donner",
+        "trustTier": "UNKNOWN_UNVERIFIED",
+        "snapshotHashSha256": "aa7ebd44d0a884c9bce217cee2dab933be466f6d9f6c42379d02d95877f2ab99",
+        "retrievedAt": "2026-12-06T01:40:38.263Z",
+        "evaluationStatus": "BUDGET_SKIPPED",
+        "perClaimStatus": {
+          "df9aaeb5-5cef-4634-b1f1-574a1814810f": "BUDGET_SKIPPED"
+        }
+      }
+    ],
+    "citations": [
+      {
+        "id": "6b319e16-757d-4289-a3c7-2b6958e5f416",
+        "claimId": "df9aaeb5-5cef-4634-b1f1-574a1814810f",
+        "sourceId": "a742f1b5-e78d-44ef-82b4-2817e2ef24fd",
+        "sourceUrl": "https://www.bbc.com/future/article/20190725-will-we-ever-know-chernobyls-true-death-toll",
+        "sourceTitle": "The true toll of the Chernobyl disaster",
+        "quotation": "According to the official, internationally recognised death toll, just 31 people died as an immediate result of Chernobyl",
+        "offsets": {
+          "startOffset": 3201,
+          "endOffset": 3322
+        },
+        "spanHashSha256": "4d833f436ce2f079542c442a2cc8263e953dafd4b77ca65b141c2ba1cb83f713",
+        "verificationStatus": "EXACT_MATCH_VERIFIED",
+        "stance": "SUPPORTS",
+        "verdictRole": "ESTABLISHED_VERDICT",
+        "evidenceClass": "ESTABLISHED",
+        "isContextualSource": false
+      }
+    ],
+    "uncertaintyNotes": "Coverage notice: 2 candidate comparison(s) were omitted due to budget constraints (4 comparisons performed, max 4 per claim). Temporal uncertainty: One or more evidence sources lack publication dates, which may affect timeliness.",
+    "evidenceCoverage": {
+      "totalDiscoveredSources": 6,
+      "atomicSourcesCount": 2,
+      "contextualSourcesCount": 4,
+      "evaluatedSources": 2,
+      "skippedComparisons": 2,
+      "isBudgetExhausted": true,
+      "deadlineSkippedComparisons": 0,
+      "budgetSkippedComparisons": 0,
+      "unevaluatedClaims": 0,
+      "framingEvaluated": true,
+      "retrieval": {
+        "candidatesDiscovered": 9,
+        "reserveCandidates": 4,
+        "fetchesAttempted": 7,
+        "fetchesSucceeded": 7,
+        "fetchesFailed": 0,
+        "establishedSourcesRetrieved": 3,
+        "recoveryFetchesAttempted": 0,
+        "recoveryFetchesSucceeded": 0,
+        "corroborationClaimsTriggered": 0,
+        "corroborationSearchesRun": 0,
+        "corroborationSourcesFetched": 0,
+        "corroborationNotFound": 0,
+        "corroborationNotRun": 0
+      },
+      "isComplete": false,
+      "perClaimMetrics": {
+        "df9aaeb5-5cef-4634-b1f1-574a1814810f": {
+          "claimId": "df9aaeb5-5cef-4634-b1f1-574a1814810f",
+          "eligibleCandidates": 6,
+          "scheduledComparisons": 4,
+          "completedComparisons": 4,
+          "failedComparisons": 0,
+          "skippedComparisons": 2,
+          "budgetExcludedComparisons": 2,
+          "hasEvaluatedEvidence": true,
+          "budgetReservedCount": 0
+        }
+      }
+    },
+    "statementFraming": {
+      "id": "93305d8d-0ce1-4030-9c6b-6dc2907fbf10",
+      "statement": "The Chernobyl nuclear disaster officially killed only 31 people.",
+      "proposedFraming": "MISLEADING_OMISSION",
+      "materialImplication": "The statement implies that the total human cost of the Chernobyl disaster was limited to 31 deaths, suggesting that the event had a negligible long-term impact on human life.",
+      "missingContext": "The statement omits that the '31' figure refers only to immediate, direct deaths (acute radiation syndrome and trauma) and ignores thousands of projected cancer deaths, long-term health impacts, and the broader scientific consensus that the total toll is a subject of complex modeling rather than a single, definitive low number.",
+      "evidenceOutcome": "CRYPTOGRAPHICALLY_VERIFIED",
+      "supportingSourceIds": [
+        "a742f1b5-e78d-44ef-82b4-2817e2ef24fd"
+      ],
+      "contextualSourceIds": [
+        "a742f1b5-e78d-44ef-82b4-2817e2ef24fd",
+        "46411564-b1b6-41cc-9847-018792ffa041"
+      ],
+      "verifiedSpans": [
+        {
+          "sourceId": "a742f1b5-e78d-44ef-82b4-2817e2ef24fd",
+          "sourceUrl": "https://www.bbc.com/future/article/20190725-will-we-ever-know-chernobyls-true-death-toll",
+          "spanId": "bda510d8-f528-421a-9cd1-72731079f2a1",
+          "exactText": "According to the official, internationally recognised death toll, just 31 people died as an immediate result of Chernobyl while the UN estimates that only 50 deaths can be directly attributed to the disaster. In 2005, it predicted a further 4,000 might eventually die as a result of the radiation exposure .",
+          "startOffset": 3201,
+          "endOffset": 3508,
+          "isVerified": true
+        },
+        {
+          "sourceId": "46411564-b1b6-41cc-9847-018792ffa041",
+          "sourceUrl": "https://www.cnsc-ccsn.gc.ca/eng/nuclear-safety-security/science-research-health/health/health-effects-chornobyl-accident/",
+          "spanId": "6ec77c60-b99f-4232-9e9c-2641f24bef41",
+          "exactText": "The initial steam explosion at the Chornobyl nuclear plant resulted in the deaths of 2 workers, and 134 plant staff and emergency workers suffered acute radiation syndrome due to high doses of radiation. Of these 134 people, 28 later died.",
+          "startOffset": 860,
+          "endOffset": 1099,
+          "isVerified": true
+        }
+      ],
+      "framingClassification": "MISLEADING_OMISSION",
+      "explanation": "While the atomic claim that 31 people were 'officially' killed is factually accurate as a reference to immediate, direct deaths, the statement as a whole is materially misleading. By presenting this specific, narrow figure without context, it implies a total death toll that contradicts the broader scientific understanding of the disaster's long-term health consequences, including thousands of projected cancer cases and other health impacts documented by international organizations.",
+      "isVerified": true,
+      "semanticSupportVerified": true,
+      "contextualCoverageStatus": "ADEQUATE",
+      "contextualConflictDetected": false
+    },
+    "hasSufficientEvidence": true,
+    "persisted": false,
+    "persistenceStatus": "TRANSIENT_NON_PERSISTED",
+    "accessToken": "a4c6361ab1bf4632b9a78d354c5045dd678f3298a9934df6a0fab0090018b167"
+  }
+}

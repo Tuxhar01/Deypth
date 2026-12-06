@@ -1024,3 +1024,37 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
     expect(clipboardText).toContain('not an exhaustive guarantee of complete framing');
   });
 });
+
+describe('Phase 5B.2: model provenance agrees between UI and clipboard', () => {
+  const mixed: InvestigationResponse = InvestigationResponseSchema.parse({
+    ...mockCompletedResponse,
+    modelProvenance: {
+      requestedModel: 'gemini-3.1-flash-lite',
+      actualModel: 'gemini-3.1-flash-lite',
+      providersUsed: ['cloudflare:@cf/openai/gpt-oss-120b', 'gemini:gemini-3.1-flash-lite'],
+    },
+  });
+
+  it('lists every provider when a fallback served part of the report', () => {
+    const label =
+      'cloudflare:@cf/openai/gpt-oss-120b, gemini:gemini-3.1-flash-lite (fallback routing used)';
+    expect(formatInvestigationSummaryText(mixed)).toContain(`Model: ${label}`);
+    const html = renderToString(
+      React.createElement(InvestigationSummary, { response: mixed, onReset: () => undefined }),
+    );
+    expect(html).toContain('cloudflare:@cf/openai/gpt-oss-120b');
+    expect(html).toContain('fallback routing used');
+  });
+
+  it('shows only the primary model when it alone served the report', () => {
+    const primaryOnly = InvestigationResponseSchema.parse({
+      ...mockCompletedResponse,
+      modelProvenance: {
+        ...mockCompletedResponse.modelProvenance,
+        providersUsed: ['gemini:gemini-3.1-flash-lite'],
+      },
+    });
+    expect(formatInvestigationSummaryText(primaryOnly)).toContain('Model: gemini-3.1-flash-lite\n');
+    expect(formatInvestigationSummaryText(mockCompletedResponse)).not.toContain('fallback');
+  });
+});

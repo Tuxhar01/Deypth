@@ -17,6 +17,9 @@ export interface CaseResult {
   establishedSourceExpected?: boolean;
   latencyMs: number;
   physicalAttempts: number;
+  /** Framing evidence outcome code from the report (for example QUOTE_NOT_IN_SNAPSHOT). */
+  framingOutcome?: string;
+  framingClassification?: string;
   /** Rough token estimate for the run (prompt characters over 3.5 plus a completion allowance). */
   estimatedTokens: number;
 }
@@ -204,6 +207,10 @@ export interface ComparisonResult {
   quoteInSource?: boolean;
   /** The output was valid for the comparison schema. */
   schemaValid: boolean;
+  /** The system's quotation verification result (EXACT_MATCH, NORMALIZED_MATCH, REJECTED_NOT_IN_SNAPSHOT, ...). */
+  matchResult?: string;
+  /** Why deterministic enforcement changed the stance, when it did. */
+  enforcementReason?: string;
 }
 
 export interface ComparisonMetrics {

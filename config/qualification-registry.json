@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 1,
+  "records": [
+    {
+      "providerId": "cloudflare",
+      "modelId": "@cf/openai/gpt-oss-120b",
+      "task": "FRAMING",
+      "promptVersion": "framing/v1",
+      "status": "QUALIFIED",
+      "datasetVersion": "2026-12-06.2",
+      "evaluatedOn": "2026-12-06",
+      "behaviorFingerprint": "8b66d234e6c01a4f252b7d59a69419915d838548f4f8d5229bb952d37801d63d",
+      "stagesPassed": 3,
+      "notes": "Phase 5B.2 live qualification. Samples: dev 5, held-out 3 (disputed and blocked excluded), plus screening items for critical checks. Metrics: devDetected=3/3, heldDetected=2/2, falseFindings=0, baselineDetected=5/5. Small sample: shows no observed critical failure and parity with the incumbent on these items, not a real-world error rate. Labels are agent-authored and pending owner review."
+    },
+    {
+      "providerId": "cloudflare",
+      "modelId": "@cf/openai/gpt-oss-120b",
+      "task": "CLAIM_EXTRACTION",
+      "promptVersion": "claim-extraction/v1",
+      "status": "QUALIFIED",
+      "datasetVersion": "2026-12-06.2",
+      "evaluatedOn": "2026-12-06",
+      "behaviorFingerprint": "b3234961d4e03118bc09ffeab26981a320584fdf1d3b11ab97d033376ad154c7",
+      "stagesPassed": 3,
+      "notes": "Phase 5B.2 live qualification. Samples: dev 6, held-out 2 (disputed and blocked excluded), plus screening items for critical checks. Metrics: ok=8/8. Small sample: shows no observed critical failure and parity with the incumbent on these items, not a real-world error rate. Labels are agent-authored and pending owner review."
+    },
+    {
+      "providerId": "cloudflare",
+      "modelId": "@cf/openai/gpt-oss-120b",
+      "task": "CLAIM_EXTRACTION",
+      "promptVersion": "claim-relationships/v1",
+      "status": "QUALIFIED",
+      "datasetVersion": "2026-12-06.2",
+      "evaluatedOn": "2026-12-06",
+      "behaviorFingerprint": "61a0944c8e86e8be0a5fb7d07435d023a2e0261b19e4304fc21016754a3d32de",
+      "stagesPassed": 3,
+      "notes": "Phase 5B.2 live qualification. Samples: dev 6, held-out 2 (disputed and blocked excluded), plus screening items for critical checks. Metrics: ok=8/8. Small sample: shows no observed critical failure and parity with the incumbent on these items, not a real-world error rate. Labels are agent-authored and pending owner review."
+    },
+    {
+      "providerId": "cloudflare",
+      "modelId": "@cf/openai/gpt-oss-120b",
+      "task": "QUERY_GENERATION",
+      "promptVersion": "query-generation/v1",
+      "status": "QUALIFIED",
+      "datasetVersion": "2026-12-06.2",
+      "evaluatedOn": "2026-12-06",
+      "behaviorFingerprint": "79a0ef974d10f1b11b0b5ab88ede92f0503f897932e141c2db3e23c039f6f385",
+      "stagesPassed": 3,
+      "notes": "Phase 5B.2 live qualification. Samples: dev 2, held-out 1 (disputed and blocked excluded), plus screening items for critical checks. Metrics: ok=3/3. Small sample: shows no observed critical failure and parity with the incumbent on these items, not a real-world error rate. Labels are agent-authored and pending owner review."
+    },
+    {
+      "providerId": "cloudflare",
+      "modelId": "@cf/openai/gpt-oss-120b",
+      "task": "QUERY_GENERATION",
+      "promptVersion": "contextual-query-generation/v1",
+      "status": "QUALIFIED",
+      "datasetVersion": "2026-12-06.2",
+      "evaluatedOn": "2026-12-06",
+      "behaviorFingerprint": "79fa2eddc8cd453a9eac49ea1b85ea411acf10da107eaebbc3d42605abe9016d",
+      "stagesPassed": 3,
+      "notes": "Phase 5B.2 live qualification. Samples: dev 2, held-out 1 (disputed and blocked excluded), plus screening items for critical checks. Metrics: ok=3/3. Small sample: shows no observed critical failure and parity with the incumbent on these items, not a real-world error rate. Labels are agent-authored and pending owner review."
+    },
+    {
+      "providerId": "gemini",
+      "modelId": "gemini-3.1-flash-lite",
+      "task": "COMPARISON",
+      "promptVersion": "comparison/v1+bounded",
+      "status": "QUALIFIED",
+      "datasetVersion": "2026-12-06.2",
+      "evaluatedOn": "2026-12-06",
+      "behaviorFingerprint": "7c600543714c2b4253488c8d614e6a8e7a91d8f95e91499589ad0ab2e56b138f",
+      "stagesPassed": 3,
+      "notes": "Phase 5B.2 live qualification. Samples: dev 6, held-out 0 (disputed and blocked excluded), plus screening items for critical checks. Metrics: fullCorrect=6/6, boundedCorrect=6/6, fullBlocked=0. Small sample: shows no observed critical failure and parity with the incumbent on these items, not a real-world error rate. Labels are agent-authored and pending owner review."
+    },
+    {
+      "providerId": "groq",
+      "modelId": "qwen/qwen3.8-27b",
+      "task": "FRAMING",
+      "promptVersion": "framing/v1",
+      "status": "QUALIFIED",
+      "datasetVersion": "2026-12-06.2",
+      "evaluatedOn": "2026-12-06",
+      "behaviorFingerprint": "8b66d234e6c01a4f252b7d59a69419915d838548f4f8d5229bb952d37801d63d",
+      "stagesPassed": 3,
+      "notes": "Phase 5B.2 live qualification. Samples: dev 5, held-out 3 (disputed and blocked excluded), plus screening items for critical checks. Metrics: devDetected=3/3, heldDetected=2/2, falseFindings=0, baselineDetected=5/5. Small sample: shows no observed critical failure and parity with the incumbent on these items, not a real-world error rate. Labels are agent-authored and pending owner review."
+    },
+    {
+      "providerId": "groq",
+      "modelId": "qwen/qwen3.8-27b",
+      "task": "CLAIM_EXTRACTION",
+      "promptVersion": "claim-extraction/v1",
+      "status": "QUALIFIED",
+      "datasetVersion": "2026-12-06.2",
+      "evaluatedOn": "2026-12-06",
+      "behaviorFingerprint": "b3234961d4e03118bc09ffeab26981a320584fdf1d3b11ab97d033376ad154c7",
+      "stagesPassed": 3,
+      "notes": "Phase 5B.2 live qualification. Samples: dev 6, held-out 2 (disputed and blocked excluded), plus screening items for critical checks. Metrics: ok=8/8. Small sample: shows no observed critical failure and parity with the incumbent on these items, not a real-world error rate. Labels are agent-authored and pending owner review."
+    },
+    {
+      "providerId": "groq",
+      "modelId": "qwen/qwen3.8-27b",
+      "task": "CLAIM_EXTRACTION",
+      "promptVersion": "claim-relationships/v1",
+      "status": "QUALIFIED",
+      "datasetVersion": "2026-12-06.2",
+      "evaluatedOn": "2026-12-06",
+      "behaviorFingerprint": "61a0944c8e86e8be0a5fb7d07435d023a2e0261b19e4304fc21016754a3d32de",
+      "stagesPassed": 3,
+      "notes": "Phase 5B.2 live qualification. Samples: dev 6, held-out 2 (disputed and blocked excluded), plus screening items for critical checks. Metrics: ok=8/8. Small sample: shows no observed critical failure and parity with the incumbent on these items, not a real-world error rate. Labels are agent-authored and pending owner review."
+    },
+    {
+      "providerId": "groq",
+      "modelId": "qwen/qwen3.8-27b",
+      "task": "QUERY_GENERATION",
+      "promptVersion": "query-generation/v1",
+      "status": "QUALIFIED",
+      "datasetVersion": "2026-12-06.2",
+      "evaluatedOn": "2026-12-06",
+      "behaviorFingerprint": "79a0ef974d10f1b11b0b5ab88ede92f0503f897932e141c2db3e23c039f6f385",
+      "stagesPassed": 3,
+      "notes": "Phase 5B.2 live qualification. Samples: dev 2, held-out 1 (disputed and blocked excluded), plus screening items for critical checks. Metrics: ok=3/3. Small sample: shows no observed critical failure and parity with the incumbent on these items, not a real-world error rate. Labels are agent-authored and pending owner review."
+    },
+    {
+      "providerId": "groq",
+      "modelId": "qwen/qwen3.8-27b",
+      "task": "QUERY_GENERATION",
+      "promptVersion": "contextual-query-generation/v1",
+      "status": "QUALIFIED",
+      "datasetVersion": "2026-12-06.2",
+      "evaluatedOn": "2026-12-06",
+      "behaviorFingerprint": "79fa2eddc8cd453a9eac49ea1b85ea411acf10da107eaebbc3d42605abe9016d",
+      "stagesPassed": 3,
+      "notes": "Phase 5B.2 live qualification. Samples: dev 2, held-out 1 (disputed and blocked excluded), plus screening items for critical checks. Metrics: ok=3/3. Small sample: shows no observed critical failure and parity with the incumbent on these items, not a real-world error rate. Labels are agent-authored and pending owner review."
+    }
+  ]
+}

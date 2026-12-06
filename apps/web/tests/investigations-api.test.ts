@@ -21,6 +21,8 @@ import {
   resetConcurrencyForTesting,
   tryAcquireConcurrencySlot,
 } from '../src/lib/investigation-service';
+import { formatInvestigationSummaryText } from '../src/components/InvestigationSummary';
+import { CITATION_ROLE_META, citationStanceLabel } from '../src/lib/citation-roles';
 
 function createMockPipeline(
   options: {
@@ -305,6 +307,30 @@ describe('POST /api/investigations Endpoint Suite', () => {
     expect(cit.offsets.endOffset).toBeGreaterThan(cit.offsets.startOffset);
     expect(cit.spanHashSha256).toMatch(/^[a-f0-9]{64}$/i);
     expect(cit.verificationStatus).toBe('EXACT_MATCH_VERIFIED');
+  });
+
+  it('10b. Citation stance and verdict role agree between API response and clipboard text', async () => {
+    const pipeline = createMockPipeline({ shouldSupport: true });
+    const payload = JSON.stringify({
+      text: 'The James Webb Space Telescope launched on December 25, 2021.',
+    });
+    const res = await executeInvestigationRequest(payload, 'application/json', 'req-test-10b', {
+      pipeline,
+    });
+    expect(res.status).toBe(200);
+    const body = res.body as InvestigationResponse;
+    expect(InvestigationResponseSchema.safeParse(body).success).toBe(true);
+    const cit = body.citations[0]!;
+    // A single established (primary official) supporting source decides the claim.
+    expect(cit.stance).toBe('SUPPORTS');
+    expect(cit.evidenceClass).toBe('ESTABLISHED');
+    expect(cit.verdictRole).toBe('ESTABLISHED_VERDICT');
+
+    const text = formatInvestigationSummaryText(body);
+    expect(text).toContain(
+      `Citation #1 (claim #1): ${citationStanceLabel(cit)}; ${CITATION_ROLE_META.ESTABLISHED_VERDICT.label}`,
+    );
+    expect(text).not.toContain('Role not recorded');
   });
 
   it('11. Excludes unverified quotations, raw snapshot text, and secrets from response', async () => {

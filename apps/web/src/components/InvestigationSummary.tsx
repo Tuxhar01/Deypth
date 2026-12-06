@@ -1,5 +1,6 @@
 'use client';
 
+import { CITATION_ROLE_META, citationStanceLabel } from '../lib/citation-roles';
 import React, { useState } from 'react';
 import type { InvestigationResponse } from '../lib/api-types';
 import {
@@ -15,6 +16,17 @@ import { SourceCard } from './SourceCard';
 export interface InvestigationSummaryProps {
   response: InvestigationResponse;
   onReset: () => void;
+}
+
+/**
+ * The models that produced this report. When routing used any model besides the primary, every
+ * provider and model that served a call is listed, so a fallback is never shown as the primary.
+ */
+export function modelProvenanceLabel(p: InvestigationResponse['modelProvenance']): string {
+  const used = p.providersUsed ?? [];
+  const onlyPrimary =
+    used.length === 0 || (used.length === 1 && used[0]!.endsWith(`:${p.actualModel}`));
+  return onlyPrimary ? p.actualModel : `${used.join(', ')} (fallback routing used)`;
 }
 
 /**
@@ -50,7 +62,7 @@ export function formatInvestigationSummaryText(response: InvestigationResponse):
     `Verified Citations: ${response.citations.length}`,
     `Evidence Sufficient: ${response.hasSufficientEvidence ? (response.evidenceCoverage?.isBudgetExhausted ? 'Yes (Partial Coverage — Budget Capped)' : 'Yes') : 'No'}`,
     `Duration: ${durationSec}s`,
-    `Model: ${response.modelProvenance.actualModel}`,
+    `Model: ${modelProvenanceLabel(response.modelProvenance)}`,
     `Summary: ${response.summary}`,
     response.statementFraming
       ? `Statement Framing: ${response.statementFraming.framingClassification} (Evidence Outcome: ${response.statementFraming.evidenceOutcome} — ${
@@ -80,6 +92,13 @@ export function formatInvestigationSummaryText(response: InvestigationResponse):
           ]
         : [],
     ),
+    ...response.citations.map((cit, idx) => {
+      const claimIdx = response.claims.findIndex((c) => c.id === cit.claimId);
+      const role = cit.verdictRole
+        ? CITATION_ROLE_META[cit.verdictRole].label
+        : 'Role not recorded';
+      return `Citation #${idx + 1} (claim #${claimIdx + 1}): ${citationStanceLabel(cit)}; ${role}`;
+    }),
     response.uncertaintyNotes ? `Uncertainty Notes: ${response.uncertaintyNotes}` : '',
     ...response.claims.flatMap((c, idx) =>
       (c.uncertaintyReasons ?? []).map(
@@ -585,7 +604,7 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
                 <strong>Duration:</strong> {`${durationSec}s`}
               </span>
               <span className="footnote-item">
-                <strong>Model:</strong> {response.modelProvenance.actualModel}
+                <strong>Model:</strong> {modelProvenanceLabel(response.modelProvenance)}
               </span>
               <span className="footnote-item">
                 <strong>Persistence:</strong> {response.persistenceStatus}

@@ -183,7 +183,7 @@ export interface PreflightEnv {
   [key: string]: string | undefined;
 }
 
-function llmAdapters(env: PreflightEnv, fetchFn: typeof fetch) {
+export function llmAdapters(env: PreflightEnv, fetchFn: typeof fetch) {
   const key = (name: string) => env[name]?.trim() || undefined;
   const cfAccount = key('CLOUDFLARE_ACCOUNT_ID');
   return {
@@ -205,6 +205,7 @@ function llmAdapters(env: PreflightEnv, fetchFn: typeof fetch) {
               apiKey: key('CLOUDFLARE_API_TOKEN'),
               model,
               fetchFn,
+              defaultMaxTokens: 4096,
             })
         : undefined,
     groq: key('GROQ_API_KEY')

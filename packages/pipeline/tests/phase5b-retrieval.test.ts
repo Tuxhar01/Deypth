@@ -10,7 +10,11 @@ import type { DiscoveredSourceCandidate } from '@ghostwriter/core';
 import { InvestigationPipeline } from '../src';
 import { framingNeedsNoModelCall } from '../src/deterministic-framing';
 import { isOfficialGovernmentHost } from '../src/policy/official-sources';
-import { buildCorroborationQuery, scheduleCandidates } from '../src/retrieval-scheduling';
+import {
+  buildCorroborationQuery,
+  corroborationQueryBase,
+  scheduleCandidates,
+} from '../src/retrieval-scheduling';
 import { classifyUrlTrustTier } from '../src/stages/source-quality-analysis';
 import { SourceDiscoveryStage } from '../src/stages/source-discovery';
 import { normalizeLinkTarget as normalizeLinkTargetForTests } from '../src/policy/evidence-policy';
@@ -133,6 +137,21 @@ describe('Phase 5B: authority-aware candidate scheduling', () => {
       'bad domain!',
     ]);
     expect(q).toBe('The Eiffel Tower is in Paris -site:wikipedia.org');
+  });
+
+  it('Phase 5B.2: corroboration query base follows the fact the deciding source asserts', () => {
+    const claim = 'The Eiffel Tower is located in Berlin, Germany.';
+    const quote =
+      'The Eiffel Tower ( / ˈaɪfəl / ; French : Tour Eiffel [tuʁ ɛfɛl] ) is a lattice tower on the Champ de Mars in Paris.';
+    // Supporting source: the claim states the fact.
+    expect(corroborationQueryBase(claim, { stance: 'SUPPORTS', quote })).toBe(claim);
+    expect(corroborationQueryBase(claim)).toBe(claim);
+    // Contradicting source: its quotation, without bracketed asides.
+    expect(corroborationQueryBase(claim, { stance: 'CONTRADICTS', quote })).toBe(
+      'The Eiffel Tower is a lattice tower on the Champ de Mars in Paris.',
+    );
+    // Too short to search: fall back to the claim.
+    expect(corroborationQueryBase(claim, { stance: 'CONTRADICTS', quote: 'Paris.' })).toBe(claim);
   });
 });
 

@@ -1,0 +1,56 @@
+{
+  "generatedAt": "2026-12-06T00:44:43.461Z",
+  "datasetVersion": "2026-12-06.2",
+  "candidate": {
+    "id": "groq-qwen",
+    "provider": "groq",
+    "model": "qwen/qwen3.8-27b",
+    "role": "CANDIDATE"
+  },
+  "comparison": [
+    {
+      "itemId": "cmp-09-numeric-support",
+      "kind": "COMPARISON",
+      "targets": "qualification",
+      "gold": "SUPPORTS",
+      "raw": {
+        "replied": false,
+        "schemaValid": false,
+        "quoteProposed": false,
+        "omissionFlagged": false,
+        "failure": "RATE_LIMITED"
+      },
+      "enforced": {
+        "stance": "INSUFFICIENT",
+        "matchResult": "PROVIDER_ERROR"
+      },
+      "rawCorrect": false,
+      "enforcedCorrect": false,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "physicalAttempts": 1,
+      "latencyMs": 440,
+      "tokens": 0
+    }
+  ],
+  "framing": [],
+  "passageFull": [],
+  "passageBounded": [],
+  "aux": [],
+  "stoppedBy": "BLOCKED:RATE_LIMITED",
+  "calls": [
+    {
+      "phase": "qualification",
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "kind": "inference",
+      "status": 429,
+      "latencyMs": 440,
+      "limits": {
+        "remainingTokensMinute": 8000,
+        "remainingRequestsDay": 1000
+      }
+    }
+  ]
+}

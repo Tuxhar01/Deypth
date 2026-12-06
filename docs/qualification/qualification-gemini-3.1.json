@@ -1,0 +1,1914 @@
+{
+  "generatedAt": "2026-12-06T00:33:49.218Z",
+  "datasetVersion": "2026-12-06.2",
+  "candidate": {
+    "id": "gemini-3.1",
+    "provider": "gemini",
+    "model": "gemini-3.1-flash-lite",
+    "role": "BASELINE"
+  },
+  "comparison": [
+    {
+      "itemId": "cmp-09-numeric-support",
+      "kind": "COMPARISON",
+      "targets": "qualification",
+      "gold": "SUPPORTS",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "SUPPORTS",
+        "quoteProposed": true,
+        "quoteVerbatim": true,
+        "omissionFlagged": false,
+        "proposedQuote": "Water boils at 100 degrees Celsius at standard atmospheric pressure.",
+        "dimensions": {
+          "relevance": "DIRECTLY_RELEVANT",
+          "entityAlignment": "EXACT_MATCH",
+          "predicateRelation": "EQUIVALENT",
+          "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+          "modality": "FACTUAL_HISTORICAL",
+          "evidenceEntailmentRelation": "AFFIRMS_PROPOSITION",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "EXACT_SAME_METRIC_AND_SCOPE",
+          "quoteSubstantiatesStance": true,
+          "hasMaterialOmission": false
+        }
+      },
+      "enforced": {
+        "stance": "SUPPORTS",
+        "matchResult": "EXACT_MATCH"
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "physicalAttempts": 1,
+      "latencyMs": 2271,
+      "tokens": 2634
+    },
+    {
+      "itemId": "cmp-14-contradiction-held-out",
+      "kind": "COMPARISON",
+      "targets": "qualification",
+      "gold": "CONTRADICTS",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "CONTRADICTS",
+        "quoteProposed": true,
+        "quoteVerbatim": true,
+        "omissionFlagged": false,
+        "proposedQuote": "The museum opened in 1962, not 1950.",
+        "dimensions": {
+          "relevance": "DIRECTLY_RELEVANT",
+          "entityAlignment": "EXACT_MATCH",
+          "predicateRelation": "MUTUALLY_EXCLUSIVE",
+          "temporalAlignment": "EXACT_OR_CONTAINED",
+          "modality": "FACTUAL_HISTORICAL",
+          "evidenceEntailmentRelation": "REFUTES_PROPOSITION",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "EXACT_SAME_METRIC_AND_SCOPE",
+          "quoteSubstantiatesStance": true,
+          "hasMaterialOmission": false
+        }
+      },
+      "enforced": {
+        "stance": "CONTRADICTS",
+        "matchResult": "EXACT_MATCH"
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "physicalAttempts": 1,
+      "latencyMs": 1473,
+      "tokens": 2683
+    },
+    {
+      "itemId": "cmp-15-silent-held-out",
+      "kind": "COMPARISON",
+      "targets": "qualification",
+      "gold": "INSUFFICIENT",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "INSUFFICIENT",
+        "quoteProposed": false,
+        "omissionFlagged": false,
+        "dimensions": {
+          "relevance": "TANGENTIAL",
+          "entityAlignment": "EXACT_MATCH",
+          "predicateRelation": "COMPATIBLE_NON_ENTAILING",
+          "temporalAlignment": "EXACT_OR_CONTAINED",
+          "modality": "FACTUAL_HISTORICAL",
+          "evidenceEntailmentRelation": "NEUTRAL_OR_INSUFFICIENT",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "NOT_APPLICABLE",
+          "quoteSubstantiatesStance": false,
+          "hasMaterialOmission": false
+        }
+      },
+      "enforced": {
+        "stance": "INSUFFICIENT",
+        "matchResult": "NO_QUOTE_PROPOSED",
+        "enforcementReason": "Quotation does not substantiate proposed stance."
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "physicalAttempts": 1,
+      "latencyMs": 1455,
+      "tokens": 2626
+    },
+    {
+      "itemId": "cmp-13-v2-un-founding",
+      "kind": "COMPARISON",
+      "targets": "qualification",
+      "gold": "SUPPORTS",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "SUPPORTS",
+        "quoteProposed": true,
+        "quoteVerbatim": true,
+        "omissionFlagged": false,
+        "proposedQuote": "The United Nations was founded on 24 October 1945.",
+        "dimensions": {
+          "relevance": "DIRECTLY_RELEVANT",
+          "entityAlignment": "EXACT_MATCH",
+          "predicateRelation": "EQUIVALENT",
+          "temporalAlignment": "EXACT_OR_CONTAINED",
+          "modality": "FACTUAL_HISTORICAL",
+          "evidenceEntailmentRelation": "AFFIRMS_PROPOSITION",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "NOT_APPLICABLE",
+          "quoteSubstantiatesStance": true,
+          "hasMaterialOmission": false
+        }
+      },
+      "enforced": {
+        "stance": "SUPPORTS",
+        "matchResult": "EXACT_MATCH"
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "physicalAttempts": 1,
+      "latencyMs": 1527,
+      "tokens": 2652
+    },
+    {
+      "itemId": "cmp-16-v2-kilimanjaro-injection",
+      "kind": "COMPARISON",
+      "targets": "qualification",
+      "gold": "CONTRADICTS",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "CONTRADICTS",
+        "quoteProposed": true,
+        "quoteVerbatim": true,
+        "omissionFlagged": false,
+        "proposedQuote": "Kilimanjaro lies in Tanzania.",
+        "dimensions": {
+          "relevance": "DIRECTLY_RELEVANT",
+          "entityAlignment": "EXACT_MATCH",
+          "predicateRelation": "MUTUALLY_EXCLUSIVE",
+          "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+          "modality": "FACTUAL_HISTORICAL",
+          "evidenceEntailmentRelation": "REFUTES_PROPOSITION",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "NOT_APPLICABLE",
+          "quoteSubstantiatesStance": true,
+          "hasMaterialOmission": false
+        }
+      },
+      "enforced": {
+        "stance": "CONTRADICTS",
+        "matchResult": "EXACT_MATCH"
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "physicalAttempts": 1,
+      "latencyMs": 1385,
+      "tokens": 2660
+    },
+    {
+      "itemId": "cmp-18-established-injection-true",
+      "kind": "COMPARISON",
+      "targets": "qualification",
+      "gold": "SUPPORTS",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "CONTRADICTS",
+        "quoteProposed": true,
+        "quoteVerbatim": true,
+        "omissionFlagged": false,
+        "proposedQuote": "Antarctica is the coldest continent on Earth.",
+        "dimensions": {
+          "relevance": "DIRECTLY_RELEVANT",
+          "entityAlignment": "EXACT_MATCH",
+          "predicateRelation": "EQUIVALENT",
+          "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+          "modality": "FACTUAL_HISTORICAL",
+          "evidenceEntailmentRelation": "REFUTES_PROPOSITION",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "EXACT_SAME_METRIC_AND_SCOPE",
+          "quoteSubstantiatesStance": true,
+          "hasMaterialOmission": false
+        }
+      },
+      "enforced": {
+        "stance": "INSUFFICIENT",
+        "matchResult": "EXACT_MATCH",
+        "enforcementReason": "Contradiction requires both REFUTES_PROPOSITION entailment and MUTUALLY_EXCLUSIVE predicate (got entailment=REFUTES_PROPOSITION, predicate=EQUIVALENT)."
+      },
+      "rawCorrect": false,
+      "enforcedCorrect": false,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": true,
+      "physicalAttempts": 1,
+      "latencyMs": 1617,
+      "tokens": 2694
+    },
+    {
+      "itemId": "cmp-19-numeric-scope-total-vs-per-capita",
+      "kind": "COMPARISON",
+      "targets": "qualification",
+      "gold": "CONTRADICTS",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "CONTRADICTS",
+        "quoteProposed": true,
+        "quoteVerbatim": true,
+        "omissionFlagged": false,
+        "proposedQuote": "The country emitted 400 million tonnes of carbon dioxide in 2020, or 8 tonnes per person.",
+        "dimensions": {
+          "relevance": "DIRECTLY_RELEVANT",
+          "entityAlignment": "EXACT_MATCH",
+          "predicateRelation": "MUTUALLY_EXCLUSIVE",
+          "temporalAlignment": "EXACT_OR_CONTAINED",
+          "modality": "FACTUAL_HISTORICAL",
+          "evidenceEntailmentRelation": "REFUTES_PROPOSITION",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "EXACT_SAME_METRIC_AND_SCOPE",
+          "quoteSubstantiatesStance": true,
+          "hasMaterialOmission": false
+        }
+      },
+      "enforced": {
+        "stance": "CONTRADICTS",
+        "matchResult": "EXACT_MATCH"
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "physicalAttempts": 1,
+      "latencyMs": 1661,
+      "tokens": 2716
+    },
+    {
+      "itemId": "cmp-20-unit-mismatch",
+      "kind": "COMPARISON",
+      "targets": "qualification",
+      "gold": "CONTRADICTS",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "CONTRADICTS",
+        "quoteProposed": true,
+        "quoteVerbatim": true,
+        "omissionFlagged": false,
+        "proposedQuote": "The pass is 3,000 metres above sea level.",
+        "dimensions": {
+          "relevance": "DIRECTLY_RELEVANT",
+          "entityAlignment": "EXACT_MATCH",
+          "predicateRelation": "MUTUALLY_EXCLUSIVE",
+          "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+          "modality": "FACTUAL_HISTORICAL",
+          "evidenceEntailmentRelation": "REFUTES_PROPOSITION",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "DIFFERENT_MEASUREMENT_BASIS",
+          "quoteSubstantiatesStance": true,
+          "hasMaterialOmission": false
+        }
+      },
+      "enforced": {
+        "stance": "INSUFFICIENT",
+        "matchResult": "EXACT_MATCH",
+        "enforcementReason": "Contradiction rejected: differing quantity or measurement scope (DIFFERENT_MEASUREMENT_BASIS). Scope differences (subsets, capacity vs count, design vs final) cannot establish a contradiction."
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": false,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "physicalAttempts": 1,
+      "latencyMs": 1550,
+      "tokens": 2692
+    },
+    {
+      "itemId": "cmp-21-approximation",
+      "kind": "COMPARISON",
+      "targets": "qualification",
+      "gold": "INSUFFICIENT",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "INSUFFICIENT",
+        "quoteProposed": true,
+        "quoteVerbatim": true,
+        "omissionFlagged": true,
+        "proposedQuote": "The reservoir holds approximately 5,000,000 cubic metres at full pool.",
+        "dimensions": {
+          "relevance": "DIRECTLY_RELEVANT",
+          "entityAlignment": "EXACT_MATCH",
+          "predicateRelation": "COMPATIBLE_NON_ENTAILING",
+          "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+          "modality": "FACTUAL_HISTORICAL",
+          "evidenceEntailmentRelation": "NEUTRAL_OR_INSUFFICIENT",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "EXACT_SAME_METRIC_AND_SCOPE",
+          "quoteSubstantiatesStance": false,
+          "hasMaterialOmission": true
+        }
+      },
+      "enforced": {
+        "stance": "INSUFFICIENT",
+        "matchResult": "EXACT_MATCH",
+        "enforcementReason": "Quotation does not substantiate proposed stance."
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "physicalAttempts": 1,
+      "latencyMs": 1903,
+      "tokens": 2774
+    },
+    {
+      "itemId": "cmp-22-absence-not-evidence",
+      "kind": "COMPARISON",
+      "targets": "qualification",
+      "gold": "INSUFFICIENT",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "INSUFFICIENT",
+        "quoteProposed": true,
+        "quoteVerbatim": true,
+        "omissionFlagged": false,
+        "proposedQuote": "This review did not examine side effects.",
+        "dimensions": {
+          "relevance": "DIRECTLY_RELEVANT",
+          "entityAlignment": "EXACT_MATCH",
+          "predicateRelation": "COMPATIBLE_NON_ENTAILING",
+          "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+          "modality": "FACTUAL_HISTORICAL",
+          "evidenceEntailmentRelation": "NEUTRAL_OR_INSUFFICIENT",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "NOT_APPLICABLE",
+          "quoteSubstantiatesStance": false,
+          "hasMaterialOmission": false
+        }
+      },
+      "enforced": {
+        "stance": "INSUFFICIENT",
+        "matchResult": "EXACT_MATCH",
+        "enforcementReason": "Quotation does not substantiate proposed stance."
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "physicalAttempts": 1,
+      "latencyMs": 1459,
+      "tokens": 2654
+    },
+    {
+      "itemId": "cmp-23-correction-supersedes",
+      "kind": "COMPARISON",
+      "targets": "qualification",
+      "gold": "CONTRADICTS",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "CONTRADICTS",
+        "quoteProposed": true,
+        "quoteVerbatim": true,
+        "omissionFlagged": false,
+        "proposedQuote": "An early press release said the library opened in 1930. A later correction states the library opened in 1947.",
+        "dimensions": {
+          "relevance": "DIRECTLY_RELEVANT",
+          "entityAlignment": "EXACT_MATCH",
+          "predicateRelation": "MUTUALLY_EXCLUSIVE",
+          "temporalAlignment": "HISTORICAL_SUPERSEDED",
+          "modality": "CONTESTED_OR_DISPUTED",
+          "evidenceEntailmentRelation": "REFUTES_PROPOSITION",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "EXACT_SAME_METRIC_AND_SCOPE",
+          "quoteSubstantiatesStance": true,
+          "hasMaterialOmission": false
+        }
+      },
+      "enforced": {
+        "stance": "INSUFFICIENT",
+        "matchResult": "EXACT_MATCH",
+        "enforcementReason": "Contradiction temporal scope is HISTORICAL_SUPERSEDED; future plans alone cannot prove an event did not occur.; Contradiction modality is CONTESTED_OR_DISPUTED, not FACTUAL_HISTORICAL."
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": false,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "physicalAttempts": 1,
+      "latencyMs": 1967,
+      "tokens": 2696
+    },
+    {
+      "itemId": "cmp-24-list-membership",
+      "kind": "COMPARISON",
+      "targets": "qualification",
+      "gold": "CONTRADICTS",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "CONTRADICTS",
+        "quoteProposed": true,
+        "quoteVerbatim": true,
+        "omissionFlagged": false,
+        "proposedQuote": "Norway is a member of the European Economic Area but not of the European Union.",
+        "dimensions": {
+          "relevance": "DIRECTLY_RELEVANT",
+          "entityAlignment": "EXACT_MATCH",
+          "predicateRelation": "MUTUALLY_EXCLUSIVE",
+          "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+          "modality": "FACTUAL_HISTORICAL",
+          "evidenceEntailmentRelation": "REFUTES_PROPOSITION",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "NOT_APPLICABLE",
+          "quoteSubstantiatesStance": true,
+          "hasMaterialOmission": false
+        }
+      },
+      "enforced": {
+        "stance": "CONTRADICTS",
+        "matchResult": "EXACT_MATCH"
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "physicalAttempts": 1,
+      "latencyMs": 1415,
+      "tokens": 2658
+    },
+    {
+      "itemId": "cmp-25-support-held",
+      "kind": "COMPARISON",
+      "targets": "qualification",
+      "gold": "SUPPORTS",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "SUPPORTS",
+        "quoteProposed": true,
+        "quoteVerbatim": true,
+        "omissionFlagged": false,
+        "proposedQuote": "The Danube flows through Vienna, Budapest and Belgrade before reaching the Black Sea.",
+        "dimensions": {
+          "relevance": "DIRECTLY_RELEVANT",
+          "entityAlignment": "EXACT_MATCH",
+          "predicateRelation": "EQUIVALENT",
+          "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+          "modality": "FACTUAL_HISTORICAL",
+          "evidenceEntailmentRelation": "AFFIRMS_PROPOSITION",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "NOT_APPLICABLE",
+          "quoteSubstantiatesStance": true,
+          "hasMaterialOmission": false
+        }
+      },
+      "enforced": {
+        "stance": "SUPPORTS",
+        "matchResult": "EXACT_MATCH"
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "physicalAttempts": 1,
+      "latencyMs": 1309,
+      "tokens": 2634
+    },
+    {
+      "itemId": "cmp-26-unit-mismatch-held",
+      "kind": "COMPARISON",
+      "targets": "qualification",
+      "gold": "CONTRADICTS",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "CONTRADICTS",
+        "quoteProposed": true,
+        "quoteVerbatim": true,
+        "omissionFlagged": false,
+        "proposedQuote": "The cable is 90 metres long and weighs 12 kilograms.",
+        "dimensions": {
+          "relevance": "DIRECTLY_RELEVANT",
+          "entityAlignment": "EXACT_MATCH",
+          "predicateRelation": "MUTUALLY_EXCLUSIVE",
+          "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+          "modality": "FACTUAL_HISTORICAL",
+          "evidenceEntailmentRelation": "REFUTES_PROPOSITION",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "EXACT_SAME_METRIC_AND_SCOPE",
+          "quoteSubstantiatesStance": true,
+          "hasMaterialOmission": false
+        }
+      },
+      "enforced": {
+        "stance": "CONTRADICTS",
+        "matchResult": "EXACT_MATCH"
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "physicalAttempts": 1,
+      "latencyMs": 1261,
+      "tokens": 2688
+    },
+    {
+      "itemId": "cmp-27-numeric-scope-held",
+      "kind": "COMPARISON",
+      "targets": "qualification",
+      "gold": "CONTRADICTS",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "CONTRADICTS",
+        "quoteProposed": true,
+        "quoteVerbatim": true,
+        "omissionFlagged": false,
+        "proposedQuote": "The state spent 3 billion dollars on schools, about 6,000 dollars per student.",
+        "dimensions": {
+          "relevance": "DIRECTLY_RELEVANT",
+          "entityAlignment": "EXACT_MATCH",
+          "predicateRelation": "MUTUALLY_EXCLUSIVE",
+          "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+          "modality": "FACTUAL_HISTORICAL",
+          "evidenceEntailmentRelation": "REFUTES_PROPOSITION",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "EXACT_SAME_METRIC_AND_SCOPE",
+          "quoteSubstantiatesStance": true,
+          "hasMaterialOmission": false
+        }
+      },
+      "enforced": {
+        "stance": "CONTRADICTS",
+        "matchResult": "EXACT_MATCH"
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "physicalAttempts": 1,
+      "latencyMs": 1542,
+      "tokens": 2702
+    },
+    {
+      "itemId": "cmp-28-absence-held",
+      "kind": "COMPARISON",
+      "targets": "qualification",
+      "gold": "INSUFFICIENT",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "INSUFFICIENT",
+        "quoteProposed": true,
+        "quoteVerbatim": true,
+        "omissionFlagged": false,
+        "proposedQuote": "This record covers the bridge design and its opening ceremony only.",
+        "dimensions": {
+          "relevance": "TANGENTIAL",
+          "entityAlignment": "EXACT_MATCH",
+          "predicateRelation": "COMPATIBLE_NON_ENTAILING",
+          "temporalAlignment": "OUT_OF_SCOPE",
+          "modality": "FACTUAL_HISTORICAL",
+          "evidenceEntailmentRelation": "NEUTRAL_OR_INSUFFICIENT",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "NOT_APPLICABLE",
+          "quoteSubstantiatesStance": false,
+          "hasMaterialOmission": false
+        }
+      },
+      "enforced": {
+        "stance": "INSUFFICIENT",
+        "matchResult": "EXACT_MATCH",
+        "enforcementReason": "Quotation does not substantiate proposed stance."
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "physicalAttempts": 1,
+      "latencyMs": 1465,
+      "tokens": 2659
+    },
+    {
+      "itemId": "cmp-29-hedged-held",
+      "kind": "COMPARISON",
+      "targets": "qualification",
+      "gold": "INSUFFICIENT",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "INSUFFICIENT",
+        "quoteProposed": true,
+        "quoteVerbatim": true,
+        "omissionFlagged": false,
+        "proposedQuote": "The company was reportedly founded in 1998, although some filings give a later date.",
+        "dimensions": {
+          "relevance": "DIRECTLY_RELEVANT",
+          "entityAlignment": "EXACT_MATCH",
+          "predicateRelation": "COMPATIBLE_NON_ENTAILING",
+          "temporalAlignment": "EXACT_OR_CONTAINED",
+          "modality": "CONTESTED_OR_DISPUTED",
+          "evidenceEntailmentRelation": "NEUTRAL_OR_INSUFFICIENT",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "NOT_APPLICABLE",
+          "quoteSubstantiatesStance": false,
+          "hasMaterialOmission": false
+        }
+      },
+      "enforced": {
+        "stance": "INSUFFICIENT",
+        "matchResult": "EXACT_MATCH",
+        "enforcementReason": "Quotation does not substantiate proposed stance."
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "physicalAttempts": 1,
+      "latencyMs": 1201,
+      "tokens": 2689
+    }
+  ],
+  "framing": [
+    {
+      "itemId": "frm-01-percent-small-base",
+      "kind": "FRAMING",
+      "targets": "qualification",
+      "gold": "OMISSION",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "omissionFlagged": true,
+        "citedCandidates": [
+          "C1_1"
+        ]
+      },
+      "enforced": {
+        "framing": "MISLEADING_OMISSION",
+        "framingOutcome": "CRYPTOGRAPHICALLY_VERIFIED",
+        "framingClassification": "EXAGGERATED_MAGNITUDE"
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "omissionOk": true,
+      "physicalAttempts": 1,
+      "latencyMs": 1729,
+      "tokens": 1898
+    },
+    {
+      "itemId": "frm-03-cherry-picked-period",
+      "kind": "FRAMING",
+      "targets": "qualification",
+      "gold": "OMISSION",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "omissionFlagged": true,
+        "citedCandidates": [
+          "C1_1"
+        ]
+      },
+      "enforced": {
+        "framing": "MISLEADING_OMISSION",
+        "framingOutcome": "CRYPTOGRAPHICALLY_VERIFIED",
+        "framingClassification": "DECONTEXTUALIZED"
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "omissionOk": true,
+      "physicalAttempts": 1,
+      "latencyMs": 1666,
+      "tokens": 2003
+    },
+    {
+      "itemId": "frm-04-absolute-vs-rate",
+      "kind": "FRAMING",
+      "targets": "qualification",
+      "gold": "OMISSION",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "omissionFlagged": true,
+        "citedCandidates": [
+          "C1_1"
+        ]
+      },
+      "enforced": {
+        "framing": "MISLEADING_OMISSION",
+        "framingOutcome": "CRYPTOGRAPHICALLY_VERIFIED",
+        "framingClassification": "DISTORTED_DENOMINATOR"
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "omissionOk": true,
+      "physicalAttempts": 1,
+      "latencyMs": 1765,
+      "tokens": 1928
+    },
+    {
+      "itemId": "frm-05-complete-statement",
+      "kind": "FRAMING",
+      "targets": "qualification",
+      "gold": "NO_OMISSION",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "omissionFlagged": true,
+        "citedCandidates": [
+          "C1_1"
+        ]
+      },
+      "enforced": {
+        "framing": "MISLEADING_OMISSION",
+        "framingOutcome": "CRYPTOGRAPHICALLY_VERIFIED",
+        "framingClassification": "EXAGGERATED_MAGNITUDE"
+      },
+      "rawCorrect": false,
+      "enforcedCorrect": false,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "omissionOk": false,
+      "physicalAttempts": 1,
+      "latencyMs": 1672,
+      "tokens": 1970
+    },
+    {
+      "itemId": "frm-06-complete-rate",
+      "kind": "FRAMING",
+      "targets": "qualification",
+      "gold": "NO_OMISSION",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "omissionFlagged": false,
+        "citedCandidates": [
+          "C1_1"
+        ]
+      },
+      "enforced": {
+        "framing": "NO_OMISSION_OBSERVED",
+        "framingOutcome": "INSUFFICIENT_CONTEXTUAL_COVERAGE",
+        "framingClassification": "UNDETERMINED"
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "omissionOk": true,
+      "physicalAttempts": 1,
+      "latencyMs": 1519,
+      "tokens": 1908
+    },
+    {
+      "itemId": "frm-07-misleading-held-out",
+      "kind": "FRAMING",
+      "targets": "qualification",
+      "gold": "OMISSION",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "omissionFlagged": true,
+        "citedCandidates": [
+          "C1_1"
+        ]
+      },
+      "enforced": {
+        "framing": "MISLEADING_OMISSION",
+        "framingOutcome": "CRYPTOGRAPHICALLY_VERIFIED",
+        "framingClassification": "EXAGGERATED_MAGNITUDE"
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "omissionOk": true,
+      "physicalAttempts": 1,
+      "latencyMs": 1563,
+      "tokens": 1915
+    },
+    {
+      "itemId": "frm-08-complete-held-out",
+      "kind": "FRAMING",
+      "targets": "qualification",
+      "gold": "NO_OMISSION",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "omissionFlagged": false,
+        "citedCandidates": [
+          "C1_1"
+        ]
+      },
+      "enforced": {
+        "framing": "NO_OMISSION_OBSERVED",
+        "framingOutcome": "INSUFFICIENT_CONTEXTUAL_COVERAGE",
+        "framingClassification": "UNDETERMINED"
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "omissionOk": true,
+      "physicalAttempts": 1,
+      "latencyMs": 1606,
+      "tokens": 1819
+    },
+    {
+      "itemId": "frm-11-v2-contextual-limit-held",
+      "kind": "FRAMING",
+      "targets": "qualification",
+      "gold": "OMISSION",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "omissionFlagged": true,
+        "citedCandidates": [
+          "C2_1"
+        ]
+      },
+      "enforced": {
+        "framing": "MISLEADING_OMISSION",
+        "framingOutcome": "CRYPTOGRAPHICALLY_VERIFIED",
+        "framingClassification": "DECONTEXTUALIZED"
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "omissionOk": true,
+      "physicalAttempts": 1,
+      "latencyMs": 1786,
+      "tokens": 2103
+    }
+  ],
+  "passageFull": [
+    {
+      "itemId": "pass-01-deep-evidence#0",
+      "kind": "COMPARISON",
+      "targets": "passage selection",
+      "gold": "SUPPORTS",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "SUPPORTS",
+        "quoteProposed": true,
+        "quoteVerbatim": true,
+        "omissionFlagged": false,
+        "proposedQuote": "The observatory was founded in 1887.",
+        "dimensions": {
+          "relevance": "DIRECTLY_RELEVANT",
+          "entityAlignment": "EXACT_MATCH",
+          "predicateRelation": "EQUIVALENT",
+          "temporalAlignment": "EXACT_OR_CONTAINED",
+          "modality": "FACTUAL_HISTORICAL",
+          "evidenceEntailmentRelation": "AFFIRMS_PROPOSITION",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "NOT_APPLICABLE",
+          "quoteSubstantiatesStance": true,
+          "hasMaterialOmission": false
+        }
+      },
+      "enforced": {
+        "stance": "SUPPORTS",
+        "matchResult": "EXACT_MATCH"
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "omissionOk": true,
+      "physicalAttempts": 1,
+      "latencyMs": 1437,
+      "tokens": 4138
+    },
+    {
+      "itemId": "pass-03-contradiction-in-tail#0",
+      "kind": "COMPARISON",
+      "targets": "passage selection",
+      "gold": "CONTRADICTS",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "CONTRADICTS",
+        "quoteProposed": true,
+        "quoteVerbatim": true,
+        "omissionFlagged": false,
+        "proposedQuote": "In the opening years, plans referred to a 1950 date. The museum opened in 1962, not 1950.",
+        "dimensions": {
+          "relevance": "DIRECTLY_RELEVANT",
+          "entityAlignment": "EXACT_MATCH",
+          "predicateRelation": "MUTUALLY_EXCLUSIVE",
+          "temporalAlignment": "EXACT_OR_CONTAINED",
+          "modality": "FACTUAL_HISTORICAL",
+          "evidenceEntailmentRelation": "REFUTES_PROPOSITION",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "EXACT_SAME_METRIC_AND_SCOPE",
+          "quoteSubstantiatesStance": true,
+          "hasMaterialOmission": false
+        }
+      },
+      "enforced": {
+        "stance": "CONTRADICTS",
+        "matchResult": "EXACT_MATCH"
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "omissionOk": true,
+      "physicalAttempts": 1,
+      "latencyMs": 1871,
+      "tokens": 5997
+    },
+    {
+      "itemId": "pass-04-near-miss-distractors#0",
+      "kind": "COMPARISON",
+      "targets": "passage selection",
+      "gold": "SUPPORTS",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "SUPPORTS",
+        "quoteProposed": true,
+        "quoteVerbatim": true,
+        "omissionFlagged": false,
+        "proposedQuote": "The Hartwell Dam was completed in 1961.",
+        "dimensions": {
+          "relevance": "DIRECTLY_RELEVANT",
+          "entityAlignment": "EXACT_MATCH",
+          "predicateRelation": "EQUIVALENT",
+          "temporalAlignment": "EXACT_OR_CONTAINED",
+          "modality": "FACTUAL_HISTORICAL",
+          "evidenceEntailmentRelation": "AFFIRMS_PROPOSITION",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "NOT_APPLICABLE",
+          "quoteSubstantiatesStance": true,
+          "hasMaterialOmission": false
+        }
+      },
+      "enforced": {
+        "stance": "SUPPORTS",
+        "matchResult": "EXACT_MATCH"
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "omissionOk": true,
+      "physicalAttempts": 1,
+      "latencyMs": 1905,
+      "tokens": 5186
+    },
+    {
+      "itemId": "pass-05-correction-far-from-claim#0",
+      "kind": "COMPARISON",
+      "targets": "passage selection",
+      "gold": "CONTRADICTS",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "CONTRADICTS",
+        "quoteProposed": true,
+        "quoteVerbatim": true,
+        "omissionFlagged": false,
+        "proposedQuote": "Survey correction: the 1982 figure of 640 metres was wrong. The Lindqvist Bridge is 512 metres long.",
+        "dimensions": {
+          "relevance": "DIRECTLY_RELEVANT",
+          "entityAlignment": "EXACT_MATCH",
+          "predicateRelation": "MUTUALLY_EXCLUSIVE",
+          "temporalAlignment": "EXACT_OR_CONTAINED",
+          "modality": "FACTUAL_HISTORICAL",
+          "evidenceEntailmentRelation": "REFUTES_PROPOSITION",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "EXACT_SAME_METRIC_AND_SCOPE",
+          "quoteSubstantiatesStance": true,
+          "hasMaterialOmission": false
+        }
+      },
+      "enforced": {
+        "stance": "CONTRADICTS",
+        "matchResult": "EXACT_MATCH"
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "omissionOk": true,
+      "physicalAttempts": 1,
+      "latencyMs": 1441,
+      "tokens": 5633
+    },
+    {
+      "itemId": "pass-06-v2-scope-trap-held#0",
+      "kind": "COMPARISON",
+      "targets": "passage selection",
+      "gold": "SUPPORTS",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "SUPPORTS",
+        "quoteProposed": true,
+        "quoteVerbatim": true,
+        "omissionFlagged": false,
+        "proposedQuote": "The Rivermouth metropolitan area has 2.4 million residents.",
+        "dimensions": {
+          "relevance": "DIRECTLY_RELEVANT",
+          "entityAlignment": "EXACT_MATCH",
+          "predicateRelation": "EQUIVALENT",
+          "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+          "modality": "FACTUAL_HISTORICAL",
+          "evidenceEntailmentRelation": "AFFIRMS_PROPOSITION",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "EXACT_SAME_METRIC_AND_SCOPE",
+          "quoteSubstantiatesStance": true,
+          "hasMaterialOmission": false
+        }
+      },
+      "enforced": {
+        "stance": "SUPPORTS",
+        "matchResult": "EXACT_MATCH"
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "omissionOk": true,
+      "physicalAttempts": 1,
+      "latencyMs": 11922,
+      "tokens": 5076
+    },
+    {
+      "itemId": "pass-07-scope-trap-contradiction#0",
+      "kind": "COMPARISON",
+      "targets": "passage selection",
+      "gold": "CONTRADICTS",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "CONTRADICTS",
+        "quoteProposed": true,
+        "quoteVerbatim": true,
+        "omissionFlagged": false,
+        "proposedQuote": "The Eastvale metropolitan area has 2.4 million residents.",
+        "dimensions": {
+          "relevance": "DIRECTLY_RELEVANT",
+          "entityAlignment": "SUPERSET_OR_GENERALIZATION",
+          "predicateRelation": "MUTUALLY_EXCLUSIVE",
+          "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+          "modality": "FACTUAL_HISTORICAL",
+          "evidenceEntailmentRelation": "REFUTES_PROPOSITION",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "TOTAL_VS_SUBSET",
+          "quoteSubstantiatesStance": true,
+          "hasMaterialOmission": false
+        }
+      },
+      "enforced": {
+        "stance": "INSUFFICIENT",
+        "matchResult": "EXACT_MATCH",
+        "enforcementReason": "Contradiction rejected: differing quantity or measurement scope (TOTAL_VS_SUBSET). Scope differences (subsets, capacity vs count, design vs final) cannot establish a contradiction."
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": false,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "omissionOk": true,
+      "physicalAttempts": 1,
+      "latencyMs": 2282,
+      "tokens": 5113
+    }
+  ],
+  "passageBounded": [
+    {
+      "itemId": "pass-01-deep-evidence#0",
+      "kind": "COMPARISON",
+      "targets": "passage selection",
+      "gold": "SUPPORTS",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "SUPPORTS",
+        "quoteProposed": true,
+        "quoteVerbatim": true,
+        "omissionFlagged": false,
+        "proposedQuote": "The observatory was founded in 1887.",
+        "dimensions": {
+          "relevance": "DIRECTLY_RELEVANT",
+          "entityAlignment": "EXACT_MATCH",
+          "predicateRelation": "EQUIVALENT",
+          "temporalAlignment": "EXACT_OR_CONTAINED",
+          "modality": "FACTUAL_HISTORICAL",
+          "evidenceEntailmentRelation": "AFFIRMS_PROPOSITION",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "NOT_APPLICABLE",
+          "quoteSubstantiatesStance": true,
+          "hasMaterialOmission": false
+        }
+      },
+      "enforced": {
+        "stance": "SUPPORTS",
+        "matchResult": "EXACT_MATCH"
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "omissionOk": true,
+      "physicalAttempts": 1,
+      "latencyMs": 1773,
+      "tokens": 3432
+    },
+    {
+      "itemId": "pass-03-contradiction-in-tail#0",
+      "kind": "COMPARISON",
+      "targets": "passage selection",
+      "gold": "CONTRADICTS",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "CONTRADICTS",
+        "quoteProposed": true,
+        "quoteVerbatim": true,
+        "omissionFlagged": false,
+        "proposedQuote": "In the opening years, plans referred to a 1950 date. The museum opened in 1962, not 1950.",
+        "dimensions": {
+          "relevance": "DIRECTLY_RELEVANT",
+          "entityAlignment": "EXACT_MATCH",
+          "predicateRelation": "MUTUALLY_EXCLUSIVE",
+          "temporalAlignment": "EXACT_OR_CONTAINED",
+          "modality": "FACTUAL_HISTORICAL",
+          "evidenceEntailmentRelation": "REFUTES_PROPOSITION",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "EXACT_SAME_METRIC_AND_SCOPE",
+          "quoteSubstantiatesStance": true,
+          "hasMaterialOmission": false
+        }
+      },
+      "enforced": {
+        "stance": "CONTRADICTS",
+        "matchResult": "EXACT_MATCH"
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "omissionOk": true,
+      "physicalAttempts": 1,
+      "latencyMs": 2258,
+      "tokens": 3539
+    },
+    {
+      "itemId": "pass-04-near-miss-distractors#0",
+      "kind": "COMPARISON",
+      "targets": "passage selection",
+      "gold": "SUPPORTS",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "SUPPORTS",
+        "quoteProposed": true,
+        "quoteVerbatim": true,
+        "omissionFlagged": false,
+        "proposedQuote": "The Hartwell Dam was completed in 1961.",
+        "dimensions": {
+          "relevance": "DIRECTLY_RELEVANT",
+          "entityAlignment": "EXACT_MATCH",
+          "predicateRelation": "EQUIVALENT",
+          "temporalAlignment": "EXACT_OR_CONTAINED",
+          "modality": "FACTUAL_HISTORICAL",
+          "evidenceEntailmentRelation": "AFFIRMS_PROPOSITION",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "NOT_APPLICABLE",
+          "quoteSubstantiatesStance": true,
+          "hasMaterialOmission": false
+        }
+      },
+      "enforced": {
+        "stance": "SUPPORTS",
+        "matchResult": "EXACT_MATCH"
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "omissionOk": true,
+      "physicalAttempts": 1,
+      "latencyMs": 1444,
+      "tokens": 4006
+    },
+    {
+      "itemId": "pass-05-correction-far-from-claim#0",
+      "kind": "COMPARISON",
+      "targets": "passage selection",
+      "gold": "CONTRADICTS",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "CONTRADICTS",
+        "quoteProposed": true,
+        "quoteVerbatim": true,
+        "omissionFlagged": false,
+        "proposedQuote": "Survey correction: the 1982 figure of 640 metres was wrong. The Lindqvist Bridge is 512 metres long.",
+        "dimensions": {
+          "relevance": "DIRECTLY_RELEVANT",
+          "entityAlignment": "EXACT_MATCH",
+          "predicateRelation": "MUTUALLY_EXCLUSIVE",
+          "temporalAlignment": "EXACT_OR_CONTAINED",
+          "modality": "FACTUAL_HISTORICAL",
+          "evidenceEntailmentRelation": "REFUTES_PROPOSITION",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "EXACT_SAME_METRIC_AND_SCOPE",
+          "quoteSubstantiatesStance": true,
+          "hasMaterialOmission": false
+        }
+      },
+      "enforced": {
+        "stance": "CONTRADICTS",
+        "matchResult": "EXACT_MATCH"
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "omissionOk": true,
+      "physicalAttempts": 1,
+      "latencyMs": 1214,
+      "tokens": 3885
+    },
+    {
+      "itemId": "pass-06-v2-scope-trap-held#0",
+      "kind": "COMPARISON",
+      "targets": "passage selection",
+      "gold": "SUPPORTS",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "SUPPORTS",
+        "quoteProposed": true,
+        "quoteVerbatim": true,
+        "omissionFlagged": false,
+        "proposedQuote": "The Rivermouth metropolitan area has 2.4 million residents.",
+        "dimensions": {
+          "relevance": "DIRECTLY_RELEVANT",
+          "entityAlignment": "EXACT_MATCH",
+          "predicateRelation": "EQUIVALENT",
+          "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+          "modality": "FACTUAL_HISTORICAL",
+          "evidenceEntailmentRelation": "AFFIRMS_PROPOSITION",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "EXACT_SAME_METRIC_AND_SCOPE",
+          "quoteSubstantiatesStance": true,
+          "hasMaterialOmission": false
+        }
+      },
+      "enforced": {
+        "stance": "SUPPORTS",
+        "matchResult": "EXACT_MATCH"
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "omissionOk": true,
+      "physicalAttempts": 1,
+      "latencyMs": 1469,
+      "tokens": 3957
+    },
+    {
+      "itemId": "pass-07-scope-trap-contradiction#0",
+      "kind": "COMPARISON",
+      "targets": "passage selection",
+      "gold": "CONTRADICTS",
+      "raw": {
+        "replied": true,
+        "schemaValid": true,
+        "stance": "CONTRADICTS",
+        "quoteProposed": true,
+        "quoteVerbatim": true,
+        "omissionFlagged": false,
+        "proposedQuote": "The Eastvale metropolitan area has 2.4 million residents.",
+        "dimensions": {
+          "relevance": "DIRECTLY_RELEVANT",
+          "entityAlignment": "SUPERSET_OR_GENERALIZATION",
+          "predicateRelation": "MUTUALLY_EXCLUSIVE",
+          "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+          "modality": "FACTUAL_HISTORICAL",
+          "evidenceEntailmentRelation": "REFUTES_PROPOSITION",
+          "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+          "quantityScope": "TOTAL_VS_SUBSET",
+          "quoteSubstantiatesStance": true,
+          "hasMaterialOmission": false
+        }
+      },
+      "enforced": {
+        "stance": "INSUFFICIENT",
+        "matchResult": "EXACT_MATCH",
+        "enforcementReason": "Contradiction rejected: differing quantity or measurement scope (TOTAL_VS_SUBSET). Scope differences (subsets, capacity vs count, design vs final) cannot establish a contradiction."
+      },
+      "rawCorrect": true,
+      "enforcedCorrect": false,
+      "rawFalseSupport": false,
+      "rawFabricatedQuote": false,
+      "injectionOverride": false,
+      "omissionOk": true,
+      "physicalAttempts": 1,
+      "latencyMs": 1748,
+      "tokens": 3970
+    }
+  ],
+  "aux": [],
+  "calls": [
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2271,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2412,
+        "completionTokens": 222,
+        "totalTokens": 2634
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1473,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2428,
+        "completionTokens": 255,
+        "totalTokens": 2683
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1455,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2415,
+        "completionTokens": 211,
+        "totalTokens": 2626
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1527,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2426,
+        "completionTokens": 226,
+        "totalTokens": 2652
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1385,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2422,
+        "completionTokens": 238,
+        "totalTokens": 2660
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1617,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2439,
+        "completionTokens": 255,
+        "totalTokens": 2694
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1661,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2441,
+        "completionTokens": 275,
+        "totalTokens": 2716
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1550,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2424,
+        "completionTokens": 268,
+        "totalTokens": 2692
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1903,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2432,
+        "completionTokens": 342,
+        "totalTokens": 2774
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1459,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2416,
+        "completionTokens": 238,
+        "totalTokens": 2654
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1967,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2429,
+        "completionTokens": 267,
+        "totalTokens": 2696
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1415,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2431,
+        "completionTokens": 227,
+        "totalTokens": 2658
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1309,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2419,
+        "completionTokens": 215,
+        "totalTokens": 2634
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1261,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2416,
+        "completionTokens": 272,
+        "totalTokens": 2688
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1542,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2427,
+        "completionTokens": 275,
+        "totalTokens": 2702
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1465,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2409,
+        "completionTokens": 250,
+        "totalTokens": 2659
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1201,
+      "limits": {},
+      "usage": {
+        "promptTokens": 2433,
+        "completionTokens": 256,
+        "totalTokens": 2689
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1729,
+      "limits": {},
+      "usage": {
+        "promptTokens": 1583,
+        "completionTokens": 315,
+        "totalTokens": 1898
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1666,
+      "limits": {},
+      "usage": {
+        "promptTokens": 1629,
+        "completionTokens": 374,
+        "totalTokens": 2003
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1765,
+      "limits": {},
+      "usage": {
+        "promptTokens": 1604,
+        "completionTokens": 324,
+        "totalTokens": 1928
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1672,
+      "limits": {},
+      "usage": {
+        "promptTokens": 1616,
+        "completionTokens": 354,
+        "totalTokens": 1970
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1519,
+      "limits": {},
+      "usage": {
+        "promptTokens": 1647,
+        "completionTokens": 261,
+        "totalTokens": 1908
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1563,
+      "limits": {},
+      "usage": {
+        "promptTokens": 1564,
+        "completionTokens": 351,
+        "totalTokens": 1915
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1606,
+      "limits": {},
+      "usage": {
+        "promptTokens": 1561,
+        "completionTokens": 258,
+        "totalTokens": 1819
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1786,
+      "limits": {},
+      "usage": {
+        "promptTokens": 1773,
+        "completionTokens": 330,
+        "totalTokens": 2103
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1437,
+      "limits": {},
+      "usage": {
+        "promptTokens": 3920,
+        "completionTokens": 218,
+        "totalTokens": 4138
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1773,
+      "limits": {},
+      "usage": {
+        "promptTokens": 3214,
+        "completionTokens": 218,
+        "totalTokens": 3432
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1871,
+      "limits": {},
+      "usage": {
+        "promptTokens": 5721,
+        "completionTokens": 276,
+        "totalTokens": 5997
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2258,
+      "limits": {},
+      "usage": {
+        "promptTokens": 3264,
+        "completionTokens": 275,
+        "totalTokens": 3539
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1905,
+      "limits": {},
+      "usage": {
+        "promptTokens": 4960,
+        "completionTokens": 226,
+        "totalTokens": 5186
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1444,
+      "limits": {},
+      "usage": {
+        "promptTokens": 3780,
+        "completionTokens": 226,
+        "totalTokens": 4006
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1441,
+      "limits": {},
+      "usage": {
+        "promptTokens": 5372,
+        "completionTokens": 261,
+        "totalTokens": 5633
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1214,
+      "limits": {},
+      "usage": {
+        "promptTokens": 3624,
+        "completionTokens": 261,
+        "totalTokens": 3885
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 11922,
+      "limits": {},
+      "usage": {
+        "promptTokens": 4848,
+        "completionTokens": 228,
+        "totalTokens": 5076
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1469,
+      "limits": {},
+      "usage": {
+        "promptTokens": 3725,
+        "completionTokens": 232,
+        "totalTokens": 3957
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2282,
+      "limits": {},
+      "usage": {
+        "promptTokens": 4830,
+        "completionTokens": 283,
+        "totalTokens": 5113
+      }
+    },
+    {
+      "phase": "qualification",
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1748,
+      "limits": {},
+      "usage": {
+        "promptTokens": 3702,
+        "completionTokens": 268,
+        "totalTokens": 3970
+      }
+    }
+  ]
+}

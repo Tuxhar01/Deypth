@@ -8,6 +8,7 @@ import {
   PerClaimComparisonMetricsSchema,
   ClaimUncertaintyReasonSchema,
   TechnicalNoticeSchema,
+  CitationVerdictRoleSchema,
   RetrievalCoverageSchema,
   type PerClaimComparisonMetrics,
 } from '@ghostwriter/core';
@@ -83,6 +84,12 @@ export const FrontendVerifiedCitationSchema = z.object({
   }),
   spanHashSha256: z.string().regex(/^[a-f0-9]{64}$/i),
   verificationStatus: VerificationStatusSchema,
+  /** Stance of the comparison the quotation came from. */
+  stance: z.enum(['SUPPORTS', 'CONTRADICTS']).optional(),
+  /** What this citation did for the claim's verdict, assigned by the source policy. */
+  verdictRole: CitationVerdictRoleSchema.optional(),
+  evidenceClass: z.enum(['ESTABLISHED', 'VERIFIED_SECONDARY', 'UNVERIFIED']).optional(),
+  isContextualSource: z.boolean().optional(),
 });
 
 export type FrontendVerifiedCitation = z.infer<typeof FrontendVerifiedCitationSchema>;

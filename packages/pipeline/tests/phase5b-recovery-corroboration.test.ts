@@ -109,6 +109,36 @@ describe('Phase 5B: bounded corroboration-seeking retrieval', () => {
     expect(result.report.evidenceCoverage?.retrieval?.corroborationSourcesFetched).toBe(1);
   });
 
+  it('Phase 5B.2: for a contradicted claim the corroboration query describes what the source asserts, and a second source decides', async () => {
+    const FALSE_CLAIM = 'The Eiffel Tower is located in Berlin, Germany.';
+    const wiki: Page = {
+      url: 'https://en.wikipedia.org/wiki/Eiffel_Tower',
+      body: 'Eiffel Tower\nThe Eiffel Tower (French: Tour Eiffel) is a lattice tower on the Champ de Mars in Paris, France.',
+      quote:
+        'The Eiffel Tower (French: Tour Eiffel) is a lattice tower on the Champ de Mars in Paris, France.',
+      stance: 'CONTRADICTS',
+    };
+    const brit: Page = {
+      url: 'https://www.britannica.com/topic/Eiffel-Tower-Paris-landmark',
+      body: 'Encyclopedia entry\nThe Eiffel Tower stands on the Champ de Mars in Paris, France.',
+      quote: 'The Eiffel Tower stands on the Champ de Mars in Paris, France.',
+      stance: 'CONTRADICTS',
+    };
+    const { pipeline, search } = build({
+      claims: [FALSE_CLAIM],
+      pages: [wiki, brit],
+      // The second source is only found by a query about the asserted fact, not the claim wording.
+      search: (q) =>
+        asResults(q.includes('-site:') ? (q.includes('Champ de Mars') ? [brit] : []) : [wiki]),
+    });
+    const result = await pipeline.runInvestigation(FALSE_CLAIM);
+    const q = search.recordedQueries.find((r) => r.query.includes('-site:'))!.query;
+    expect(q).toContain('lattice tower on the Champ de Mars in Paris');
+    expect(q).not.toContain('Berlin');
+    expect(q).not.toContain('(');
+    expect(result.report.claims[0]!.factualStatus).toBe('FACTUALLY_INACCURATE');
+  });
+
   it('reports CORROBORATION_NOT_FOUND on the claim when no second source exists, without a verdict', async () => {
     const { pipeline } = build({ pages: [WIKI], search: () => asResults([WIKI]) });
     const result = await pipeline.runInvestigation(CLAIM);

@@ -129,6 +129,22 @@ export function computeSha256(content: string): string {
   return createHash('sha256').update(content, 'utf8').digest('hex');
 }
 
+const wordsAndNumbers = (s: string): string[] =>
+  s
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((t) => t.length > 0);
+
+/**
+ * True when the span contains at least one word or number that is not in the statement. A span
+ * that adds nothing cannot be the omitted context of a framing finding. Deterministic and
+ * fail-closed: it can only remove evidence from a finding, never add it.
+ */
+export function spanAddsContextBeyondStatement(spanText: string, statement: string): boolean {
+  const known = new Set(wordsAndNumbers(statement));
+  return wordsAndNumbers(spanText).some((t) => !known.has(t));
+}
+
 export interface ContextualExcerptCandidate {
   candidateId: string;
   sourceId: string;
@@ -1434,7 +1450,22 @@ INSTRUCTIONS:
       };
     }
 
-    verifiedSpans = eligibleVerifiedSpans;
+    // Omitted context must be absent from the statement. A span whose every word and number already
+    // appears in the statement cannot evidence anything the reader is missing, so it does not count.
+    const informativeSpans = eligibleVerifiedSpans.filter((span) =>
+      spanAddsContextBeyondStatement(span.exactText, input.statement),
+    );
+    if (informativeSpans.length === 0) {
+      return {
+        assessment: buildUndetermined(
+          'SEMANTIC_SUPPORT_UNVERIFIED',
+          'Cited evidence repeats what the statement already says, so it cannot establish omitted context.',
+          'Every verified span is contained in the statement itself.',
+        ),
+      };
+    }
+
+    verifiedSpans = informativeSpans;
 
     // Check semantic evidence-support and materiality
     const semanticSupportVerified =

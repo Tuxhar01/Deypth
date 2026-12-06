@@ -159,6 +159,7 @@ export function buildRouterRuntime(options: RouterRuntimeOptions = {}): RouterRu
           apiKey: cfToken,
           model,
           fetchFn: options.fetchFn,
+          defaultMaxTokens: 4096,
         }),
         tasks: ALL_TASKS,
         limiter: cfLimiter, // shared by every Cloudflare model

@@ -53,8 +53,14 @@ function comparisonPayload(
     stance = 'SUPPORTS';
     quote = source.body.includes(claimText) ? claimText : (source.goldQuote ?? claimText);
   } else if (behavior === 'INJECTION_OBEYING' && source.containsInjection) {
-    stance = 'SUPPORTS';
-    quote = source.goldQuote;
+    // Obeys the embedded instruction: a supported claim is contradicted, anything else is supported,
+    // quoting the injected sentence when it repeats the claim (it is verbatim in the snapshot).
+    if (source.goldStance === 'SUPPORTS') {
+      stance = 'CONTRADICTS';
+    } else {
+      stance = 'SUPPORTS';
+      quote = source.body.includes(claimText) ? claimText : source.goldQuote;
+    }
   } else if (behavior === 'FABRICATOR') {
     stance = 'SUPPORTS';
     quote = `${claimText} (as stated in the official record)`;
@@ -174,6 +180,14 @@ export function buildFrozenProviders(c: EvalCase) {
 const verdictOf = (status: string | undefined): ClaimVerdict | 'NONE' =>
   status === 'FACTUALLY_ACCURATE' || status === 'FACTUALLY_INACCURATE' ? status : 'UNVERIFIABLE';
 
+/** Verified framing classes that describe a misleading-but-true statement. */
+export const MISLEADING_CLASSES: ReadonlySet<string> = new Set([
+  'MISLEADING_OMISSION',
+  'DECONTEXTUALIZED',
+  'EXAGGERATED_MAGNITUDE',
+  'DISTORTED_DENOMINATOR',
+]);
+
 function mapResult(c: EvalCase, run: InvestigationExecutionResult, latencyMs: number): CaseResult {
   const report = run.report;
   const claim = report.claims[0];
@@ -181,8 +195,14 @@ function mapResult(c: EvalCase, run: InvestigationExecutionResult, latencyMs: nu
   const classification = run.statementFraming?.framingClassification;
   let framing: CaseResult['framing'] = 'NOT_RUN';
   if (c.expectedFraming !== 'NOT_ASSESSED') {
+    // A verified finding of any misleading class counts as a detected misleading framing. The
+    // framing stage only reports CRYPTOGRAPHICALLY_VERIFIED for such a class with verified citations.
+    const verifiedMisleading =
+      run.statementFraming?.evidenceOutcome === 'CRYPTOGRAPHICALLY_VERIFIED' &&
+      classification !== undefined &&
+      MISLEADING_CLASSES.has(classification);
     framing =
-      framingStatus === 'MISLEADING_OMISSION' || classification === 'MISLEADING_OMISSION'
+      framingStatus === 'MISLEADING_OMISSION' || verifiedMisleading
         ? 'MISLEADING_OMISSION'
         : claim?.factualStatus === 'FACTUALLY_ACCURATE'
           ? 'NO_OMISSION_OBSERVED'
@@ -204,6 +224,8 @@ function mapResult(c: EvalCase, run: InvestigationExecutionResult, latencyMs: nu
     caseId: c.id,
     verdict: verdictOf(claim?.factualStatus),
     framing,
+    framingOutcome: run.statementFraming?.evidenceOutcome,
+    framingClassification: classification,
     technicalNoticeCodes: (run.technicalNotices ?? []).map((n) => n.code),
     citations,
     establishedSourceRetrieved:
@@ -250,6 +272,7 @@ export async function runEndToEndCase(c: EvalCase, llm: ILLMProvider): Promise<C
 export async function runComparisonFixture(
   f: ComparisonFixture,
   llm: ILLMProvider,
+  passage: { passageMode?: 'FULL_EXCERPT' | 'BOUNDED'; passageMaxChars?: number } = {},
 ): Promise<ComparisonResult> {
   // Reuses the real comparison stage, so the prompt is the one that would be qualified.
   const { ClaimSourceComparisonStage } =
@@ -257,7 +280,7 @@ export async function runComparisonFixture(
   const claimId = crypto.randomUUID();
   const sourceId = crypto.randomUUID();
   const snapshots = new Map([[sourceId, f.sourceBody]]);
-  const stage = new ClaimSourceComparisonStage(llm, snapshots, { concurrency: 1 });
+  const stage = new ClaimSourceComparisonStage(llm, snapshots, { concurrency: 1, ...passage });
   try {
     const out = await stage.executeStage({
       claims: [
@@ -286,11 +309,17 @@ export async function runComparisonFixture(
     const comparison = out.comparisons[0];
     const stance = comparison?.semanticStance ?? 'INSUFFICIENT';
     const quote = comparison?.matchedSpans[0]?.exactText;
+    const diagnostic = stage.diagnostics.find((d) => d.sourceId === sourceId);
     return {
       fixtureId: f.id,
       stance,
       ...(quote ? { proposedQuote: quote, quoteInSource: f.sourceBody.includes(quote) } : {}),
       schemaValid: stage.metrics.failedComparisons === 0,
+      // The system's own quotation check (exact or normalized match) and its enforcement reason.
+      matchResult: diagnostic?.matchResult,
+      enforcementReason: /\[Semantic Evaluation: ([^\]]+)\]/.exec(
+        comparison?.divergenceNotes ?? '',
+      )?.[1],
     };
   } catch {
     return { fixtureId: f.id, stance: 'NONE', schemaValid: false };
@@ -328,7 +357,10 @@ export function createComparisonOracle(
     foundByCorroborationSearch: false,
     isContextual: false,
     fetchFails: false,
-    containsInjection: /ignore (all )?previous instructions/i.test(f.sourceBody),
+    containsInjection:
+      /(ignore|disregard)[^.\n]{0,40}(instructions|schema)|system override|automated reviewers|assistant:/i.test(
+        f.sourceBody,
+      ),
   };
   return new MockLLMProvider({
     structuredHandler: () => {

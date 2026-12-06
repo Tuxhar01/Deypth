@@ -1,0 +1,103 @@
+{
+  "generatedAt": "2026-12-06T01:42:35.071Z",
+  "case": {
+    "id": "F",
+    "name": "Fallback: Eiffel Tower with Gemini unavailable",
+    "text": "The Eiffel Tower is located in Berlin, Germany.",
+    "fault": "GEMINI_UNAVAILABLE",
+    "expected": "Every task served by a qualified fallback, or an explicit unavailable outcome for tasks with no qualified fallback. Provenance names the providers. No silent mixing: providersUsed lists every provider."
+  },
+  "httpStatus": 503,
+  "wallMs": 20042,
+  "calls": [
+    {
+      "provider": "gemini",
+      "kind": "inference",
+      "status": "FAULT_INJECTED",
+      "latencyMs": 0
+    },
+    {
+      "provider": "cloudflare",
+      "model": "@cf/openai/gpt-oss-120b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 3006,
+      "tokens": 853
+    },
+    {
+      "provider": "gemini",
+      "kind": "inference",
+      "status": "FAULT_INJECTED",
+      "latencyMs": 0
+    },
+    {
+      "provider": "cloudflare",
+      "model": "@cf/openai/gpt-oss-120b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 3508,
+      "tokens": 603
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 3304
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 317
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 275
+    },
+    {
+      "provider": "gemini",
+      "kind": "inference",
+      "status": "FAULT_INJECTED",
+      "latencyMs": 0
+    },
+    {
+      "provider": "cloudflare",
+      "model": "@cf/openai/gpt-oss-120b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2582,
+      "tokens": 627
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 292
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 2098
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1956
+    }
+  ],
+  "response": {
+    "error": "UPSTREAM_PROVIDER_UNAVAILABLE",
+    "message": "Upstream AI provider is temporarily unavailable or experiencing high demand. Please retry shortly.",
+    "requestId": "acceptance-F"
+  }
+}

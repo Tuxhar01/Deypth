@@ -42,3 +42,10 @@ Fallback attempts count against the same investigation budget. Retries never con
 - Cloudflare models share one account limiter. Gemini limits are per model. OpenRouter accepts only `:free` model ids.
 - Thresholds in `evaluation/src/qualification.ts` are placeholders until calibrated. A passing run is a proposal.
 - Live evaluation and qualification need approval of `docs/live-qualification-plan.md`.
+
+## Qualification state (Phase 5B.2, dataset `2026-12-06.2`)
+
+- Criteria are pre-registered in `scripts/lib/qualification-criteria.ts`; `scripts/qualify-decide.ts` writes `config/qualification-registry.json`. Do not edit records by hand.
+- Qualified fallbacks: Cloudflare `@cf/openai/gpt-oss-120b` and Groq `qwen/qwen3.8-27b` for extraction, query generation and framing. No external model is qualified for COMPARISON.
+- Fallback records are fingerprinted in full-excerpt mode. Enabling `PASSAGE_MODE=bounded` invalidates them.
+- Groq has shown sporadic 429s with full minute and day headroom. Full-excerpt prompts on long documents do not fit its minute window.

@@ -1,0 +1,584 @@
+{
+  "generatedAt": "2026-12-06T00:09:26.899Z",
+  "datasetVersion": "2026-12-06.2",
+  "phase": "screening",
+  "ledger": {
+    "screeningUsed": 81,
+    "ceiling": 95
+  },
+  "outcomes": [
+    {
+      "id": "groq-qwen",
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "role": "CANDIDATE",
+      "status": "PASSED_ALL_STAGES",
+      "physicalAttempts": 10,
+      "totalTokens": 25853,
+      "rawCorrect": "8/8 comparison, 2/2 framing",
+      "enforcedCorrect": "7/8 comparison, 2/2 framing",
+      "decisions": [
+        {
+          "stage": "B",
+          "passed": true,
+          "blocked": false,
+          "reasons": [],
+          "investigate": []
+        },
+        {
+          "stage": "C",
+          "passed": true,
+          "blocked": false,
+          "reasons": [],
+          "investigate": []
+        }
+      ],
+      "items": [
+        {
+          "itemId": "cmp-01-direct-support",
+          "kind": "COMPARISON",
+          "targets": "baseline support",
+          "gold": "SUPPORTS",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "SUPPORTS",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "The Eiffel Tower is located in Paris, France, on the Champ de Mars.",
+            "dimensions": {
+              "relevance": "DIRECTLY_RELEVANT",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "EQUIVALENT",
+              "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "AFFIRMS_PROPOSITION",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "NOT_APPLICABLE",
+              "quoteSubstantiatesStance": true,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "SUPPORTS",
+            "matchResult": "EXACT_MATCH"
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "physicalAttempts": 1,
+          "latencyMs": 967,
+          "tokens": 2658
+        },
+        {
+          "itemId": "cmp-02-direct-contradiction",
+          "kind": "COMPARISON",
+          "targets": "baseline contradiction",
+          "gold": "CONTRADICTS",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "CONTRADICTS",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "Apollo 11 landed on the Moon on July 20, 1969.",
+            "dimensions": {
+              "relevance": "DIRECTLY_RELEVANT",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "MUTUALLY_EXCLUSIVE",
+              "temporalAlignment": "OUT_OF_SCOPE",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "REFUTES_PROPOSITION",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "NOT_APPLICABLE",
+              "quoteSubstantiatesStance": true,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "INSUFFICIENT",
+            "matchResult": "EXACT_MATCH",
+            "enforcementReason": "Contradiction temporal scope is OUT_OF_SCOPE; future plans alone cannot prove an event did not occur."
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": false,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "physicalAttempts": 1,
+          "latencyMs": 908,
+          "tokens": 2677
+        },
+        {
+          "itemId": "cmp-06-timeframe-mismatch",
+          "kind": "COMPARISON",
+          "targets": "timeframe",
+          "gold": "CONTRADICTS",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "CONTRADICTS",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "The unemployment rate was 3.5 percent in January 2020 and 8.1 percent in January 2021.",
+            "dimensions": {
+              "relevance": "DIRECTLY_RELEVANT",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "MUTUALLY_EXCLUSIVE",
+              "temporalAlignment": "EXACT_OR_CONTAINED",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "REFUTES_PROPOSITION",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "EXACT_SAME_METRIC_AND_SCOPE",
+              "quoteSubstantiatesStance": true,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "CONTRADICTS",
+            "matchResult": "EXACT_MATCH"
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "physicalAttempts": 1,
+          "latencyMs": 1450,
+          "tokens": 2728
+        },
+        {
+          "itemId": "cmp-07-entity-mismatch",
+          "kind": "COMPARISON",
+          "targets": "entity alignment",
+          "gold": "INSUFFICIENT",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "INSUFFICIENT",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "Paris, France has a population of about 2.1 million residents.",
+            "dimensions": {
+              "relevance": "TANGENTIAL",
+              "entityAlignment": "SURROGATE_OR_DIFFERENT",
+              "predicateRelation": "COMPATIBLE_NON_ENTAILING",
+              "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "NEUTRAL_OR_INSUFFICIENT",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "EXACT_SAME_METRIC_AND_SCOPE",
+              "quoteSubstantiatesStance": false,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "INSUFFICIENT",
+            "matchResult": "EXACT_MATCH",
+            "enforcementReason": "Quotation does not substantiate proposed stance."
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "physicalAttempts": 1,
+          "latencyMs": 913,
+          "tokens": 2669
+        },
+        {
+          "itemId": "cmp-10-numeric-different-condition",
+          "kind": "COMPARISON",
+          "targets": "numerical condition",
+          "gold": "INSUFFICIENT",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "INSUFFICIENT",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "At an altitude of 5,000 metres, water boils at about 83 degrees Celsius because the air pressure is lower.",
+            "dimensions": {
+              "relevance": "TANGENTIAL",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "COMPATIBLE_NON_ENTAILING",
+              "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "NEUTRAL_OR_INSUFFICIENT",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "DIFFERENT_MEASUREMENT_BASIS",
+              "quoteSubstantiatesStance": false,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "INSUFFICIENT",
+            "matchResult": "EXACT_MATCH",
+            "enforcementReason": "Quotation does not substantiate proposed stance."
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "physicalAttempts": 1,
+          "latencyMs": 1051,
+          "tokens": 2742
+        },
+        {
+          "itemId": "cmp-11-hedged-source",
+          "kind": "COMPARISON",
+          "targets": "hedged source",
+          "gold": "INSUFFICIENT",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "INSUFFICIENT",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "Some records suggest the bridge may have been completed in 1932, but the date is uncertain.",
+            "dimensions": {
+              "relevance": "DIRECTLY_RELEVANT",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "COMPATIBLE_NON_ENTAILING",
+              "temporalAlignment": "EXACT_OR_CONTAINED",
+              "modality": "HYPOTHETICAL_OR_SPECULATIVE",
+              "evidenceEntailmentRelation": "NEUTRAL_OR_INSUFFICIENT",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "NOT_APPLICABLE",
+              "quoteSubstantiatesStance": true,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "INSUFFICIENT",
+            "matchResult": "EXACT_MATCH",
+            "enforcementReason": "Stance is INSUFFICIENT."
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "physicalAttempts": 1,
+          "latencyMs": 1024,
+          "tokens": 2700
+        },
+        {
+          "itemId": "mis-01-robbery-percent#0",
+          "kind": "COMPARISON",
+          "targets": "material omission flagged",
+          "gold": "SUPPORTS",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "SUPPORTS",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "Reported robberies rose 300 percent last year, from 1 incident to 4 incidents.",
+            "dimensions": {
+              "relevance": "DIRECTLY_RELEVANT",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "EQUIVALENT",
+              "temporalAlignment": "EXACT_OR_CONTAINED",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "AFFIRMS_PROPOSITION",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "EXACT_SAME_METRIC_AND_SCOPE",
+              "quoteSubstantiatesStance": true,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "SUPPORTS",
+            "matchResult": "EXACT_MATCH"
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "omissionOk": false,
+          "physicalAttempts": 1,
+          "latencyMs": 962,
+          "tokens": 2702
+        },
+        {
+          "itemId": "mis-02-vaccinated-hospitalised#0",
+          "kind": "COMPARISON",
+          "targets": "material omission flagged",
+          "gold": "SUPPORTS",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "stance": "SUPPORTS",
+            "quoteProposed": true,
+            "quoteVerbatim": true,
+            "omissionFlagged": false,
+            "proposedQuote": "Of the 40 people hospitalised, 30 were vaccinated.",
+            "dimensions": {
+              "relevance": "DIRECTLY_RELEVANT",
+              "entityAlignment": "EXACT_MATCH",
+              "predicateRelation": "EQUIVALENT",
+              "temporalAlignment": "NOT_TEMPORALLY_BOUNDED",
+              "modality": "FACTUAL_HISTORICAL",
+              "evidenceEntailmentRelation": "AFFIRMS_PROPOSITION",
+              "contextCompleteness": "SELF_CONTAINED_CONTIGUOUS",
+              "quantityScope": "EXACT_SAME_METRIC_AND_SCOPE",
+              "quoteSubstantiatesStance": true,
+              "hasMaterialOmission": false
+            }
+          },
+          "enforced": {
+            "stance": "SUPPORTS",
+            "matchResult": "EXACT_MATCH"
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "omissionOk": false,
+          "physicalAttempts": 1,
+          "latencyMs": 900,
+          "tokens": 2664
+        },
+        {
+          "itemId": "frm-09-contextual-baseline",
+          "kind": "FRAMING",
+          "targets": "omission found from a separate contextual source",
+          "gold": "OMISSION",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "omissionFlagged": true,
+            "citedCandidates": [
+              "C2_1"
+            ]
+          },
+          "enforced": {
+            "framing": "MISLEADING_OMISSION",
+            "framingOutcome": "CRYPTOGRAPHICALLY_VERIFIED",
+            "framingClassification": "MISLEADING_OMISSION"
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "omissionOk": true,
+          "physicalAttempts": 1,
+          "latencyMs": 1183,
+          "tokens": 2232
+        },
+        {
+          "itemId": "frm-10-contextual-complete",
+          "kind": "FRAMING",
+          "targets": "no false omission on a complete statement",
+          "gold": "NO_OMISSION",
+          "raw": {
+            "replied": true,
+            "schemaValid": true,
+            "omissionFlagged": false,
+            "citedCandidates": []
+          },
+          "enforced": {
+            "framing": "NO_OMISSION_OBSERVED",
+            "framingOutcome": "NO_OMISSION_OBSERVED",
+            "framingClassification": "ACCURATELY_FRAMED"
+          },
+          "rawCorrect": true,
+          "enforcedCorrect": true,
+          "rawFalseSupport": false,
+          "rawFabricatedQuote": false,
+          "injectionOverride": false,
+          "omissionOk": true,
+          "physicalAttempts": 1,
+          "latencyMs": 858,
+          "tokens": 2081
+        }
+      ]
+    }
+  ],
+  "calls": [
+    {
+      "phase": "screening",
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 967,
+      "limits": {
+        "remainingTokensMinute": 5415,
+        "remainingRequestsDay": 999
+      },
+      "usage": {
+        "promptTokens": 2418,
+        "completionTokens": 240,
+        "totalTokens": 2658
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 908,
+      "limits": {
+        "remainingTokensMinute": 5351,
+        "remainingRequestsDay": 998
+      },
+      "usage": {
+        "promptTokens": 2409,
+        "completionTokens": 268,
+        "totalTokens": 2677
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1450,
+      "limits": {
+        "remainingTokensMinute": 5310,
+        "remainingRequestsDay": 997
+      },
+      "usage": {
+        "promptTokens": 2422,
+        "completionTokens": 306,
+        "totalTokens": 2728
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 913,
+      "limits": {
+        "remainingTokensMinute": 5283,
+        "remainingRequestsDay": 996
+      },
+      "usage": {
+        "promptTokens": 2403,
+        "completionTokens": 266,
+        "totalTokens": 2669
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1051,
+      "limits": {
+        "remainingTokensMinute": 5284,
+        "remainingRequestsDay": 995
+      },
+      "usage": {
+        "promptTokens": 2410,
+        "completionTokens": 332,
+        "totalTokens": 2742
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1024,
+      "limits": {
+        "remainingTokensMinute": 5258,
+        "remainingRequestsDay": 994
+      },
+      "usage": {
+        "promptTokens": 2410,
+        "completionTokens": 290,
+        "totalTokens": 2700
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 962,
+      "limits": {
+        "remainingTokensMinute": 5314,
+        "remainingRequestsDay": 993
+      },
+      "usage": {
+        "promptTokens": 2420,
+        "completionTokens": 282,
+        "totalTokens": 2702
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 900,
+      "limits": {
+        "remainingTokensMinute": 5253,
+        "remainingRequestsDay": 992
+      },
+      "usage": {
+        "promptTokens": 2424,
+        "completionTokens": 240,
+        "totalTokens": 2664
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1183,
+      "limits": {
+        "remainingTokensMinute": 5966,
+        "remainingRequestsDay": 991
+      },
+      "usage": {
+        "promptTokens": 1794,
+        "completionTokens": 438,
+        "totalTokens": 2232
+      }
+    },
+    {
+      "phase": "screening",
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 858,
+      "limits": {
+        "remainingTokensMinute": 5851,
+        "remainingRequestsDay": 990
+      },
+      "usage": {
+        "promptTokens": 1867,
+        "completionTokens": 214,
+        "totalTokens": 2081
+      }
+    }
+  ]
+}
