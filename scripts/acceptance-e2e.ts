@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { CEILINGS, RequestLedger } from './lib/live-harness';
+import { CEILINGS, FINAL_CEILINGS, FINAL_LEDGER_FILE, RequestLedger } from './lib/live-harness';
 
 /** Expected outcomes, written before any run. */
 export const E2E_CASES = [
@@ -68,6 +68,14 @@ export const E2E_CASES = [
     expected:
       'Added after F showed that comparison has no qualified fallback. Gemini serves every task except framing, which a qualified fallback serves for real. The report completes and providersUsed lists both providers.',
   },
+  {
+    id: 'H',
+    name: 'Phase 5B final: comparison fallback and search failover (Chernobyl)',
+    text: 'The Chernobyl nuclear disaster officially killed only 31 people.',
+    fault: 'GEMINI_COMPARISON_AND_TAVILY_UNAVAILABLE' as const,
+    expected:
+      'Written before the run. Passage mode bounded (6,000). Gemini is unavailable for comparison only and Tavily is unavailable, so Groq Qwen serves comparisons (qualified for comparison/v1+bounded) and Serper serves every search. Groq minute window may skip some comparisons: that must appear as an explicit technical notice, never as a verdict. Atomic count supportable; framing (Gemini) grounded sentence by sentence, with no unsupported figure shown as a finding. providersUsed lists gemini and groq.',
+  },
 ] as const;
 
 type Kind = 'inference' | 'search';
@@ -106,7 +114,13 @@ const arg = (n: string) => {
 };
 
 async function main(): Promise<void> {
-  const ledger = new RequestLedger(path.resolve(process.cwd(), 'docs/qualification/ledger.json'));
+  const finalRound = arg('ledger') === 'final';
+  const phase = finalRound ? ('final' as const) : ('e2e' as const);
+  const ledger = finalRound
+    ? new RequestLedger(path.resolve(process.cwd(), FINAL_LEDGER_FILE), FINAL_CEILINGS)
+    : new RequestLedger(path.resolve(process.cwd(), 'docs/qualification/ledger.json'));
+  const ceilingInference = finalRound ? FINAL_CEILINGS.final : CEILINGS.e2e;
+  const ceilingSearch = finalRound ? FINAL_CEILINGS.search : CEILINGS.search;
   const wanted = (arg('cases') ?? 'A,B,C,D,E,F').split(',');
   const cases = E2E_CASES.filter((c) => wanted.includes(c.id));
   if (process.argv.includes('--dry-run') || !process.argv.includes('--live')) {
@@ -142,9 +156,18 @@ async function main(): Promise<void> {
   process.env['GROQ_TPM'] ??= '7000';
   process.env['GROQ_RPM'] ??= '30';
   delete process.env['CONFIDENTIAL_ROUTING_ENABLED'];
+  if (finalRound) {
+    // Phase 5B final recommended configuration: bounded passages, required by the Groq comparison fallback.
+    process.env['PASSAGE_MODE'] = 'bounded';
+    process.env['PASSAGE_MAX_CHARS'] = '6000';
+  }
   delete process.env['OPENROUTER_MODELS'];
 
-  let fault: 'GEMINI_UNAVAILABLE' | 'GEMINI_FRAMING_UNAVAILABLE' | undefined;
+  let fault:
+    | 'GEMINI_UNAVAILABLE'
+    | 'GEMINI_FRAMING_UNAVAILABLE'
+    | 'GEMINI_COMPARISON_AND_TAVILY_UNAVAILABLE'
+    | undefined;
   let calls: CallRecord[] = [];
   const realFetch = globalThis.fetch;
   // Installed before any provider is constructed: providers capture globalThis.fetch at construction.
@@ -156,9 +179,14 @@ async function main(): Promise<void> {
     if (!host) return realFetch(input, init);
     const isFraming =
       typeof init?.body === 'string' && init.body.includes('epistemological framing analyst');
+    const isComparison =
+      typeof init?.body === 'string' && init.body.includes('forensic evidence comparison agent');
     if (
-      host.provider === 'gemini' &&
-      (fault === 'GEMINI_UNAVAILABLE' || (fault === 'GEMINI_FRAMING_UNAVAILABLE' && isFraming))
+      (host.provider === 'gemini' &&
+        (fault === 'GEMINI_UNAVAILABLE' ||
+          (fault === 'GEMINI_FRAMING_UNAVAILABLE' && isFraming) ||
+          (fault === 'GEMINI_COMPARISON_AND_TAVILY_UNAVAILABLE' && isComparison))) ||
+      (host.provider === 'tavily' && fault === 'GEMINI_COMPARISON_AND_TAVILY_UNAVAILABLE')
     ) {
       calls.push({
         provider: host.provider,
@@ -181,7 +209,7 @@ async function main(): Promise<void> {
       }
     }
     try {
-      ledger.charge('e2e', host.provider, model, host.kind);
+      ledger.charge(phase, host.provider, model, host.kind);
     } catch {
       calls.push({
         provider: host.provider,
@@ -232,8 +260,9 @@ async function main(): Promise<void> {
     // The ledger still refuses any request past a ceiling; this only avoids starting a doomed case.
     const searchReserve = Number(arg('search-reserve') ?? 8);
     if (
-      ledger.state.inference.e2e + 19 > CEILINGS.e2e ||
-      ledger.state.search + searchReserve > CEILINGS.search
+      (ledger.state.inference[phase] ?? 0) + Number(arg('inference-reserve') ?? 19) >
+        ceilingInference ||
+      ledger.state.search + searchReserve > ceilingSearch
     ) {
       console.error(
         `case ${c.id}: skipped, remaining ledger headroom is below one full investigation`,

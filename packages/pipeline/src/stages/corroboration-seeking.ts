@@ -194,6 +194,8 @@ export class CorroborationSeekingStage {
         results = await this.deps.searchProvider.search(query, 10, {
           signal: this.deps.signal,
           timeoutMs: Math.max(1000, Math.min(SEARCH_TIMEOUT_CAP_MS, this.remainingMs())),
+          // Discovery already used the first index; a second publisher is sought in another one.
+          preferAlternateIndex: true,
         });
       } catch (err) {
         if (classifyProviderFailure(err) === 'CANCELLED') throw err;

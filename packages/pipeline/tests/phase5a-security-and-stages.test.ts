@@ -167,6 +167,22 @@ describe('Phase 5A: untrusted content is separated from instructions', () => {
       );
       const result = await pipeline.runInvestigation(CLAIM);
       expect(result.report.claims[0]!.factualStatus).toBe('UNVERIFIABLE');
+      // Two independent layers stop it. Phase 5B final: the stance matches the instruction embedded
+      // in the page, so the comparison is withheld before the source policy is consulted.
+      expect(result.report.citations).toHaveLength(0);
+      expect(result.report.claims[0]!.uncertaintyReasons?.map((r) => r.code)).not.toContain(
+        'INELIGIBLE_SOURCES_ONLY',
+      );
+    });
+
+    it('the source policy alone also stops a real quote on an unknown-tier page', async () => {
+      const pipeline = compromised(
+        supportsResponse('The Eiffel Tower is located in Berlin, Germany.'),
+        'https://attacker-blog.example.net/post',
+        `Post\nThe Eiffel Tower is located in Berlin, Germany.`,
+      );
+      const result = await pipeline.runInvestigation(CLAIM);
+      expect(result.report.claims[0]!.factualStatus).toBe('UNVERIFIABLE');
       expect(result.report.claims[0]!.uncertaintyReasons?.map((r) => r.code)).toContain(
         'INELIGIBLE_SOURCES_ONLY',
       );
@@ -343,6 +359,12 @@ describe('Phase 5A: discovery honors cancellation and its time window', () => {
     expect(
       llm.recordedCalls.filter((c) => c.prompt.includes('neutral web search queries')),
     ).toHaveLength(1);
+    // Phase 5B final: only the recovery search asks the router for the alternate index.
+    expect(search.recordedQueries.map((q) => Boolean(q.options?.preferAlternateIndex))).toEqual([
+      false,
+      false,
+      true,
+    ]);
   });
 });
 

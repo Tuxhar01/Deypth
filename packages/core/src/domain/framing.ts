@@ -174,6 +174,14 @@ export type StatementFramingClassification = z.infer<typeof StatementFramingClas
 /**
  * Deterministically verified contextual span citation.
  */
+export const NarrativeSegmentSchema = z.object({
+  field: z.enum(['explanation', 'missingContext', 'materialImplication']),
+  kind: z.enum(['VERIFIED_CONTEXT', 'INTERPRETATION', 'CALCULATION', 'UNVERIFIED']),
+  text: z.string().min(1),
+  spanIds: z.array(z.string()).default([]),
+});
+export type NarrativeSegment = z.infer<typeof NarrativeSegmentSchema>;
+
 export const StatementContextualSpanRefSchema = z.object({
   sourceId: z.string().uuid(),
   sourceUrl: z.string().url(),
@@ -238,6 +246,15 @@ export const StatementFramingAssessmentSchema = z.object({
   semanticSupportVerified: z.boolean().default(false).optional(),
   contextualCoverageStatus: z.enum(['ADEQUATE', 'INSUFFICIENT', 'NONE']).default('NONE').optional(),
   contextualConflictDetected: z.boolean().default(false).optional(),
+  /**
+   * Evidence-linked narrative (Phase 5B final). Each generated sentence is classified as verified
+   * context (linked to verified span ids), model interpretation, deterministic calculation or
+   * unverified. Unverified sentences are removed from explanation, missingContext and
+   * materialImplication and appear only here.
+   */
+  narrativeSegments: z.array(NarrativeSegmentSchema).optional(),
+  /** Number of generated sentences removed because no verified evidence supports them. */
+  unsupportedAssertionsRemoved: z.number().int().nonnegative().optional(),
 });
 
 export type StatementFramingAssessment = z.infer<typeof StatementFramingAssessmentSchema>;

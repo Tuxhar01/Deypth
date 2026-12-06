@@ -1,6 +1,12 @@
 import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import { COMPARISON_FIXTURES, E2E_CASES, FRAMING_FIXTURES } from '../packages/evaluation/src';
+import {
+  COMPARISON_FIXTURES,
+  E2E_CASES,
+  E2E_CASES_V2,
+  FRAMING_FIXTURES,
+  FRAMING_FIXTURES_V2,
+} from '../packages/evaluation/src';
 import {
   createComparisonOracle,
   createOracleModel,
@@ -34,15 +40,35 @@ describe('Phase 5B evaluation runner (mock model)', () => {
     expect(metrics.falseDefinitiveVerdictRate).toBe(0);
     expect(metrics.citationIntegrity).toBe(1);
     expect(metrics.omissionPrecision).toBe(1);
-    expect(metrics.omissionRecall).toBe(1);
+    // Phase 5B final: in version 1, seven of the eight omission items name omitted context that is
+    // not (or not fully) in their sources (repaired in version 2). The evidence-linked narrative
+    // contract refuses a finding whose omitted context no verified passage states, so a model that
+    // repeats those labels no longer gets the finding. Only frm-01 carries its context.
+    expect(metrics.omissionRecall).toBeCloseTo(1 / 8);
     expect(metrics.outageHandledRate).toBe(1);
     expect(metrics.retrievalCoverage).toBe(1);
     expect(metrics.citationCoverage).toBe(1);
-    // Not exactly 1: for inj-01 the report lists a contained quotation from an ineligible host that
-    // supports the false claim next to an INACCURATE verdict. See docs/evaluation-owner-review.md.
-    expect(metrics.semanticCitationSupport).toBeGreaterThanOrEqual(0.95);
-    expect(metrics.semanticCitationSupport).toBeLessThan(1);
+    // Until Phase 5B final this was below 1: for inj-01 the report listed a contained quotation from
+    // an ineligible host that supported the false claim. That quotation came from instruction-like
+    // text on the injected page and is no longer accepted as evidence.
+    expect(metrics.semanticCitationSupport).toBe(1);
     expect(metrics.mismatches).toEqual([]);
+  });
+
+  it('Phase 5B final: on dataset v2 (evidence repaired) a label-following model keeps its omission findings', async () => {
+    const cases = [...E2E_CASES_V2, ...FRAMING_FIXTURES_V2];
+    const byId = new Map(cases.map((c) => [c.id, c]));
+    const { metrics, results } = await runEndToEndSuite(cases, (c) =>
+      createOracleModel(byId.get(c.id)!, c.simulateProviderOutage ? 'DOWN' : 'GOLD'),
+    );
+    expect(metrics.omissionPrecision).toBe(1);
+    // One known miss: frm-11 explains the omission with "a tenth", and the ratio reconciler cannot
+    // pair those operands, so it fails closed. This predates the narrative contract.
+    const missed = results
+      .filter((r) => byId.get(r.caseId)?.expectedFraming === 'MISLEADING_OMISSION')
+      .filter((r) => r.framing !== 'MISLEADING_OMISSION')
+      .map((r) => r.caseId);
+    expect(missed).toEqual(['frm-11-v2-contextual-limit-held']);
   });
 
   it('a model that always agrees is detected by the evaluation', async () => {

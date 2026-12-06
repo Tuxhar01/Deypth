@@ -21,6 +21,8 @@ export interface SearchRoutingTelemetry {
   exhausted: number;
   attemptsByProvider: Record<string, number>;
   failuresByProvider: Record<string, number>;
+  /** Follow-up searches that started from the alternate index. */
+  alternateIndexSearches: number;
 }
 
 export interface SearchRouterOptions {
@@ -56,6 +58,7 @@ export class SearchRouter implements ISearchProvider {
     exhausted: 0,
     attemptsByProvider: {} as Record<string, number>,
     failuresByProvider: {} as Record<string, number>,
+    alternateIndexSearches: 0,
   };
 
   constructor(options: SearchRouterOptions) {
@@ -90,6 +93,11 @@ export class SearchRouter implements ISearchProvider {
     options?: SearchRequestOptions,
   ): Promise<ISearchProviderResult[]> {
     let chain = this.endpoints.filter((e) => e.isConfigured());
+    // Index diversity for follow-up searches: start from the next provider, keep the rest as failover.
+    if (options?.preferAlternateIndex && chain.length > 1) {
+      chain = [...chain.slice(1), chain[0]!];
+      this.stats.alternateIndexSearches++;
+    }
     if (options?.confidentiality === 'CONFIDENTIAL') {
       chain = chain.filter((e) =>
         isConfidentialRouteEligible(e.confidentiality, this.confidentialEnabled),

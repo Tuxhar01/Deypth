@@ -6,7 +6,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { RequestLedger } from './lib/live-harness';
+import { FINAL_CEILINGS, FINAL_LEDGER_FILE, RequestLedger } from './lib/live-harness';
 
 function loadEnv(p: string) {
   if (!fs.existsSync(p)) return;
@@ -20,9 +20,12 @@ function loadEnv(p: string) {
 async function main() {
   if (process.env['QUAL_ALLOW_LIVE'] !== '1') throw new Error('refused');
   loadEnv(path.resolve(process.cwd(), '.env.local'));
-  const model = process.argv[2] ?? 'qwen/qwen3.8-27b';
-  const ledger = new RequestLedger(path.resolve(process.cwd(), 'docs/qualification/ledger.json'));
-  ledger.charge('qualification', 'groq', model, 'inference');
+  const model = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'qwen/qwen3.8-27b';
+  const finalRound = process.argv.includes('--final');
+  const ledger = finalRound
+    ? new RequestLedger(path.resolve(process.cwd(), FINAL_LEDGER_FILE), FINAL_CEILINGS)
+    : new RequestLedger(path.resolve(process.cwd(), 'docs/qualification/ledger.json'));
+  ledger.charge(finalRound ? 'final' : 'qualification', 'groq', model, 'inference');
   const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: {

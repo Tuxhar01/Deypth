@@ -56,6 +56,12 @@ export interface SearchRequestOptions {
    * from a draft is a disclosure to the vendor. Absent means public content.
    */
   confidentiality?: 'PUBLIC_CONTENT' | 'CONFIDENTIAL';
+  /**
+   * A follow-up search (authoritative recovery, corroboration) that should try a different search
+   * index first, because the first index already returned no qualifying source. A router with two
+   * or more providers starts from the second; a single provider ignores it. It never adds a search.
+   */
+  preferAlternateIndex?: boolean;
 }
 
 export interface ISearchProvider {

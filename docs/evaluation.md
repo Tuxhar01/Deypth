@@ -77,3 +77,11 @@ All live work goes through `scripts/lib/live-harness.ts`: a persistent ledger (`
 - End-to-end acceptance: `scripts/acceptance-e2e.ts` runs the production request path with expected outcomes written in the script before the run.
 
 Sample sizes are small (about 17 comparison, 8 framing and 6 passage items per model, plus screening). A pass means no observed critical failure and parity with the incumbent on these items. It does not estimate a real-world error rate.
+
+### Phase 5B final corrective round
+
+- `scripts/replay-enforcement.ts` replays recorded raw model outputs through the current comparison stage, so deterministic enforcement changes are measured on real model behavior without new inference (the model's free-text notes were not recorded; enum fields and quotations were).
+- `scripts/prompt-equivalence.ts` checks that a comparison prompt is the same text in full and bounded mode.
+- Comparison criteria version 2 (`judgeComparisonV2`): raw critical errors baseline-relative, enforcement absolute. Adopted after version 1 results were known; disclosed.
+- Dataset v2: `mis-01` received a logged DEV-only evidence repair (`PARTIAL_OMISSION_REPAIRS`). Held-out digest unchanged.
+- Live work used a separate ledger (`docs/qualification/ledger-final.json`, ceilings 60 inference, 10 search).

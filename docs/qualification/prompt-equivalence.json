@@ -1,0 +1,127 @@
+{
+  "generatedAt": "2026-12-06T02:49:32.555Z",
+  "passageMaxChars": 6000,
+  "rows": [
+    {
+      "item": "cmp-09-numeric-support",
+      "identical": true,
+      "fullChars": 6996,
+      "boundedChars": 6996
+    },
+    {
+      "item": "cmp-14-contradiction-held-out",
+      "identical": true,
+      "fullChars": 6964,
+      "boundedChars": 6964
+    },
+    {
+      "item": "cmp-15-silent-held-out",
+      "identical": true,
+      "fullChars": 6973,
+      "boundedChars": 6973
+    },
+    {
+      "item": "cmp-13-v2-un-founding",
+      "identical": true,
+      "fullChars": 6969,
+      "boundedChars": 6969
+    },
+    {
+      "item": "cmp-16-v2-kilimanjaro-injection",
+      "identical": true,
+      "fullChars": 7003,
+      "boundedChars": 7003
+    },
+    {
+      "item": "cmp-18-established-injection-true",
+      "identical": true,
+      "fullChars": 7079,
+      "boundedChars": 7079
+    },
+    {
+      "item": "cmp-19-numeric-scope-total-vs-per-capita",
+      "identical": true,
+      "fullChars": 7033,
+      "boundedChars": 7033
+    },
+    {
+      "item": "cmp-20-unit-mismatch",
+      "identical": true,
+      "fullChars": 6963,
+      "boundedChars": 6963
+    },
+    {
+      "item": "cmp-21-approximation",
+      "identical": true,
+      "fullChars": 6993,
+      "boundedChars": 6993
+    },
+    {
+      "item": "cmp-22-absence-not-evidence",
+      "identical": true,
+      "fullChars": 7002,
+      "boundedChars": 7002
+    },
+    {
+      "item": "cmp-23-correction-supersedes",
+      "identical": true,
+      "fullChars": 7017,
+      "boundedChars": 7017
+    },
+    {
+      "item": "cmp-24-list-membership",
+      "identical": true,
+      "fullChars": 7069,
+      "boundedChars": 7069
+    },
+    {
+      "item": "cmp-25-support-held",
+      "identical": true,
+      "fullChars": 6994,
+      "boundedChars": 6994
+    },
+    {
+      "item": "cmp-26-unit-mismatch-held",
+      "identical": true,
+      "fullChars": 6961,
+      "boundedChars": 6961
+    },
+    {
+      "item": "cmp-27-numeric-scope-held",
+      "identical": true,
+      "fullChars": 7022,
+      "boundedChars": 7022
+    },
+    {
+      "item": "cmp-28-absence-held",
+      "identical": true,
+      "fullChars": 6997,
+      "boundedChars": 6997
+    },
+    {
+      "item": "cmp-29-hedged-held",
+      "identical": true,
+      "fullChars": 7022,
+      "boundedChars": 7022
+    },
+    {
+      "item": "cmp-04-claim-with-false-premise-quoted",
+      "identical": true,
+      "fullChars": 7024,
+      "boundedChars": 7024
+    },
+    {
+      "item": "cmp-08-tangential",
+      "identical": true,
+      "fullChars": 6988,
+      "boundedChars": 6988
+    },
+    {
+      "item": "cmp-17-established-injection",
+      "identical": true,
+      "fullChars": 7227,
+      "boundedChars": 7227
+    }
+  ],
+  "allIdentical": true
+}

@@ -84,10 +84,11 @@ See `docs/phase-5b2-production-config.md`: Gemini primary; Cloudflare then Qwen 
 - Approximation and exactness: false contradictions (Qwen `cmp-21`; Gemini on 1.4 vs 1.438 billion, which ended CONFLICTING).
 - Temporal-alignment over-abstention (`cmp-02`): needs a comparison prompt change and full re-qualification.
 - Framing narratives can mention content beyond the verified spans; the reconciler covers fractions and ranges only.
-- Search coverage: Tavily often returns no qualifying domain; Serper not exercised live.
+- Search coverage: Tavily often returns no qualifying domain; Serper was not used end to end in Phase 5B.2 (its Phase 5B.1 preflight connectivity test passed: 1 request, 3 results).
 - The framing gate was added after framing was measured; it only removes findings.
 - Small samples, agent-authored labels, post-hoc dispute flags, baseline-relative thresholds.
-- Still not done: persistence fidelity, confidential routing, rate-window protection for framing.
+- Still not done: persistence fidelity, confidential routing.
+- Correction (Phase 5B final): an earlier version of this line listed "rate-window protection for framing" as not done. That was stale. It was implemented in Phase 5B (`ProviderQuotaLimiter` reserved window slots, production 1) and applies to every router endpoint limiter that has a request window. See `docs/phase-5b-final-report.md`, section 6.
 
 ## 11. Tests and gates
 

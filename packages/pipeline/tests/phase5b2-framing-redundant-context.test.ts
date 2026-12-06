@@ -86,7 +86,8 @@ function modelCiting(sourceId: string, quote: string) {
       proposedFraming: 'EXAGGERATED_MAGNITUDE',
       materialImplication: 'Implies a dramatic rise in burglaries.',
       hasMaterialOmission: true,
-      missingContext: 'The absolute numbers are small.',
+      // Phase 5B final: the omitted context must be stated by the cited evidence.
+      missingContext: 'The three-year average was 9 cases per quarter.',
       quoteSupportsMissingContext: true,
       isMaterialToStatement: true,
       explanation: 'A tripling from a small base exaggerates the change.',

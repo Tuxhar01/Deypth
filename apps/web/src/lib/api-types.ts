@@ -172,6 +172,19 @@ export const FrontendStatementFramingSchema = z.object({
   semanticSupportVerified: z.boolean().optional(),
   contextualCoverageStatus: z.string().optional(),
   contextualConflictDetected: z.boolean().optional(),
+  /** Evidence-linked narrative: each generated sentence with its kind and linked span ids. */
+  narrativeSegments: z
+    .array(
+      z.object({
+        field: z.enum(['explanation', 'missingContext', 'materialImplication']),
+        kind: z.enum(['VERIFIED_CONTEXT', 'INTERPRETATION', 'CALCULATION', 'UNVERIFIED']),
+        text: z.string(),
+        spanIds: z.array(z.string()),
+      }),
+    )
+    .optional(),
+  /** Generated sentences removed because no verified evidence supports them. */
+  unsupportedAssertionsRemoved: z.number().int().nonnegative().optional(),
 });
 
 export type FrontendStatementFraming = z.infer<typeof FrontendStatementFramingSchema>;

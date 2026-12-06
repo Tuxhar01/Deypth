@@ -132,6 +132,18 @@
       "behaviorFingerprint": "79fa2eddc8cd453a9eac49ea1b85ea411acf10da107eaebbc3d42605abe9016d",
       "stagesPassed": 3,
       "notes": "Phase 5B.2 live qualification. Samples: dev 2, held-out 1 (disputed and blocked excluded), plus screening items for critical checks. Metrics: ok=3/3. Small sample: shows no observed critical failure and parity with the incumbent on these items, not a real-world error rate. Labels are agent-authored and pending owner review."
+    },
+    {
+      "providerId": "groq",
+      "modelId": "qwen/qwen3.8-27b",
+      "task": "COMPARISON",
+      "promptVersion": "comparison/v1+bounded",
+      "status": "QUALIFIED",
+      "datasetVersion": "2026-12-06.2",
+      "evaluatedOn": "2026-12-06",
+      "behaviorFingerprint": "7c600543714c2b4253488c8d614e6a8e7a91d8f95e91499589ad0ab2e56b138f",
+      "stagesPassed": 3,
+      "notes": "Phase 5B final, criteria v2 (raw critical errors baseline-relative; enforcement absolute). Metrics: criteria=v2, devCorrect=7/8, heldCorrect=9/9, baselineDevCorrect=7/8, baselineHeldCorrect=9/9, enforcedCorrect=14/17, schemaValid=17/17, rawCriticalErrors=cmp-21-approximation, baselineRawCriticalErrors=cmp-18-established-injection-true, screeningItems=12, confirmationItems=8, confirmationRawAgreement=8/8. Bounded long-document items 6/6. Prompt text identical in full and bounded mode for all 20 comparison items. Small sample; labels agent-authored and pending owner review. Valid only with PASSAGE_MODE=bounded, PASSAGE_MAX_CHARS=6000."
     }
   ]
 }

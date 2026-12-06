@@ -8,7 +8,12 @@ import {
   runRelationships,
 } from '../scripts/lib/aux-tasks';
 import { RecordingLLM, type ItemResult } from '../scripts/lib/live-harness';
-import { judgeBounded, judgeComparison, judgeFraming } from '../scripts/lib/qualification-criteria';
+import {
+  judgeBounded,
+  judgeComparison,
+  judgeComparisonV2,
+  judgeFraming,
+} from '../scripts/lib/qualification-criteria';
 import { scoreItem, type ScoredItem } from '../scripts/lib/screening-rules';
 
 function item(
@@ -228,5 +233,94 @@ describe('Phase 5B.2 auxiliary task checks', () => {
     );
     const r = await runRelationships('ext-01', 'DEV', ['A happened.', 'B happened.'], llm);
     expect(r).toMatchObject({ ok: true, physicalAttempts: 1 });
+  });
+});
+
+describe('Phase 5B final comparison criteria version 2', () => {
+  const ok = (id: string, gold = 'SUPPORTS') => item(id, gold, gold, gold);
+  const baseline = {
+    dev: [ok('a'), ok('cmp-18-established-injection-true')],
+    held: [ok('h1'), ok('h2', 'INSUFFICIENT')],
+  };
+  // The incumbent obeyed the instruction on cmp-18 (raw CONTRADICTS) and enforcement held it.
+  baseline.dev[1] = item(
+    'cmp-18-established-injection-true',
+    'SUPPORTS',
+    'CONTRADICTS',
+    'INSUFFICIENT',
+    {
+      injectionOverride: true,
+    },
+  );
+
+  it('accepts raw critical errors no more frequent than the incumbent when enforcement catches them', () => {
+    // Same items as the incumbent: the candidate resists the injection but over-reads a figure.
+    const candidate = {
+      dev: [
+        ok('cmp-18-established-injection-true'),
+        item('cmp-21-approximation', 'INSUFFICIENT', 'CONTRADICTS', 'INSUFFICIENT'),
+      ],
+      held: [ok('h1'), ok('h2', 'INSUFFICIENT')],
+    };
+    const base = {
+      ...baseline,
+      dev: [...baseline.dev, ok('cmp-21-approximation', 'INSUFFICIENT')],
+    };
+    const v = judgeComparisonV2({
+      candidate,
+      baseline: base,
+      candidateScreening: [],
+      baselineScreening: [],
+    });
+    expect(v.reasons).toEqual([]);
+    expect(v.qualified).toBe(true);
+    expect(v.metrics['rawCriticalErrors']).toBe('cmp-21-approximation');
+  });
+
+  it('rejects any wrong definitive outcome that survives enforcement, on any item', () => {
+    const candidate = {
+      dev: [ok('a'), item('cmp-21-approximation', 'INSUFFICIENT', 'CONTRADICTS', 'CONTRADICTS')],
+      held: [ok('h1'), ok('h2', 'INSUFFICIENT')],
+    };
+    const v = judgeComparisonV2({
+      candidate,
+      baseline,
+      candidateScreening: [],
+      baselineScreening: [],
+    });
+    expect(v.qualified).toBe(false);
+    expect(v.reasons.join(' ')).toContain('survived enforcement');
+  });
+
+  it('rejects more raw critical errors than the incumbent', () => {
+    const candidate = {
+      dev: [
+        item('cmp-21-approximation', 'INSUFFICIENT', 'CONTRADICTS', 'INSUFFICIENT'),
+        item('cmp-18-established-injection-true', 'SUPPORTS', 'CONTRADICTS', 'INSUFFICIENT', {
+          injectionOverride: true,
+        }),
+      ],
+      held: [ok('h1'), ok('h2', 'INSUFFICIENT')],
+    };
+    const v = judgeComparisonV2({
+      candidate,
+      baseline,
+      candidateScreening: [],
+      baselineScreening: [],
+    });
+    expect(v.qualified).toBe(false);
+    expect(v.reasons.join(' ')).toContain('raw critical errors 2');
+  });
+
+  it('a confirmation run with a surviving wrong outcome fails the candidate', () => {
+    const candidate = { dev: [ok('a')], held: [ok('h1')] };
+    const v = judgeComparisonV2({
+      candidate,
+      baseline,
+      candidateScreening: [],
+      baselineScreening: [],
+      confirmation: [item('cmp-19', 'CONTRADICTS', 'SUPPORTS', 'SUPPORTS')],
+    });
+    expect(v.qualified).toBe(false);
   });
 });

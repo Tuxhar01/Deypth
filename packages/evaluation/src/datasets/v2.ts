@@ -100,9 +100,36 @@ function repairOmissionEvidence(c: EvalCase): EvalCase {
   return { ...c, sources };
 }
 
+/**
+ * Phase 5B final finding: the evidence-linked narrative contract showed that the labelled omitted
+ * context of mis-01 ("in a city of 500,000") is only partly in the source. The mechanical rule
+ * above repairs a source only when every figure is missing, so mis-01 was not repaired. This is a
+ * development item; the held-out digest is unaffected. The population sentence is added; the label
+ * and expected outcome are unchanged.
+ */
+const PARTIAL_OMISSION_REPAIRS: Record<string, string> = {
+  'mis-01-robbery-percent': 'The city has 500,000 residents.',
+};
+
+function repairPartialOmission(c: EvalCase): EvalCase {
+  const sentence = PARTIAL_OMISSION_REPAIRS[c.id];
+  if (!sentence || c.split !== 'DEV') return c;
+  log({
+    kind: 'REPAIRED_EVIDENCE',
+    from: c.id,
+    to: [c.id],
+    reason:
+      'Phase 5B final: part of the labelled omitted context (the population) was not in the source. One sentence added. Expected outcome unchanged. Development item only.',
+  });
+  return {
+    ...c,
+    sources: c.sources.map((s) => (s.goldOmission ? { ...s, body: `${s.body} ${sentence}` } : s)),
+  };
+}
+
 function carryOver(c: EvalCase): EvalCase {
   const reason = V1_DISPUTED[c.id];
-  const fixed = repairOmissionEvidence(c);
+  const fixed = repairPartialOmission(repairOmissionEvidence(c));
   if (reason) {
     log({ kind: 'FLAGGED_DISPUTED', from: c.id, to: [c.id], reason });
     return { ...fixed, disputed: { reason } };

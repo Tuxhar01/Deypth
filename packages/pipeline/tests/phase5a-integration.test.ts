@@ -232,19 +232,26 @@ describe('Phase 5A: centralized evidence policy through the pipeline', () => {
 
   it('unknown and social sources can never establish a definitive conclusion', async () => {
     for (const stance of ['SUPPORTS', 'CONTRADICTS'] as const) {
+      // Each stance uses a quotation that coherently carries it, so that what is tested is the
+      // source policy. (Phase 5B final: a contradiction whose quotation restates the claim is now
+      // withheld earlier by the polarity check.)
+      const text =
+        stance === 'SUPPORTS'
+          ? 'The Eiffel Tower is located in Paris, France.'
+          : 'The Eiffel Tower is located in Rome, Italy.';
       const { pipeline } = harness({
         claims: [CLAIM],
         fixtures: [
           {
             url: 'https://www.instagram.com/p/abc123',
-            body: 'Post\nThe Eiffel Tower is located in Paris, France.',
-            quote: 'The Eiffel Tower is located in Paris, France.',
+            body: `Post\n${text}`,
+            quote: text,
             stance,
           },
           {
             url: 'https://wonders-of-the-world.example.net/eiffel',
-            body: 'Wonders\nThe Eiffel Tower is located in Paris, France.',
-            quote: 'The Eiffel Tower is located in Paris, France.',
+            body: `Wonders\n${text}`,
+            quote: text,
             stance,
           },
         ],

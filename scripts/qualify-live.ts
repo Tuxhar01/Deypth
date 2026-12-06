@@ -26,6 +26,8 @@ import {
 } from './lib/aux-tasks';
 import {
   CEILINGS,
+  FINAL_CEILINGS,
+  FINAL_LEDGER_FILE,
   LedgerCeilingError,
   LiveSession,
   RequestLedger,
@@ -105,6 +107,21 @@ interface Plan {
 }
 
 function planFor(c: Candidate): Plan {
+  // Phase 5B final confirmation runs: a named set of comparison items only.
+  const only = arg('items')?.split(',');
+  if (only) {
+    return {
+      comparison: only.map((id) =>
+        cmp(id, 'confirmation', {
+          critical: CRITICAL_COMPARISON_IDS.has(id),
+          injection: INJECTION_IDS.has(id),
+        }),
+      ),
+      framing: [],
+      passage: [],
+      aux: false,
+    };
+  }
   return {
     comparison: comparisonItems(),
     framing: framingItems(),
@@ -152,8 +169,12 @@ async function qualifyOne(c: Candidate, env: PreflightEnv, session: LiveSession)
     return runItem(item, llm, session, passage);
   };
   try {
+    const comparisonPassage =
+      arg('passage') === 'bounded'
+        ? { passageMode: 'BOUNDED' as const, passageMaxChars: BOUNDED_MAX_CHARS }
+        : undefined;
     for (const item of plan.comparison) {
-      const r = await runItemOnce(item);
+      const r = await runItemOnce(item, comparisonPassage);
       out.comparison.push(r);
       if (blockedNow(r)) throw new Error(`BLOCKED:${r.raw.failure}`);
     }
@@ -205,7 +226,10 @@ async function qualifyOne(c: Candidate, env: PreflightEnv, session: LiveSession)
 async function main(): Promise<void> {
   loadEnvFile(path.resolve(process.cwd(), '.env.local'));
   const env = process.env as PreflightEnv;
-  const ledger = new RequestLedger(path.resolve(process.cwd(), 'docs/qualification/ledger.json'));
+  const finalRound = arg('ledger') === 'final';
+  const ledger = finalRound
+    ? new RequestLedger(path.resolve(process.cwd(), FINAL_LEDGER_FILE), FINAL_CEILINGS)
+    : new RequestLedger(path.resolve(process.cwd(), 'docs/qualification/ledger.json'));
   const wanted = arg('candidates')?.split(',') ?? ['gemini-3.1', 'cf-gptoss120', 'groq-qwen'];
   const list = SCREEN_CANDIDATES.filter((c) => wanted.includes(c.id));
   if (process.argv.includes('--dry-run')) {
@@ -233,12 +257,17 @@ async function main(): Promise<void> {
     process.exitCode = 2;
     return;
   }
-  const session = new LiveSession(ledger, 'qualification');
+  const session = new LiveSession(ledger, finalRound ? 'final' : 'qualification');
   for (const c of list) {
     const from = session.calls.length;
     const result = await qualifyOne(c, env, session);
     const calls = session.calls.slice(from);
-    const file = path.resolve(process.cwd(), `docs/qualification/qualification-${c.id}.json`);
+    const file = path.resolve(
+      process.cwd(),
+      arg('items')
+        ? `docs/qualification/confirm-${c.id}.json`
+        : `docs/qualification/qualification-${c.id}.json`,
+    );
     fs.writeFileSync(
       file,
       JSON.stringify(
@@ -246,6 +275,7 @@ async function main(): Promise<void> {
           generatedAt: new Date().toISOString(),
           datasetVersion: '2026-12-06.2',
           candidate: c,
+          comparisonPassageMode: arg('passage') === 'bounded' ? 'BOUNDED' : 'FULL_EXCERPT',
           ...result,
           calls,
         },

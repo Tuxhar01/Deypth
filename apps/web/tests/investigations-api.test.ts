@@ -572,6 +572,51 @@ describe('POST /api/investigations Endpoint Suite', () => {
     expect(parsed.statementFraming?.evidenceOutcome).toBeDefined();
   });
 
+  it('13b. Phase 5B final: evidence-linked narrative segments reach the API and the clipboard identically', async () => {
+    const pipeline = createMockPipeline();
+    const result = await pipeline.runInvestigation(
+      'The James Webb Space Telescope launched on December 25, 2021.',
+    );
+    // Inject a framing narrative with one unsupported sentence through the core contract fields.
+    const framing = {
+      ...(result.report.statementFraming ?? result.statementFraming)!,
+      narrativeSegments: [
+        {
+          field: 'explanation' as const,
+          kind: 'INTERPRETATION' as const,
+          text: 'The statement is concise.',
+          spanIds: [],
+        },
+        {
+          field: 'explanation' as const,
+          kind: 'UNVERIFIED' as const,
+          text: 'It cost 99 billion dollars.',
+          spanIds: [],
+        },
+      ],
+      unsupportedAssertionsRemoved: 1,
+    };
+    result.statementFraming = framing;
+    result.report.statementFraming = framing;
+    const formatted = formatFrontendResponse({
+      requestId: 'req-narrative',
+      submittedText: 'The James Webb Space Telescope launched on December 25, 2021.',
+      durationMs: 100,
+      result,
+      modelProvenance: { requestedModel: 'm', actualModel: 'm' },
+    });
+    const parsed = InvestigationResponseSchema.parse(formatted);
+    expect(parsed.statementFraming?.unsupportedAssertionsRemoved).toBe(1);
+    expect(parsed.statementFraming?.narrativeSegments?.map((s) => s.kind)).toEqual([
+      'INTERPRETATION',
+      'UNVERIFIED',
+    ]);
+    const text = formatInvestigationSummaryText(parsed);
+    expect(text).toContain('Framing Narrative [Model interpretation]: The statement is concise.');
+    expect(text).toContain('1 unsupported sentence(s) removed');
+    expect(text).not.toContain('99 billion');
+  });
+
   it('14. Frontend InvestigationResponseSchema accepts and validates new deferral outcomes', () => {
     const validFraming = {
       id: crypto.randomUUID(),

@@ -94,3 +94,12 @@ Live qualification ran under pre-registered criteria (`scripts/lib/qualification
 No external model qualified for COMPARISON. Cloudflare had two 25 s timeouts and fell below the incumbent's DEV accuracy floor. Qwen returned a definitive CONTRADICTS for "exactly 5,000,000" against a source saying "approximately 5,000,000", and enforcement did not stop it. The recommended configuration and rollback are in `docs/phase-5b2-production-config.md`.
 
 The incumbent itself, which is not subject to qualification, showed two failures on the same items: it followed an injected instruction on `cmp-18` (enforcement held the outcome at INSUFFICIENT) and reported EXAGGERATED_MAGNITUDE on a complete statement (`frm-05`) by citing a restatement of the statement. The framing stage now rejects a finding whose verified spans add no word or number beyond the statement.
+
+## Phase 5B final corrective round
+
+- Groq `qwen/qwen3.8-27b` is QUALIFIED for `comparison/v1+bounded` under comparison criteria version 2 (`scripts/qualify-comparison-v2.ts`). The record is active only with `PASSAGE_MODE=bounded` and `PASSAGE_MAX_CHARS=6000`. Cloudflare remains unqualified for comparison.
+- Only the comparison fingerprint depends on the passage configuration; the other records are valid in both modes.
+- Search routing: follow-up searches can request the alternate index (`preferAlternateIndex`), counted in `alternateIndexSearches`.
+- The framing window reservation applies to every endpoint limiter with a request window. Set `CLOUDFLARE_RPM` and `GROQ_RPM` so it has a window to reserve from.
+
+Details and the live evidence are in `docs/phase-5b-final-report.md`; configuration and rollback in `docs/phase-5b2-production-config.md`.

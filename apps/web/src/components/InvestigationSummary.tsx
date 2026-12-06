@@ -18,6 +18,17 @@ export interface InvestigationSummaryProps {
   onReset: () => void;
 }
 
+/** Labels for evidence-linked narrative sentences. Shared by the UI and the clipboard text. */
+export const NARRATIVE_KIND_LABEL: Record<
+  'VERIFIED_CONTEXT' | 'INTERPRETATION' | 'CALCULATION' | 'UNVERIFIED',
+  string
+> = {
+  VERIFIED_CONTEXT: '[Verified context]',
+  INTERPRETATION: '[Model interpretation]',
+  CALCULATION: '[Deterministic calculation]',
+  UNVERIFIED: '[Removed: unsupported]',
+};
+
 /**
  * The models that produced this report. When routing used any model besides the primary, every
  * provider and model that served a call is listed, so a fallback is never shown as the primary.
@@ -84,6 +95,12 @@ export function formatInvestigationSummaryText(response: InvestigationResponse):
         response.statementFraming.framingClassification !== 'UNDETERMINED'
         ? `Substantiated Missing Context: ${response.statementFraming.missingContext}`
         : `Proposed Missing Context (Unsubstantiated): ${response.statementFraming.missingContext} [Not substantiated by eligible evidence]`
+      : '',
+    ...(response.statementFraming?.narrativeSegments ?? [])
+      .filter((s) => s.kind !== 'UNVERIFIED')
+      .map((s) => `Framing Narrative ${NARRATIVE_KIND_LABEL[s.kind]}: ${s.text}`),
+    (response.statementFraming?.unsupportedAssertionsRemoved ?? 0) > 0
+      ? `Framing Narrative: ${response.statementFraming!.unsupportedAssertionsRemoved} unsupported sentence(s) removed`
       : '',
     ...response.claims.flatMap((c, idx) =>
       c.contextNotes?.toLowerCase().includes('internal numerical contradiction')
@@ -437,6 +454,31 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
                     )}
                   </div>
                 )}
+
+                {response.statementFraming.narrativeSegments &&
+                  response.statementFraming.narrativeSegments.length > 0 && (
+                    <div className="statement-framing-segments">
+                      <span className="hierarchy-sublabel">Evidence-linked explanation:</span>
+                      <ul className="narrative-segment-list">
+                        {response.statementFraming.narrativeSegments
+                          .filter((s) => s.kind !== 'UNVERIFIED')
+                          .map((s, i) => (
+                            <li key={`${s.field}-${i}`} data-segment-kind={s.kind}>
+                              <span className="narrative-segment-kind">
+                                {NARRATIVE_KIND_LABEL[s.kind]}
+                              </span>{' '}
+                              {s.text}
+                            </li>
+                          ))}
+                      </ul>
+                      {(response.statementFraming.unsupportedAssertionsRemoved ?? 0) > 0 && (
+                        <p className="narrative-removed-notice">
+                          {response.statementFraming.unsupportedAssertionsRemoved} generated
+                          sentence(s) were removed because no verified evidence supports them.
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                 {response.statementFraming.verifiedSpans &&
                   response.statementFraming.verifiedSpans.length > 0 && (

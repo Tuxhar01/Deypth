@@ -42,6 +42,17 @@ Keep atomic factual accuracy distinct from overall framing. Verified contextual 
 
 A verified span that adds no word or number beyond the statement cannot be omitted context (`spanAddsContextBeyondStatement`). A finding with only such spans is UNDETERMINED.
 
+Evidence-linked narratives (`narrative-grounding.ts`): every generated framing sentence is classified as verified context (linked to span ids), model interpretation, deterministic calculation or unverified. Unverified sentences are removed and counted, never shown as findings. A finding whose omitted context has no verified or calculated sentence fails closed. Lexical grounding shows a sentence is drawn from evidence, not that it is true.
+
+## Deterministic stance consistency (comparison)
+
+`evidence-consistency.ts` and `core/numeric-compatibility.ts` can only withhold a stance, never create one:
+
+- Figures are compared at their stated precision and scope (rounding, "exactly" vs "approximately", units, rate denominators, ranges, inequalities, years, scope qualifiers). No universal percentage tolerance. Unestablished precision or scope abstains.
+- A projection ("could eventually", "up to") cannot establish or refute a reported figure.
+- A quotation inside instruction-like source text is not evidence; a stance matching an embedded instruction is withheld. Pattern-based and incomplete: not immunity.
+- A contradiction whose quotation restates the claim without negation or a conflicting figure, and a support whose quotation negates the claim, are withheld.
+
 ## Provenance
 
 When a fallback serves any call, the API (`providersUsed`), UI and clipboard list every provider and model that served the report.

@@ -575,6 +575,20 @@ export function formatFrontendResponse(params: {
               .contextualCoverageStatus,
             contextualConflictDetected: (report.statementFraming ?? result.statementFraming)!
               .contextualConflictDetected,
+            ...((report.statementFraming ?? result.statementFraming)!.narrativeSegments
+              ? {
+                  narrativeSegments: (report.statementFraming ??
+                    result.statementFraming)!.narrativeSegments!.map((s) => ({
+                    field: s.field,
+                    kind: s.kind,
+                    text: s.text,
+                    spanIds: s.spanIds,
+                  })),
+                  unsupportedAssertionsRemoved:
+                    (report.statementFraming ?? result.statementFraming)!
+                      .unsupportedAssertionsRemoved ?? 0,
+                }
+              : {}),
           }
         : undefined,
     hasSufficientEvidence: report.hasSufficientEvidence,

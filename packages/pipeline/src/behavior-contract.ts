@@ -149,9 +149,19 @@ export function fingerprintCaptures(
     groups.set(key, [...(groups.get(key) ?? []), call]);
   }
   const selectorDigest = passageSelectionDigest(passage.mode, passage.maxChars);
+  // Only the comparison prompt consumes selected passages. Other tasks hash a fixed passage
+  // descriptor (the full-excerpt default, so their historical values are unchanged): their
+  // fingerprints no longer change with PASSAGE_MODE. Their captured prompts are still hashed, so a
+  // real prompt difference between modes would still change them (see the fingerprint tests).
+  const fixedPassage = {
+    mode: 'FULL_EXCERPT' as PassageMode,
+    maxChars: DEFAULT_PASSAGE_MAX_CHARS,
+    selectorDigest: passageSelectionDigest('FULL_EXCERPT', DEFAULT_PASSAGE_MAX_CHARS),
+  };
   const out = new Map<string, string>();
   for (const [key, group] of groups) {
     const first = group[0]!;
+    const consumesPassages = first.task === 'COMPARISON';
     out.set(
       key,
       behaviorFingerprint({
@@ -161,7 +171,9 @@ export function fingerprintCaptures(
         schemaDescriptions: group.map((g) => g.schemaDescription),
         outputSchema: first.outputSchema,
         temperature: first.temperature,
-        passage: { mode: passage.mode, maxChars: passage.maxChars, selectorDigest },
+        passage: consumesPassages
+          ? { mode: passage.mode, maxChars: passage.maxChars, selectorDigest }
+          : fixedPassage,
       }),
     );
   }

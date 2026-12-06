@@ -1,0 +1,26 @@
+{
+  "ceilings": {
+    "screening": 95,
+    "qualification": 180,
+    "e2e": 100,
+    "search": 10,
+    "final": 60
+  },
+  "inference": {
+    "screening": 0,
+    "qualification": 0,
+    "e2e": 0,
+    "final": 20
+  },
+  "search": 10,
+  "byProvider": {
+    "groq": 13,
+    "gemini": 7,
+    "serper": 10
+  },
+  "byModel": {
+    "groq:qwen/qwen3.8-27b": 13,
+    "gemini:gemini-3.1-flash-lite": 7,
+    "serper:search": 10
+  }
+}

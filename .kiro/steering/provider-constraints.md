@@ -46,6 +46,8 @@ Fallback attempts count against the same investigation budget. Retries never con
 ## Qualification state (Phase 5B.2, dataset `2026-12-06.2`)
 
 - Criteria are pre-registered in `scripts/lib/qualification-criteria.ts`; `scripts/qualify-decide.ts` writes `config/qualification-registry.json`. Do not edit records by hand.
-- Qualified fallbacks: Cloudflare `@cf/openai/gpt-oss-120b` and Groq `qwen/qwen3.8-27b` for extraction, query generation and framing. No external model is qualified for COMPARISON.
-- Fallback records are fingerprinted in full-excerpt mode. Enabling `PASSAGE_MODE=bounded` invalidates them.
+- Qualified fallbacks: Cloudflare `@cf/openai/gpt-oss-120b` and Groq `qwen/qwen3.8-27b` for extraction, query generation and framing. Groq Qwen also for `comparison/v1+bounded` (criteria v2, `scripts/qualify-comparison-v2.ts`). Cloudflare is not qualified for comparison.
+- Only the comparison fingerprint depends on the passage configuration. The comparison records require `PASSAGE_MODE=bounded` and `PASSAGE_MAX_CHARS=6000`.
+- Comparison criteria v2: raw critical errors are baseline-relative (the incumbent itself obeyed an injection); enforcement is absolute (no surviving wrong definitive outcome on any item). Disclosed as adopted after v1 results were known.
+- Phase 5B final live work uses its own ledger (`docs/qualification/ledger-final.json`, 60 inference, 10 search).
 - Groq has shown sporadic 429s with full minute and day headroom. Full-excerpt prompts on long documents do not fit its minute window.

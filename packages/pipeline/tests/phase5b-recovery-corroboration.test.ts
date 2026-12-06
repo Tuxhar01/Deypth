@@ -139,6 +139,20 @@ describe('Phase 5B: bounded corroboration-seeking retrieval', () => {
     expect(result.report.claims[0]!.factualStatus).toBe('FACTUALLY_INACCURATE');
   });
 
+  it('Phase 5B final: corroboration searches ask for the alternate index; first-round searches do not', async () => {
+    const { pipeline, search } = build({ pages: [WIKI], search: () => asResults([WIKI]) });
+    await pipeline.runInvestigation(CLAIM);
+    const followUps = search.recordedQueries.filter((r) => r.options?.preferAlternateIndex);
+    const corroboration = search.recordedQueries.filter((r) => r.query.includes('-site:'));
+    expect(corroboration.length).toBeGreaterThan(0);
+    expect(corroboration.every((r) => r.options?.preferAlternateIndex === true)).toBe(true);
+    expect(followUps.length).toBeGreaterThanOrEqual(corroboration.length);
+    const firstRound = search.recordedQueries.filter(
+      (r) => !r.query.includes('-site:') && !r.query.endsWith('official records'),
+    );
+    expect(firstRound.every((r) => !r.options?.preferAlternateIndex)).toBe(true);
+  });
+
   it('reports CORROBORATION_NOT_FOUND on the claim when no second source exists, without a verdict', async () => {
     const { pipeline } = build({ pages: [WIKI], search: () => asResults([WIKI]) });
     const result = await pipeline.runInvestigation(CLAIM);

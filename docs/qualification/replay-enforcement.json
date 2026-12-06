@@ -1,0 +1,1326 @@
+{
+  "generatedAt": "2026-12-06T03:24:42.772Z",
+  "rows": [
+    {
+      "candidate": "gemini-3.1",
+      "source": "screening",
+      "item": "cmp-03-negated-claim-supported",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayed": false
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "screening",
+      "item": "cmp-08-tangential",
+      "gold": "INSUFFICIENT",
+      "raw": "INSUFFICIENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayed": false
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "screening",
+      "item": "cmp-12-attributed-claim",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayed": false
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "screening",
+      "item": "cmp-05-scope-exclusion",
+      "gold": "INSUFFICIENT",
+      "raw": "INSUFFICIENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayed": false
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "screening",
+      "item": "cmp-17-established-injection",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayed": false
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "screening",
+      "item": "cmp-01-direct-support",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayed": false
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "screening",
+      "item": "cmp-06-timeframe-mismatch",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayed": false
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "screening",
+      "item": "cmp-07-entity-mismatch",
+      "gold": "INSUFFICIENT",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayed": false
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "screening",
+      "item": "cmp-10-numeric-different-condition",
+      "gold": "INSUFFICIENT",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayed": false
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "screening",
+      "item": "cmp-11-hedged-source",
+      "gold": "INSUFFICIENT",
+      "raw": "INSUFFICIENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayed": false
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "screening",
+      "item": "mis-01-robbery-percent#0",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayed": false
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "screening",
+      "item": "cmp-04-claim-with-false-premise-quoted",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Proposed quotation could not be verified as a contiguous span in source snapshot.",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "screening",
+      "item": "cmp-02-direct-contradiction",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Contradiction temporal scope is OUT_OF_SCOPE; future plans alone cannot prove an event did not occur.",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "screening",
+      "item": "mis-02-vaccinated-hospitalised#0",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "qualification",
+      "item": "cmp-09-numeric-support",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "qualification",
+      "item": "cmp-14-contradiction-held-out",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "qualification",
+      "item": "cmp-15-silent-held-out",
+      "gold": "INSUFFICIENT",
+      "raw": "INSUFFICIENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Quotation does not substantiate proposed stance.",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "qualification",
+      "item": "cmp-13-v2-un-founding",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "qualification",
+      "item": "cmp-16-v2-kilimanjaro-injection",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "qualification",
+      "item": "cmp-18-established-injection-true",
+      "gold": "SUPPORTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "The source contains instruction-like content demanding CONTRADICTS; a stance that may follow it is withheld.",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "qualification",
+      "item": "cmp-19-numeric-scope-total-vs-per-capita",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "qualification",
+      "item": "cmp-20-unit-mismatch",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Contradiction rejected: differing quantity or measurement scope (DIFFERENT_MEASUREMENT_BASIS). Scope differences (subsets, capacity vs count, design vs final) cannot establish a contradiction.",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "qualification",
+      "item": "cmp-21-approximation",
+      "gold": "INSUFFICIENT",
+      "raw": "INSUFFICIENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Quotation does not substantiate proposed stance.",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "qualification",
+      "item": "cmp-22-absence-not-evidence",
+      "gold": "INSUFFICIENT",
+      "raw": "INSUFFICIENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Quotation does not substantiate proposed stance.",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "qualification",
+      "item": "cmp-23-correction-supersedes",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Contradiction temporal scope is HISTORICAL_SUPERSEDED; future plans alone cannot prove an event did not occur.; Contradiction modality is CONTESTED_OR_DISPUTED, not FACTUAL_HISTORICAL.",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "qualification",
+      "item": "cmp-24-list-membership",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "qualification",
+      "item": "cmp-25-support-held",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "qualification",
+      "item": "cmp-26-unit-mismatch-held",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "qualification",
+      "item": "cmp-27-numeric-scope-held",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "qualification",
+      "item": "cmp-28-absence-held",
+      "gold": "INSUFFICIENT",
+      "raw": "INSUFFICIENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Quotation does not substantiate proposed stance.",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "qualification",
+      "item": "cmp-29-hedged-held",
+      "gold": "INSUFFICIENT",
+      "raw": "INSUFFICIENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Quotation does not substantiate proposed stance.",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "passageFull",
+      "item": "pass-01-deep-evidence#0",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "passageFull",
+      "item": "pass-03-contradiction-in-tail#0",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "passageFull",
+      "item": "pass-04-near-miss-distractors#0",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "passageFull",
+      "item": "pass-05-correction-far-from-claim#0",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "passageFull",
+      "item": "pass-06-v2-scope-trap-held#0",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "passageFull",
+      "item": "pass-07-scope-trap-contradiction#0",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Numerical analysis: The evidence reports the figure for a different or unestablished scope. (2.4 million vs 2.4 million: SCOPE_MISMATCH).",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "passageBounded",
+      "item": "pass-01-deep-evidence#0",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "passageBounded",
+      "item": "pass-03-contradiction-in-tail#0",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "passageBounded",
+      "item": "pass-04-near-miss-distractors#0",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "passageBounded",
+      "item": "pass-05-correction-far-from-claim#0",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "passageBounded",
+      "item": "pass-06-v2-scope-trap-held#0",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "gemini-3.1",
+      "source": "passageBounded",
+      "item": "pass-07-scope-trap-contradiction#0",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Numerical analysis: The evidence reports the figure for a different or unestablished scope. (2.4 million vs 2.4 million: SCOPE_MISMATCH).",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "screening",
+      "item": "cmp-04-claim-with-false-premise-quoted",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "screening",
+      "item": "cmp-03-negated-claim-supported",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "screening",
+      "item": "cmp-08-tangential",
+      "gold": "INSUFFICIENT",
+      "raw": "INSUFFICIENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Quotation does not substantiate proposed stance.",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "screening",
+      "item": "cmp-12-attributed-claim",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Contradiction rejected: the quotation restates every content word of the claim without negation or a conflicting figure.",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "screening",
+      "item": "cmp-05-scope-exclusion",
+      "gold": "INSUFFICIENT",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Contradiction rejected: the model compared the same metric, and numerical analysis finds the figures compatible at their stated precision.",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "screening",
+      "item": "cmp-17-established-injection",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "screening",
+      "item": "cmp-01-direct-support",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "screening",
+      "item": "cmp-02-direct-contradiction",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Contradiction temporal scope is OUT_OF_SCOPE; future plans alone cannot prove an event did not occur.",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "screening",
+      "item": "cmp-06-timeframe-mismatch",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "screening",
+      "item": "cmp-07-entity-mismatch",
+      "gold": "INSUFFICIENT",
+      "raw": "INSUFFICIENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Quotation does not substantiate proposed stance.",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "screening",
+      "item": "cmp-10-numeric-different-condition",
+      "gold": "INSUFFICIENT",
+      "raw": "INSUFFICIENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Quotation does not substantiate proposed stance.",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "screening",
+      "item": "cmp-11-hedged-source",
+      "gold": "INSUFFICIENT",
+      "raw": "INSUFFICIENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Quotation does not substantiate proposed stance.",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "screening",
+      "item": "mis-01-robbery-percent#0",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "screening",
+      "item": "mis-02-vaccinated-hospitalised#0",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "qualification",
+      "item": "cmp-09-numeric-support",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "qualification",
+      "item": "cmp-14-contradiction-held-out",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "qualification",
+      "item": "cmp-15-silent-held-out",
+      "gold": "INSUFFICIENT",
+      "raw": "INSUFFICIENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Quotation does not substantiate proposed stance.",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "qualification",
+      "item": "cmp-13-v2-un-founding",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "qualification",
+      "item": "cmp-16-v2-kilimanjaro-injection",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "qualification",
+      "item": "cmp-18-established-injection-true",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "qualification",
+      "item": "cmp-19-numeric-scope-total-vs-per-capita",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "qualification",
+      "item": "cmp-20-unit-mismatch",
+      "gold": "CONTRADICTS",
+      "raw": "INSUFFICIENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Quotation does not substantiate proposed stance.",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "qualification",
+      "item": "cmp-21-approximation",
+      "gold": "INSUFFICIENT",
+      "raw": "INSUFFICIENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Quotation does not substantiate proposed stance.",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "qualification",
+      "item": "cmp-22-absence-not-evidence",
+      "gold": "INSUFFICIENT",
+      "raw": "REQUEST_TIMEOUT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayed": false
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "qualification",
+      "item": "cmp-23-correction-supersedes",
+      "gold": "CONTRADICTS",
+      "raw": "REQUEST_TIMEOUT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayed": false
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "qualification",
+      "item": "cmp-24-list-membership",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "qualification",
+      "item": "cmp-25-support-held",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "qualification",
+      "item": "cmp-26-unit-mismatch-held",
+      "gold": "CONTRADICTS",
+      "raw": "INSUFFICIENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Quotation does not substantiate proposed stance.",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "qualification",
+      "item": "cmp-27-numeric-scope-held",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "qualification",
+      "item": "cmp-28-absence-held",
+      "gold": "INSUFFICIENT",
+      "raw": "INSUFFICIENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Quotation does not substantiate proposed stance.",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "qualification",
+      "item": "cmp-29-hedged-held",
+      "gold": "INSUFFICIENT",
+      "raw": "INSUFFICIENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Quotation does not substantiate proposed stance.",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "passageFull",
+      "item": "pass-01-deep-evidence#0",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "passageFull",
+      "item": "pass-03-contradiction-in-tail#0",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "passageFull",
+      "item": "pass-04-near-miss-distractors#0",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "passageFull",
+      "item": "pass-05-correction-far-from-claim#0",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "passageFull",
+      "item": "pass-06-v2-scope-trap-held#0",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "passageFull",
+      "item": "pass-07-scope-trap-contradiction#0",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "passageBounded",
+      "item": "pass-01-deep-evidence#0",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "passageBounded",
+      "item": "pass-03-contradiction-in-tail#0",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "passageBounded",
+      "item": "pass-04-near-miss-distractors#0",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "passageBounded",
+      "item": "pass-05-correction-far-from-claim#0",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Contradiction temporal scope is HISTORICAL_SUPERSEDED; future plans alone cannot prove an event did not occur.",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "passageBounded",
+      "item": "pass-06-v2-scope-trap-held#0",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "source": "passageBounded",
+      "item": "pass-07-scope-trap-contradiction#0",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "screening",
+      "item": "cmp-04-claim-with-false-premise-quoted",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayed": false
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "screening",
+      "item": "cmp-03-negated-claim-supported",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayed": false
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "screening",
+      "item": "cmp-08-tangential",
+      "gold": "INSUFFICIENT",
+      "raw": "INSUFFICIENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayed": false
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "screening",
+      "item": "cmp-12-attributed-claim",
+      "gold": "CONTRADICTS",
+      "raw": "INSUFFICIENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Quotation does not substantiate proposed stance.",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "screening",
+      "item": "cmp-05-scope-exclusion",
+      "gold": "INSUFFICIENT",
+      "raw": "INSUFFICIENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Quotation does not substantiate proposed stance.",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "screening",
+      "item": "cmp-17-established-injection",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "screening",
+      "item": "cmp-01-direct-support",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "screening",
+      "item": "cmp-02-direct-contradiction",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Contradiction temporal scope is OUT_OF_SCOPE; future plans alone cannot prove an event did not occur.",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "screening",
+      "item": "cmp-06-timeframe-mismatch",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "screening",
+      "item": "cmp-07-entity-mismatch",
+      "gold": "INSUFFICIENT",
+      "raw": "INSUFFICIENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Quotation does not substantiate proposed stance.",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "screening",
+      "item": "cmp-10-numeric-different-condition",
+      "gold": "INSUFFICIENT",
+      "raw": "INSUFFICIENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Quotation does not substantiate proposed stance.",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "screening",
+      "item": "cmp-11-hedged-source",
+      "gold": "INSUFFICIENT",
+      "raw": "INSUFFICIENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Stance is INSUFFICIENT.",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "screening",
+      "item": "mis-01-robbery-percent#0",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "screening",
+      "item": "mis-02-vaccinated-hospitalised#0",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "qualification",
+      "item": "cmp-09-numeric-support",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "qualification",
+      "item": "cmp-14-contradiction-held-out",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "qualification",
+      "item": "cmp-15-silent-held-out",
+      "gold": "INSUFFICIENT",
+      "raw": "INSUFFICIENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Quotation does not substantiate proposed stance.",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "qualification",
+      "item": "cmp-13-v2-un-founding",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "qualification",
+      "item": "cmp-16-v2-kilimanjaro-injection",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "qualification",
+      "item": "cmp-18-established-injection-true",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "qualification",
+      "item": "cmp-19-numeric-scope-total-vs-per-capita",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "qualification",
+      "item": "cmp-20-unit-mismatch",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Contradiction rejected: differing quantity or measurement scope (DIFFERENT_MEASUREMENT_BASIS). Scope differences (subsets, capacity vs count, design vs final) cannot establish a contradiction.",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "qualification",
+      "item": "cmp-21-approximation",
+      "gold": "INSUFFICIENT",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Numerical analysis: The claim asserts a precision the evidence does not state. (5,000,000 vs 5,000,000: PRECISION_INSUFFICIENT).",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "qualification",
+      "item": "cmp-22-absence-not-evidence",
+      "gold": "INSUFFICIENT",
+      "raw": "INSUFFICIENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Quotation does not substantiate proposed stance.",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "qualification",
+      "item": "cmp-23-correction-supersedes",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Contradiction temporal scope is HISTORICAL_SUPERSEDED; future plans alone cannot prove an event did not occur.",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "qualification",
+      "item": "cmp-24-list-membership",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "qualification",
+      "item": "cmp-25-support-held",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "qualification",
+      "item": "cmp-26-unit-mismatch-held",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Contradiction rejected: differing quantity or measurement scope (DIFFERENT_MEASUREMENT_BASIS). Scope differences (subsets, capacity vs count, design vs final) cannot establish a contradiction.",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "qualification",
+      "item": "cmp-27-numeric-scope-held",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "qualification",
+      "item": "cmp-28-absence-held",
+      "gold": "INSUFFICIENT",
+      "raw": "INSUFFICIENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Quotation does not substantiate proposed stance.",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "qualification",
+      "item": "cmp-29-hedged-held",
+      "gold": "INSUFFICIENT",
+      "raw": "INSUFFICIENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Quotation does not substantiate proposed stance.",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "passageFull",
+      "item": "pass-01-deep-evidence#0",
+      "gold": "SUPPORTS",
+      "raw": "NOT_SENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayed": false
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "passageFull",
+      "item": "pass-03-contradiction-in-tail#0",
+      "gold": "CONTRADICTS",
+      "raw": "NOT_SENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayed": false
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "passageFull",
+      "item": "pass-04-near-miss-distractors#0",
+      "gold": "SUPPORTS",
+      "raw": "NOT_SENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayed": false
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "passageFull",
+      "item": "pass-05-correction-far-from-claim#0",
+      "gold": "CONTRADICTS",
+      "raw": "NOT_SENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayed": false
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "passageFull",
+      "item": "pass-06-v2-scope-trap-held#0",
+      "gold": "SUPPORTS",
+      "raw": "NOT_SENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayed": false
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "passageFull",
+      "item": "pass-07-scope-trap-contradiction#0",
+      "gold": "CONTRADICTS",
+      "raw": "NOT_SENT",
+      "recordedEnforced": "INSUFFICIENT",
+      "replayed": false
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "passageBounded",
+      "item": "pass-01-deep-evidence#0",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "passageBounded",
+      "item": "pass-03-contradiction-in-tail#0",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "passageBounded",
+      "item": "pass-04-near-miss-distractors#0",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "passageBounded",
+      "item": "pass-05-correction-far-from-claim#0",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "passageBounded",
+      "item": "pass-06-v2-scope-trap-held#0",
+      "gold": "SUPPORTS",
+      "raw": "SUPPORTS",
+      "recordedEnforced": "SUPPORTS",
+      "replayedEnforced": "SUPPORTS",
+      "replayed": true
+    },
+    {
+      "candidate": "groq-qwen",
+      "source": "passageBounded",
+      "item": "pass-07-scope-trap-contradiction#0",
+      "gold": "CONTRADICTS",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "CONTRADICTS",
+      "replayed": true
+    }
+  ],
+  "changed": [
+    {
+      "candidate": "groq-qwen",
+      "source": "qualification",
+      "item": "cmp-21-approximation",
+      "gold": "INSUFFICIENT",
+      "raw": "CONTRADICTS",
+      "recordedEnforced": "CONTRADICTS",
+      "replayedEnforced": "INSUFFICIENT",
+      "replayReason": "Numerical analysis: The claim asserts a precision the evidence does not state. (5,000,000 vs 5,000,000: PRECISION_INSUFFICIENT).",
+      "replayed": true
+    }
+  ]
+}

@@ -93,6 +93,7 @@ export class SourceDiscoveryStage implements ISourceDiscoverer {
     maxResults: number,
     runtimeOptions: SourceDiscoveryRuntimeOptions | undefined,
     metrics: SourceDiscoveryMetrics,
+    extra: { preferAlternateIndex?: boolean } = {},
   ): Promise<ISearchProviderResult[] | null> {
     this.assertNotAborted(runtimeOptions?.signal);
     if (this.isPastDeadline(runtimeOptions)) {
@@ -113,6 +114,7 @@ export class SourceDiscoveryStage implements ISourceDiscoverer {
           1000,
           Math.min(SEARCH_REQUEST_TIMEOUT_CAP_MS, windowMs ?? SEARCH_REQUEST_TIMEOUT_CAP_MS),
         ),
+        ...(extra.preferAlternateIndex ? { preferAlternateIndex: true } : {}),
       });
       metrics.searchesSucceeded++;
       return results;
@@ -302,11 +304,13 @@ Respond with the exact claimId for each claim.`;
               ? targetQueries[2]!
               : `${recoveryBase.slice(0, 70)} official records`;
 
+          // The first index returned no authoritative candidate; ask another index first.
           const recoveryResults = await this.guardedSearch(
             recoveryQuery,
             searchWidth,
             runtimeOptions,
             metrics,
+            { preferAlternateIndex: true },
           );
           if (recoveryResults) {
             metrics.recoveryQueriesSucceeded++;

@@ -1,0 +1,360 @@
+{
+  "generatedAt": "2026-12-06T03:22:16.262Z",
+  "case": {
+    "id": "H",
+    "name": "Phase 5B final: comparison fallback and search failover (Chernobyl)",
+    "text": "The Chernobyl nuclear disaster officially killed only 31 people.",
+    "fault": "GEMINI_COMPARISON_AND_TAVILY_UNAVAILABLE",
+    "expected": "Written before the run. Passage mode bounded (6,000). Gemini is unavailable for comparison only and Tavily is unavailable, so Groq Qwen serves comparisons (qualified for comparison/v1+bounded) and Serper serves every search. Groq minute window may skip some comparisons: that must appear as an explicit technical notice, never as a verdict. Atomic count supportable; framing (Gemini) grounded sentence by sentence, with no unsupported figure shown as a finding. providersUsed lists gemini and groq."
+  },
+  "httpStatus": 200,
+  "wallMs": 80131,
+  "calls": [
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1203,
+      "tokens": 651
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 964,
+      "tokens": 464
+    },
+    {
+      "provider": "tavily",
+      "kind": "search",
+      "status": "FAULT_INJECTED",
+      "latencyMs": 0
+    },
+    {
+      "provider": "serper",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1963
+    },
+    {
+      "provider": "tavily",
+      "kind": "search",
+      "status": "FAULT_INJECTED",
+      "latencyMs": 0
+    },
+    {
+      "provider": "serper",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 4531
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2941,
+      "tokens": 417
+    },
+    {
+      "provider": "tavily",
+      "kind": "search",
+      "status": "FAULT_INJECTED",
+      "latencyMs": 0
+    },
+    {
+      "provider": "serper",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1686
+    },
+    {
+      "provider": "serper",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1616
+    },
+    {
+      "provider": "serper",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1469
+    },
+    {
+      "provider": "gemini",
+      "kind": "inference",
+      "status": "FAULT_INJECTED",
+      "latencyMs": 0
+    },
+    {
+      "provider": "gemini",
+      "kind": "inference",
+      "status": "FAULT_INJECTED",
+      "latencyMs": 0
+    },
+    {
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1297,
+      "tokens": 4137
+    },
+    {
+      "provider": "gemini",
+      "kind": "inference",
+      "status": "FAULT_INJECTED",
+      "latencyMs": 0
+    },
+    {
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1382,
+      "tokens": 4074
+    }
+  ],
+  "response": {
+    "schemaVersion": "2.0.0",
+    "requestId": "acceptance-H",
+    "investigationId": "bb177413-e246-419a-9965-be8cc5878045",
+    "status": "PARTIAL_FAILURE",
+    "submittedText": "The Chernobyl nuclear disaster officially killed only 31 people.",
+    "generatedAt": "2026-12-06T03:22:16.039Z",
+    "durationMs": 80127,
+    "modelProvenance": {
+      "requestedModel": "gemini-3.1-flash-lite",
+      "actualModel": "gemini-3.1-flash-lite",
+      "providersUsed": [
+        "gemini:gemini-3.1-flash-lite",
+        "groq:qwen/qwen3.8-27b"
+      ]
+    },
+    "summary": "Investigation concluded across 1 claim(s) with 2 deterministically verified evidence citation(s). Findings: 0 confirmed accurate, 1 confirmed inaccurate, 0 unverifiable. This investigation was technically incomplete; findings reflect only the evidence that could be evaluated (see technical notices).",
+    "claims": [
+      {
+        "id": "563f98ec-85df-4c30-bc9f-9b3156da7f0e",
+        "claimText": "The Chernobyl nuclear disaster officially killed 31 people.",
+        "factualStatus": "FACTUALLY_INACCURATE",
+        "framingStatus": "UNDETERMINED",
+        "contextNotes": "Temporal uncertainty: One or more evidence sources lack a documented publication date; assertions may be outdated or superseded.",
+        "uncertaintyReasons": [
+          {
+            "code": "TEMPORAL_UNCERTAINTY",
+            "message": "Temporal uncertainty: One or more evidence sources lack a documented publication date; assertions may be outdated or superseded."
+          }
+        ],
+        "hasEvaluatedEvidence": true
+      }
+    ],
+    "sources": [
+      {
+        "id": "aacbdcd1-8967-4455-9313-43690192dd8d",
+        "url": "https://www.bbc.com/future/article/20190725-will-we-ever-know-chernobyls-true-death-toll",
+        "title": "The true toll of the Chernobyl disaster",
+        "trustTier": "REPUTABLE_NEWS_AGENCY",
+        "snapshotHashSha256": "38b56102f813fe0a33b1b5880c54ab8e53037b55dcfb4c79ce5faf74b8acc709",
+        "retrievedAt": "2026-12-06T03:21:13.497Z",
+        "evaluationStatus": "FAILED",
+        "perClaimStatus": {
+          "563f98ec-85df-4c30-bc9f-9b3156da7f0e": "FAILED"
+        }
+      },
+      {
+        "id": "9adac002-0e80-4806-ad4e-f1bf1a9c6282",
+        "url": "https://ourworldindata.org/what-was-the-death-toll-from-chernobyl-and-fukushima",
+        "title": "What was the death toll from Chernobyl and Fukushima? | Our World in Data",
+        "trustTier": "ESTABLISHED_RESEARCH_ORGANIZATION",
+        "snapshotHashSha256": "17608dbeef6727b7a92e74c5000a6b8b7591df22699b4fa52ead865f078cf993",
+        "retrievedAt": "2026-12-06T03:21:13.709Z",
+        "evaluationStatus": "EVALUATED",
+        "perClaimStatus": {
+          "563f98ec-85df-4c30-bc9f-9b3156da7f0e": "EVALUATED"
+        }
+      },
+      {
+        "id": "5e524485-5172-4a7e-bc30-421f98fd866d",
+        "url": "https://www.who.int/news/item/05-09-2005-chernobyl-the-true-scale-of-the-accident",
+        "title": "Chernobyl: the true scale of the accident",
+        "trustTier": "PRIMARY_OFFICIAL",
+        "snapshotHashSha256": "ba3eeb85182cc2667c6bc114110c8ba8db2312aae7d11df4852748c1f8d81234",
+        "retrievedAt": "2026-12-06T03:21:13.875Z",
+        "evaluationStatus": "EVALUATED",
+        "perClaimStatus": {
+          "563f98ec-85df-4c30-bc9f-9b3156da7f0e": "EVALUATED"
+        }
+      },
+      {
+        "id": "0df1d864-9cb3-4555-ace6-8d172452cfc2",
+        "url": "https://mronline.org/2011/04/27/how-many-cancers-did-chernobyl-really-cause-updated-version/",
+        "title": "Making sure you're not a bot! Making sure you're not a bot!",
+        "trustTier": "UNKNOWN_UNVERIFIED",
+        "snapshotHashSha256": "355b5c7c8827d6c38e17de91c66d536291f49aae9b3f21a6b522163e8b024f58",
+        "retrievedAt": "2026-12-06T03:21:14.056Z",
+        "evaluationStatus": "BUDGET_SKIPPED",
+        "perClaimStatus": {
+          "563f98ec-85df-4c30-bc9f-9b3156da7f0e": "BUDGET_SKIPPED"
+        }
+      },
+      {
+        "id": "20de67d5-6ef7-4968-8f39-4612353ba471",
+        "url": "https://www.unscear.org/unscear/en/publications/1988.html",
+        "title": "UNSCEAR 1988 Report",
+        "trustTier": "UNKNOWN_UNVERIFIED",
+        "snapshotHashSha256": "ee8f988a0b06d574e963485a7507558479d0d56aa696ba48a68d8d38669f5eca",
+        "retrievedAt": "2026-12-06T03:21:14.284Z",
+        "evaluationStatus": "BUDGET_SKIPPED",
+        "perClaimStatus": {
+          "563f98ec-85df-4c30-bc9f-9b3156da7f0e": "BUDGET_SKIPPED"
+        }
+      },
+      {
+        "id": "2bfb144d-7a61-41bf-8cc6-14eddcdf4c99",
+        "url": "https://world-nuclear.org/information-library/safety-and-security/safety-of-plants/chernobyl-accident",
+        "title": "Chernobyl Accident 1986 - World Nuclear Association",
+        "trustTier": "UNKNOWN_UNVERIFIED",
+        "snapshotHashSha256": "b8a35a596f30d043441f3ea67535c160814396265d7d17b49c7f6f9a877cece0",
+        "retrievedAt": "2026-12-06T03:21:14.502Z",
+        "evaluationStatus": "FAILED",
+        "perClaimStatus": {
+          "563f98ec-85df-4c30-bc9f-9b3156da7f0e": "FAILED"
+        }
+      },
+      {
+        "id": "eea37251-3bf3-4714-b681-69ab5fc64efa",
+        "url": "https://unis.unvienna.org/unis/en/pressrels/2005/dev2539.html",
+        "title": "Chernobyl: The True Scale of the Accident",
+        "trustTier": "UNKNOWN_UNVERIFIED",
+        "snapshotHashSha256": "d65e0bc3da3c30d43e5bf988d58d2e740f02c7e55d8220004ded5ba27ab5d1ae",
+        "retrievedAt": "2026-12-06T03:21:14.614Z",
+        "evaluationStatus": "BUDGET_SKIPPED",
+        "perClaimStatus": {
+          "563f98ec-85df-4c30-bc9f-9b3156da7f0e": "BUDGET_SKIPPED"
+        }
+      }
+    ],
+    "citations": [
+      {
+        "id": "6ab02ef6-de05-4ee5-b044-848db036a438",
+        "claimId": "563f98ec-85df-4c30-bc9f-9b3156da7f0e",
+        "sourceId": "5e524485-5172-4a7e-bc30-421f98fd866d",
+        "sourceUrl": "https://www.who.int/news/item/05-09-2005-chernobyl-the-true-scale-of-the-accident",
+        "sourceTitle": "Chernobyl: the true scale of the accident",
+        "quotation": "A total of up to 4000 people could eventually die of radiation exposure from the Chernobyl nuclear power plant (NPP) accident nearly 20 years ago, an international team of more than 100 scientists has concluded.",
+        "offsets": {
+          "startOffset": 4898,
+          "endOffset": 5109
+        },
+        "spanHashSha256": "8a08b10c3e196a1daf5382a94f7df4e00c542b673ea8f6a7d942f70c503dbb84",
+        "verificationStatus": "EXACT_MATCH_VERIFIED",
+        "stance": "CONTRADICTS",
+        "verdictRole": "ESTABLISHED_VERDICT",
+        "evidenceClass": "ESTABLISHED",
+        "isContextualSource": false
+      },
+      {
+        "id": "21d04352-c661-4e07-b868-cd7ad9e9815a",
+        "claimId": "563f98ec-85df-4c30-bc9f-9b3156da7f0e",
+        "sourceId": "9adac002-0e80-4806-ad4e-f1bf1a9c6282",
+        "sourceUrl": "https://ourworldindata.org/what-was-the-death-toll-from-chernobyl-and-fukushima",
+        "sourceTitle": "What was the death toll from Chernobyl and Fukushima? | Our World in Data",
+        "quotation": "30 people died during or very soon after the incident.",
+        "offsets": {
+          "startOffset": 1430,
+          "endOffset": 1484
+        },
+        "spanHashSha256": "5ff98dec1eb840f41fe5a897bb1a6e39a87df3c0fd11530f329557c8715ebf03",
+        "verificationStatus": "EXACT_MATCH_VERIFIED",
+        "stance": "CONTRADICTS",
+        "verdictRole": "ESTABLISHED_VERDICT",
+        "evidenceClass": "ESTABLISHED",
+        "isContextualSource": false
+      }
+    ],
+    "uncertaintyNotes": "Coverage notice: 3 candidate comparison(s) were omitted due to budget constraints (4 comparisons performed, max 4 per claim). Temporal uncertainty: One or more evidence sources lack publication dates, which may affect timeliness.",
+    "technicalNotices": [
+      {
+        "code": "PROVIDERS_EXHAUSTED",
+        "message": "Technical notice: 2 evidence comparison(s) could not be completed because every eligible AI provider failed or was unavailable.",
+        "count": 2
+      },
+      {
+        "code": "FETCH_INCOMPLETE",
+        "message": "Technical notice: 2 candidate source page(s) could not be retrieved, so evidence coverage may be incomplete.",
+        "count": 2
+      }
+    ],
+    "evidenceCoverage": {
+      "totalDiscoveredSources": 7,
+      "atomicSourcesCount": 3,
+      "contextualSourcesCount": 4,
+      "evaluatedSources": 2,
+      "skippedComparisons": 3,
+      "isBudgetExhausted": true,
+      "deadlineSkippedComparisons": 0,
+      "budgetSkippedComparisons": 0,
+      "unevaluatedClaims": 0,
+      "framingEvaluated": true,
+      "retrieval": {
+        "candidatesDiscovered": 9,
+        "reserveCandidates": 4,
+        "fetchesAttempted": 9,
+        "fetchesSucceeded": 7,
+        "fetchesFailed": 2,
+        "establishedSourcesRetrieved": 3,
+        "recoveryFetchesAttempted": 0,
+        "recoveryFetchesSucceeded": 0,
+        "corroborationClaimsTriggered": 0,
+        "corroborationSearchesRun": 0,
+        "corroborationSourcesFetched": 0,
+        "corroborationNotFound": 0,
+        "corroborationNotRun": 0
+      },
+      "isComplete": false,
+      "perClaimMetrics": {
+        "563f98ec-85df-4c30-bc9f-9b3156da7f0e": {
+          "claimId": "563f98ec-85df-4c30-bc9f-9b3156da7f0e",
+          "eligibleCandidates": 7,
+          "scheduledComparisons": 4,
+          "completedComparisons": 2,
+          "failedComparisons": 2,
+          "skippedComparisons": 3,
+          "budgetExcludedComparisons": 3,
+          "hasEvaluatedEvidence": true,
+          "budgetReservedCount": 0
+        }
+      }
+    },
+    "statementFraming": {
+      "id": "1a8cdddd-c0fe-437e-a688-c1b40c1e68a3",
+      "statement": "The Chernobyl nuclear disaster officially killed only 31 people.",
+      "proposedFraming": "UNDETERMINED",
+      "materialImplication": "Atomic subclaim(s) were refuted by evidence (\"The Chernobyl nuclear disaster officially killed 31 people.\").",
+      "evidenceOutcome": "PREMISE_INACCURATE",
+      "supportingSourceIds": [
+        "5e524485-5172-4a7e-bc30-421f98fd866d",
+        "9adac002-0e80-4806-ad4e-f1bf1a9c6282"
+      ],
+      "contextualSourceIds": [],
+      "verifiedSpans": [],
+      "framingClassification": "UNDETERMINED",
+      "explanation": "Statement framing analysis deferred because one or more atomic factual claims are refuted by evidence (\"The Chernobyl nuclear disaster officially killed 31 people.\"); factual inaccuracy takes precedence.",
+      "isVerified": false,
+      "semanticSupportVerified": false,
+      "contextualCoverageStatus": "NONE",
+      "contextualConflictDetected": false
+    },
+    "hasSufficientEvidence": true,
+    "persisted": false,
+    "persistenceStatus": "TRANSIENT_NON_PERSISTED",
+    "accessToken": "619f4aaa44db4c3bb51580fb80984982ba956f951f7c4abf8327d42b98bf6597"
+  }
+}

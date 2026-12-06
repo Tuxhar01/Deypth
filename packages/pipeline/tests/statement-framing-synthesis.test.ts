@@ -359,7 +359,8 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
         proposedFraming: 'MISLEADING_OMISSION',
         materialImplication: 'Omission claimed.',
         hasMaterialOmission: true,
-        missingContext: 'Missing baseline.',
+        // Phase 5B final: the omitted context must be stated by the cited evidence.
+        missingContext: 'The 20 lifeboats had a total capacity of only 1,178 people.',
         quoteSupportsMissingContext: true,
         isMaterialToStatement: true,
         explanation: 'Omission.',
@@ -505,8 +506,17 @@ describe('Phase 2D.3: Evidence-Grounded Document-Level Framing Synthesis', () =>
       verifications: [verification1],
     });
 
-    expect(assessment.framingClassification).toBe('MISLEADING_OMISSION');
-    expect(assessment.uncertaintyNotes).toContain('Minor discrepancies exist');
+    // Phase 5B final: the proposed missing context states a range (1,178 to 1,180) that the cited
+    // passage does not contain, so it is not evidence-linked and the finding fails closed. The
+    // unsupported sentence is reported as removed, not shown as a finding.
+    expect(assessment.framingClassification).toBe('UNDETERMINED');
+    expect(assessment.evidenceOutcome).toBe('SEMANTIC_SUPPORT_UNVERIFIED');
+    expect(
+      assessment.narrativeSegments?.some(
+        (s) => s.kind === 'UNVERIFIED' && s.text.includes('1,180'),
+      ),
+    ).toBe(true);
+    expect(assessment.missingContext ?? '').not.toContain('1,180');
   });
 
   // 12. Factual Verdict Invariance
@@ -1529,7 +1539,8 @@ It is an international program led by NASA with its partners.`;
           proposedFraming: 'MISLEADING_OMISSION',
           materialImplication: 'Misleading framing.',
           hasMaterialOmission: true,
-          missingContext: 'Shortfall omitted.',
+          // Phase 5B final: the omitted context must be stated by the cited evidence.
+          missingContext: 'The 20 lifeboats had a total capacity of only 1,178 people.',
           quoteSupportsMissingContext: true,
           isMaterialToStatement: true,
           explanation: 'Severe framing distortion.',

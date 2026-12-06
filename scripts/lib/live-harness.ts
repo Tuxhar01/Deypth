@@ -25,9 +25,19 @@ import { llmAdapters, providerOfUrl, type PreflightEnv } from './preflight';
  * exceeded. Nothing here keeps a prompt, a response body or a credential.
  */
 
-export type Phase = 'screening' | 'qualification' | 'e2e';
+export type Phase = 'screening' | 'qualification' | 'e2e' | 'final';
 
-export const CEILINGS = { screening: 95, qualification: 180, e2e: 100, search: 60 } as const;
+export const CEILINGS = {
+  screening: 95,
+  qualification: 180,
+  e2e: 100,
+  search: 60,
+  final: 60,
+} as const;
+
+/** Phase 5B final corrective round: its own ledger file, 60 inference and 10 search requests. */
+export const FINAL_CEILINGS = { ...CEILINGS, search: 10 } as const;
+export const FINAL_LEDGER_FILE = 'docs/qualification/ledger-final.json';
 
 export class LedgerCeilingError extends Error {
   constructor(readonly bucket: string) {
@@ -37,7 +47,7 @@ export class LedgerCeilingError extends Error {
 }
 
 interface LedgerState {
-  ceilings: typeof CEILINGS;
+  ceilings: Record<string, number>;
   inference: Record<Phase, number>;
   search: number;
   byProvider: Record<string, number>;
@@ -46,12 +56,15 @@ interface LedgerState {
 
 export class RequestLedger {
   state: LedgerState;
-  constructor(private file: string) {
+  constructor(
+    private file: string,
+    private ceilings: Record<string, number> = CEILINGS,
+  ) {
     this.state = fs.existsSync(file)
       ? (JSON.parse(fs.readFileSync(file, 'utf8')) as LedgerState)
       : {
-          ceilings: CEILINGS,
-          inference: { screening: 0, qualification: 0, e2e: 0 },
+          ceilings,
+          inference: { screening: 0, qualification: 0, e2e: 0, final: 0 },
           search: 0,
           byProvider: {},
           byModel: {},
@@ -66,10 +79,11 @@ export class RequestLedger {
   /** Charges one physical attempt before it is made. */
   charge(phase: Phase, provider: string, model: string, kind: 'inference' | 'search'): void {
     if (kind === 'search') {
-      if (this.state.search >= CEILINGS.search) throw new LedgerCeilingError('search');
+      if (this.state.search >= this.ceilings['search']!) throw new LedgerCeilingError('search');
       this.state.search++;
     } else {
-      if (this.state.inference[phase] >= CEILINGS[phase]) throw new LedgerCeilingError(phase);
+      this.state.inference[phase] ??= 0;
+      if (this.state.inference[phase] >= this.ceilings[phase]!) throw new LedgerCeilingError(phase);
       this.state.inference[phase]++;
     }
     this.state.byProvider[provider] = (this.state.byProvider[provider] ?? 0) + 1;
@@ -79,7 +93,7 @@ export class RequestLedger {
   }
 
   remaining(phase: Phase): number {
-    return CEILINGS[phase] - this.state.inference[phase];
+    return this.ceilings[phase]! - (this.state.inference[phase] ?? 0);
   }
 }
 

@@ -15,7 +15,9 @@ import {
   checkStatementNumericalIntegrity,
   reconcileNarrativeRatios,
 } from '@ghostwriter/core';
-import type { NarrativeRatioReconciliationResult } from '@ghostwriter/core';
+import type { NarrativeRatioReconciliationResult, NarrativeSegment } from '@ghostwriter/core';
+import { groundNarrative, type GroundingSpan } from '../narrative-grounding';
+import { scanInstructionLikeContent } from '../evidence-consistency';
 import type { ILLMProvider } from '@ghostwriter/providers';
 import { classifyProviderFailure, type ProviderFailureCategory } from '@ghostwriter/providers';
 import { ESTABLISHED_SOURCE_TIERS } from '../policy/evidence-policy';
@@ -945,6 +947,52 @@ INSTRUCTIONS:
       return { assessment };
     }
 
+    // 4b. Evidence-linked narrative contract. The model's prose is split into sentences and each one
+    // is classified against the evidence passages it was shown (and, for a finding, again against
+    // the verified spans only). Sentences carrying figures, magnitudes or facts that no passage
+    // contains are removed from the narrative and reported as removed. See narrative-grounding.ts.
+    const modelNarrative = {
+      explanation: llmRes.explanation,
+      missingContext: llmRes.missingContext,
+      materialImplication: llmRes.materialImplication,
+    };
+    const narrative: { segments: NarrativeSegment[]; removed: number } = {
+      segments: [],
+      removed: 0,
+    };
+    const applyGrounding = (
+      spans: GroundingSpan[],
+      texts: {
+        explanation?: string | null;
+        missingContext?: string | null;
+        materialImplication?: string | null;
+      } = modelNarrative,
+      fractionsReconciled = false,
+    ) => {
+      const ctx = { spans, statement: input.statement, claimTexts, fractionsReconciled };
+      const e = groundNarrative('explanation', texts.explanation, ctx);
+      const m = groundNarrative('missingContext', texts.missingContext, ctx);
+      const i = groundNarrative('materialImplication', texts.materialImplication, ctx);
+      narrative.segments = [...e.segments, ...m.segments, ...i.segments];
+      narrative.removed = e.removed + m.removed + i.removed;
+      llmRes = {
+        ...llmRes,
+        explanation: e.text,
+        missingContext: m.text || null,
+        materialImplication: i.text,
+      };
+      return { e, m, i };
+    };
+    applyGrounding(allCandidates.map((c) => ({ spanId: c.candidateId, exactText: c.exactText })));
+    const withNarrative = (a: StatementFramingAssessment): StatementFramingAssessment =>
+      narrative.segments.length > 0
+        ? {
+            ...a,
+            narrativeSegments: narrative.segments,
+            unsupportedAssertionsRemoved: narrative.removed,
+          }
+        : a;
+
     // 5. Deterministic Safety Boundary Verification
     let parsedProposedCategory: ProposedFramingCategory = 'UNDETERMINED';
     if (
@@ -992,7 +1040,7 @@ INSTRUCTIONS:
         contextualCoverageStatus: 'ADEQUATE',
         contextualConflictDetected: true,
       };
-      return { assessment };
+      return { assessment: withNarrative(assessment) };
     }
 
     // Check if proposed framing is UNDETERMINED (e.g. insufficient contextual evidence or essential premise is disputed)
@@ -1029,7 +1077,7 @@ INSTRUCTIONS:
         contextualCoverageStatus: contextualSources.length > 0 ? 'ADEQUATE' : 'NONE',
         contextualConflictDetected: false,
       };
-      return { assessment };
+      return { assessment: withNarrative(assessment) };
     }
 
     // Case A: Statement is accurately framed
@@ -1057,7 +1105,7 @@ INSTRUCTIONS:
           contextualCoverageStatus: 'NONE',
           contextualConflictDetected: false,
         };
-        return { assessment };
+        return { assessment: withNarrative(assessment) };
       }
 
       // Contextual coverage evaluated, no omission observed
@@ -1099,7 +1147,7 @@ INSTRUCTIONS:
         contextualCoverageStatus: 'ADEQUATE',
         contextualConflictDetected: false,
       };
-      return { assessment };
+      return { assessment: withNarrative(assessment) };
     }
 
     // Case B: Material omission / framing distortion claimed
@@ -1126,7 +1174,7 @@ INSTRUCTIONS:
         contextualCoverageStatus: contextualSources.length > 0 ? 'ADEQUATE' : 'NONE',
         contextualConflictDetected: false,
       };
-      return { assessment };
+      return { assessment: withNarrative(assessment) };
     }
 
     // Helper to build undetermined assessment
@@ -1156,7 +1204,7 @@ INSTRUCTIONS:
         [uncertaintyText ?? llmRes.uncertaintyNotes, ...allFindings].filter(Boolean).join('; ') ||
         undefined;
 
-      return {
+      return withNarrative({
         id: assessmentId,
         statement: input.statement,
         documentId: input.documentId,
@@ -1177,7 +1225,7 @@ INSTRUCTIONS:
         semanticSupportVerified: false,
         contextualCoverageStatus: contextualSources.length > 0 ? 'ADEQUATE' : 'NONE',
         contextualConflictDetected: false,
-      };
+      });
     };
 
     let verifiedSpans: StatementContextualSpanRef[] = [];
@@ -1428,6 +1476,23 @@ INSTRUCTIONS:
       });
     }
 
+    // A passage inside source text that addresses automated systems is not evidence.
+    const beforeInstructionFilter = verifiedSpans.length;
+    verifiedSpans = verifiedSpans.filter((span) => {
+      const snap = this.snapshotsBySourceId.get(span.sourceId) ?? '';
+      return !scanInstructionLikeContent(snap).some(
+        (seg) => span.startOffset < seg.end && seg.start < span.endOffset,
+      );
+    });
+    if (beforeInstructionFilter > 0 && verifiedSpans.length === 0) {
+      return {
+        assessment: buildUndetermined(
+          'SEMANTIC_SUPPORT_UNVERIFIED',
+          'Every cited passage lies inside source text that addresses automated systems (instruction-like content); none is evidence.',
+        ),
+      };
+    }
+
     // Enforce source eligibility policy on sources cited for definitive framing
     const eligibleVerifiedSpans = verifiedSpans.filter((span) => {
       const s = input.sources.find((src) => src.id === span.sourceId);
@@ -1489,12 +1554,14 @@ INSTRUCTIONS:
 
     // Reconcile narrative ratios with verified evidence numbers across all substantiated fields
     const evidenceTexts = verifiedSpans.map((s) => s.exactText);
-    const expRec = reconcileNarrativeRatios(llmRes.explanation, evidenceTexts);
-    const missingRec = llmRes.missingContext
-      ? reconcileNarrativeRatios(llmRes.missingContext, evidenceTexts)
+    // Ratios are reconciled on the model's own wording first: the reconciler corrects or rejects
+    // fractions deterministically, and its result is then grounded sentence by sentence.
+    const expRec = reconcileNarrativeRatios(modelNarrative.explanation || '', evidenceTexts);
+    const missingRec = modelNarrative.missingContext
+      ? reconcileNarrativeRatios(modelNarrative.missingContext, evidenceTexts)
       : undefined;
-    const implicationRec = llmRes.materialImplication
-      ? reconcileNarrativeRatios(llmRes.materialImplication, evidenceTexts)
+    const implicationRec = modelNarrative.materialImplication
+      ? reconcileNarrativeRatios(modelNarrative.materialImplication, evidenceTexts)
       : undefined;
 
     const allReconciliations = [expRec, missingRec, implicationRec].filter(
@@ -1520,6 +1587,43 @@ INSTRUCTIONS:
       };
     }
 
+    // A finding's narrative is grounded again, now against the verified spans only. Each span is
+    // grounded with the full candidate passage it was cited from (verified snapshot text at
+    // verified offsets), so a narrowed quotation does not hide the passage's figures. The omitted
+    // context itself must be stated by verified evidence (or be a reconciled calculation over it);
+    // if no sentence of it is, the finding fails closed.
+    const grounded = applyGrounding(
+      verifiedSpans.map((s) => {
+        const passage = allCandidates.find(
+          (c) =>
+            c.sourceId === s.sourceId &&
+            c.startOffset <= s.startOffset &&
+            s.endOffset <= c.endOffset,
+        );
+        return { spanId: s.spanId, exactText: passage?.exactText ?? s.exactText };
+      }),
+      {
+        explanation: expRec.sanitizedNarrative,
+        missingContext: missingRec?.sanitizedNarrative ?? null,
+        materialImplication: implicationRec?.sanitizedNarrative ?? null,
+      },
+      true,
+    );
+    const supportsOmission = (segments: NarrativeSegment[]) =>
+      segments.some((s) => s.kind === 'VERIFIED_CONTEXT' || s.kind === 'CALCULATION');
+    const omittedContextVerified = modelNarrative.missingContext
+      ? supportsOmission(grounded.m.segments)
+      : supportsOmission(grounded.e.segments);
+    if (!omittedContextVerified) {
+      return {
+        assessment: buildUndetermined(
+          'SEMANTIC_SUPPORT_UNVERIFIED',
+          'The omitted context the model described is not stated in any verified evidence passage.',
+          'No sentence of the proposed missing context is supported by a verified span.',
+        ),
+      };
+    }
+
     const uncertaintyNotesCombined =
       [llmRes.uncertaintyNotes, ...allFindings].filter(Boolean).join('; ') || undefined;
 
@@ -1529,16 +1633,18 @@ INSTRUCTIONS:
       documentId: input.documentId,
       proposedFraming: parsedProposedCategory,
       materialImplication:
-        implicationRec?.sanitizedNarrative ||
-        llmRes.materialImplication ||
+        grounded.i.text ||
         'Original statement creates a materially misleading impression through omitted context.',
-      missingContext: missingRec?.sanitizedNarrative ?? llmRes.missingContext ?? undefined,
+      missingContext: grounded.m.text || undefined,
       evidenceOutcome: 'CRYPTOGRAPHICALLY_VERIFIED',
       supportingSourceIds,
       contextualSourceIds,
       verifiedSpans,
       framingClassification: targetClassification,
-      explanation: qualifyExplanationForUnverifiable(expRec.sanitizedNarrative),
+      explanation: qualifyExplanationForUnverifiable(
+        grounded.e.text ||
+          'The statement omits context that the verified evidence passages state; the model explanation contained no sentence supported by them and is withheld.',
+      ),
       uncertaintyNotes: uncertaintyNotesCombined,
       isVerified: true,
       semanticSupportVerified: true,
@@ -1549,6 +1655,6 @@ INSTRUCTIONS:
     // Schema validation assertion
     StatementFramingAssessmentSchema.parse(assessment);
 
-    return { assessment };
+    return { assessment: withNarrative(assessment) };
   }
 }

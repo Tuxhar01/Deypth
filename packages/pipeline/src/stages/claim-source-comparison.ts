@@ -1,6 +1,13 @@
 import { DEFAULT_PASSAGE_MAX_CHARS, selectPassages, type PassageMode } from '../passage-selector';
 import { LLM_TASKS } from '../llm-task-config';
 import { hasInternalNumericalContradiction } from '../deterministic-framing';
+import {
+  checkStanceConsistency,
+  enclosingSentences,
+  scanInstructionLikeContent,
+  type InstructionSegment,
+  type StanceEvidenceContext,
+} from '../evidence-consistency';
 import { createHash } from 'node:crypto';
 import type {
   AtomicClaim,
@@ -106,6 +113,8 @@ export function evaluateSemanticStance(
   response: ComparisonModelResponse,
   hasVerifiedSpan: boolean,
   claimText?: string,
+  /** Deterministic evidence context: the verified span and instruction-like content in the source. */
+  evidence?: StanceEvidenceContext,
 ): {
   effectiveStance: 'SUPPORTS' | 'CONTRADICTS' | 'INSUFFICIENT';
   reasons: string[];
@@ -138,6 +147,16 @@ export function evaluateSemanticStance(
   if (response.relevance !== 'DIRECTLY_RELEVANT') {
     reasons.push(`Relevance is ${response.relevance ?? 'MISSING'}, not DIRECTLY_RELEVANT.`);
     return { effectiveStance: 'INSUFFICIENT', reasons };
+  }
+
+  // Deterministic consistency: instruction-like source content, lexical polarity and numerical
+  // compatibility at stated precision. These only withhold a stance; they never create one.
+  if (evidence && (response.stance === 'SUPPORTS' || response.stance === 'CONTRADICTS')) {
+    const consistency = checkStanceConsistency(response.stance, claimText, evidence);
+    if (consistency.withhold) {
+      reasons.push(consistency.reason ?? 'Stance withheld by a deterministic consistency check.');
+      return { effectiveStance: 'INSUFFICIENT', reasons };
+    }
   }
 
   // Quantity / Scope Gating:
@@ -538,6 +557,7 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
   private budgetCoordinator?: ProviderBudgetCoordinator;
   private passageMode: PassageMode = 'FULL_EXCERPT';
   private passageMaxChars = DEFAULT_PASSAGE_MAX_CHARS;
+  private instructionSegmentsBySource = new Map<string, InstructionSegment[]>();
 
   constructor(
     private llmProvider: ILLMProvider,
@@ -1272,10 +1292,26 @@ Instructions:
         }
 
         // 2. Perform strict generalized semantic gating
+        let instructionSegments = this.instructionSegmentsBySource.get(source.id);
+        if (!instructionSegments) {
+          instructionSegments = scanInstructionLikeContent(snapshotText);
+          this.instructionSegmentsBySource.set(source.id, instructionSegments);
+        }
         const { effectiveStance, reasons: gatingReasons } = evaluateSemanticStance(
           response,
           Boolean(verifiedSpan),
           claim.claimText,
+          {
+            quoteText: verifiedSpan?.exactText,
+            spanRange: verifiedSpan
+              ? [verifiedSpan.startOffset, verifiedSpan.endOffset]
+              : undefined,
+            quoteContext: verifiedSpan
+              ? enclosingSentences(snapshotText, verifiedSpan.startOffset, verifiedSpan.endOffset)
+              : undefined,
+            modelQuantityScope: response.quantityScope,
+            instructionSegments,
+          },
         );
 
         if (effectiveStance !== 'INSUFFICIENT' && verifiedSpan) {

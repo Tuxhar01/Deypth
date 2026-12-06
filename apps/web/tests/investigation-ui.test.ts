@@ -1058,3 +1058,63 @@ describe('Phase 5B.2: model provenance agrees between UI and clipboard', () => {
     expect(formatInvestigationSummaryText(mockCompletedResponse)).not.toContain('fallback');
   });
 });
+
+describe('Phase 5B final: evidence-linked framing narrative agrees between UI and clipboard', () => {
+  const spanId = 'a1111111-1111-4111-8111-111111111111';
+  const withNarrative: InvestigationResponse = InvestigationResponseSchema.parse({
+    ...mockCompletedResponse,
+    statementFraming: {
+      id: 'b2222222-2222-4222-8222-222222222222',
+      statement: mockCompletedResponse.submittedText,
+      proposedFraming: 'MISLEADING_OMISSION',
+      materialImplication: 'The statement implies the flood had little impact.',
+      missingContext: 'The survey found that 1,250 households lost drinking water.',
+      evidenceOutcome: 'CRYPTOGRAPHICALLY_VERIFIED',
+      supportingSourceIds: [],
+      contextualSourceIds: [],
+      verifiedSpans: [],
+      framingClassification: 'MISLEADING_OMISSION',
+      explanation: 'The statement omits that 1,250 households lost drinking water.',
+      isVerified: true,
+      semanticSupportVerified: true,
+      narrativeSegments: [
+        {
+          field: 'explanation',
+          kind: 'VERIFIED_CONTEXT',
+          text: 'The statement omits that 1,250 households lost drinking water.',
+          spanIds: [spanId],
+        },
+        {
+          field: 'explanation',
+          kind: 'UNVERIFIED',
+          text: 'Officials expect tens of thousands of health claims.',
+          spanIds: [],
+        },
+        {
+          field: 'materialImplication',
+          kind: 'INTERPRETATION',
+          text: 'The statement implies the flood had little impact.',
+          spanIds: [],
+        },
+      ],
+      unsupportedAssertionsRemoved: 1,
+    },
+  });
+
+  it('labels kept sentences by kind, reports removals, and never shows removed text', () => {
+    const text = formatInvestigationSummaryText(withNarrative);
+    expect(text).toContain(
+      'Framing Narrative [Verified context]: The statement omits that 1,250 households lost drinking water.',
+    );
+    expect(text).toContain('Framing Narrative [Model interpretation]:');
+    expect(text).toContain('Framing Narrative: 1 unsupported sentence(s) removed');
+    expect(text).not.toContain('tens of thousands');
+    const html = renderToString(
+      React.createElement(InvestigationSummary, { response: withNarrative, onReset: () => {} }),
+    );
+    expect(html).toContain('[Verified context]');
+    expect(html).toContain('[Model interpretation]');
+    expect(html).toContain('removed because no verified evidence supports them');
+    expect(html).not.toContain('tens of thousands');
+  });
+});

@@ -23,6 +23,7 @@ How to review: for each row, check that the expected outcome follows from the ev
 
 | Change | Version 1 item | Version 2 item(s) | Reason |
 | ------ | -------------- | ----------------- | ------ |
+| REPAIRED_EVIDENCE | mis-01-robbery-percent | mis-01-robbery-percent | Phase 5B final: part of the labelled omitted context (the population) was not in the source. One sentence added. Expected outcome unchanged. Development item only. |
 | REPAIRED_EVIDENCE | mis-02-vaccinated-hospitalised | mis-02-vaccinated-hospitalised | The omitted context named by the label was not in the source. It was added to the source as one sentence. Expected outcome unchanged. |
 | REPAIRED_EVIDENCE | mis-03-profit-doubled | mis-03-profit-doubled | The omitted context named by the label was not in the source. It was added to the source as one sentence. Expected outcome unchanged. |
 | FLAGGED_DISPUTED | scope-01-unemployment-rate | scope-01-unemployment-rate | Undated present-tense statement. A source gives the figure for one date, so a reader could call it supported for that date. |

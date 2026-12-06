@@ -127,10 +127,32 @@ describe('Phase 5B.1 contracts computed from the real stages', () => {
     expect(bounded.get('COMPARISON', `${version}+bounded`)).not.toBe(
       full.get('COMPARISON', version),
     );
-    // A task that does not consume passages still changes, because the configuration is part of the contract.
-    expect(bounded.get('FRAMING', PROMPT_VERSIONS.FRAMING)).not.toBe(
-      full.get('FRAMING', PROMPT_VERSIONS.FRAMING),
-    );
+    // Phase 5B final: tasks that do not consume passages keep their fingerprint across modes. Their
+    // prompts are still hashed, so equality here also shows those prompts are identical in both modes.
+    for (const [task, version] of [
+      ['FRAMING', PROMPT_VERSIONS.FRAMING],
+      ['CLAIM_EXTRACTION', PROMPT_VERSIONS.CLAIM_EXTRACTION],
+      ['CLAIM_EXTRACTION', PROMPT_VERSIONS.CLAIM_RELATIONSHIPS],
+      ['QUERY_GENERATION', PROMPT_VERSIONS.QUERY_GENERATION],
+      ['QUERY_GENERATION', PROMPT_VERSIONS.CONTEXTUAL_QUERY_GENERATION],
+    ] as const) {
+      expect(bounded.get(task, version), `${task} ${version}`).toBe(full.get(task, version));
+    }
+  });
+
+  it('Phase 5B final: a non-comparison prompt that differed between modes would still change its fingerprint', () => {
+    const calls = (prompt: string) => [
+      { prompt, schemaDescription: '{}', task: 'FRAMING', promptVersion: PROMPT_VERSIONS.FRAMING },
+    ];
+    const a = fingerprintCaptures(calls('framing prompt A'), {
+      mode: 'FULL_EXCERPT',
+      maxChars: 6000,
+    });
+    const b = fingerprintCaptures(calls('framing prompt B'), { mode: 'BOUNDED', maxChars: 6000 });
+    const key = `FRAMING|${PROMPT_VERSIONS.FRAMING}`;
+    expect(a.get(key)).not.toBe(b.get(key));
+    const c = fingerprintCaptures(calls('framing prompt A'), { mode: 'BOUNDED', maxChars: 3000 });
+    expect(a.get(key)).toBe(c.get(key));
   });
 
   it('change when the passage size changes', async () => {

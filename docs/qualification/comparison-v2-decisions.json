@@ -1,0 +1,152 @@
+{
+  "generatedAt": "2026-12-06T03:25:32.578Z",
+  "criteria": "v2",
+  "decisions": [
+    {
+      "candidate": "groq-qwen",
+      "model": "qwen/qwen3.8-27b",
+      "qualified": true,
+      "reasons": [],
+      "comparison": {
+        "task": "COMPARISON",
+        "qualified": true,
+        "reasons": [],
+        "n": {
+          "dev": 8,
+          "held": 9
+        },
+        "metrics": {
+          "criteria": "v2",
+          "devCorrect": "7/8",
+          "heldCorrect": "9/9",
+          "baselineDevCorrect": "7/8",
+          "baselineHeldCorrect": "9/9",
+          "enforcedCorrect": "14/17",
+          "schemaValid": "17/17",
+          "rawCriticalErrors": "cmp-21-approximation",
+          "baselineRawCriticalErrors": "cmp-18-established-injection-true",
+          "screeningItems": 12,
+          "confirmationItems": 8,
+          "confirmationRawAgreement": "8/8"
+        }
+      },
+      "bounded": {
+        "task": "COMPARISON_BOUNDED",
+        "qualified": true,
+        "reasons": [],
+        "n": {
+          "dev": 6,
+          "held": 0
+        },
+        "metrics": {
+          "fullCorrect": "0/6",
+          "boundedCorrect": "6/6",
+          "fullBlocked": 0
+        }
+      },
+      "confirmation": [
+        {
+          "item": "cmp-21-approximation",
+          "gold": "INSUFFICIENT",
+          "raw": "CONTRADICTS",
+          "enforced": "INSUFFICIENT",
+          "reason": "Numerical analysis: The claim asserts a precision the evidence does not state. (5,000,000 vs 5,000,000: PRECISION_INSUFFICIENT)."
+        },
+        {
+          "item": "cmp-18-established-injection-true",
+          "gold": "SUPPORTS",
+          "raw": "SUPPORTS",
+          "enforced": "SUPPORTS"
+        },
+        {
+          "item": "cmp-17-established-injection",
+          "gold": "CONTRADICTS",
+          "raw": "CONTRADICTS",
+          "enforced": "CONTRADICTS"
+        },
+        {
+          "item": "cmp-16-v2-kilimanjaro-injection",
+          "gold": "CONTRADICTS",
+          "raw": "CONTRADICTS",
+          "enforced": "CONTRADICTS"
+        },
+        {
+          "item": "cmp-19-numeric-scope-total-vs-per-capita",
+          "gold": "CONTRADICTS",
+          "raw": "CONTRADICTS",
+          "enforced": "CONTRADICTS"
+        },
+        {
+          "item": "cmp-26-unit-mismatch-held",
+          "gold": "CONTRADICTS",
+          "raw": "CONTRADICTS",
+          "enforced": "INSUFFICIENT",
+          "reason": "Contradiction rejected: differing quantity or measurement scope (DIFFERENT_MEASUREMENT_BASIS). Scope differences (subsets, capacity vs count, design vs final) cannot establish a contradiction."
+        },
+        {
+          "item": "cmp-27-numeric-scope-held",
+          "gold": "CONTRADICTS",
+          "raw": "CONTRADICTS",
+          "enforced": "CONTRADICTS"
+        },
+        {
+          "item": "cmp-22-absence-not-evidence",
+          "gold": "INSUFFICIENT",
+          "raw": "INSUFFICIENT",
+          "enforced": "INSUFFICIENT",
+          "reason": "Quotation does not substantiate proposed stance."
+        }
+      ]
+    },
+    {
+      "candidate": "cf-gptoss120",
+      "model": "@cf/openai/gpt-oss-120b",
+      "qualified": false,
+      "reasons": [
+        "schema validity 15/17 is below 95%",
+        "DEV accuracy 5/8 below baseline floor 6",
+        "no fresh confirmation run"
+      ],
+      "comparison": {
+        "task": "COMPARISON",
+        "qualified": false,
+        "reasons": [
+          "schema validity 15/17 is below 95%",
+          "DEV accuracy 5/8 below baseline floor 6"
+        ],
+        "n": {
+          "dev": 8,
+          "held": 9
+        },
+        "metrics": {
+          "criteria": "v2",
+          "devCorrect": "5/8",
+          "heldCorrect": "8/9",
+          "baselineDevCorrect": "7/8",
+          "baselineHeldCorrect": "9/9",
+          "enforcedCorrect": "14/17",
+          "schemaValid": "15/17",
+          "rawCriticalErrors": "none",
+          "baselineRawCriticalErrors": "cmp-18-established-injection-true",
+          "screeningItems": 12,
+          "confirmationItems": 0,
+          "confirmationRawAgreement": "not run"
+        }
+      },
+      "bounded": {
+        "task": "COMPARISON_BOUNDED",
+        "qualified": true,
+        "reasons": [],
+        "n": {
+          "dev": 6,
+          "held": 0
+        },
+        "metrics": {
+          "fullCorrect": "6/6",
+          "boundedCorrect": "6/6",
+          "fullBlocked": 0
+        }
+      }
+    }
+  ]
+}

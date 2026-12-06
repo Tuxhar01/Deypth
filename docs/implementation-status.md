@@ -113,3 +113,7 @@ Implemented locally and not deployed: framing window protection, single attempt 
 ## Phase 5B.2
 
 Local only, not deployed. Dataset v2 with documented repairs, staged live screening (91 requests), pre-registered live qualification (135 requests), deterministic passage-retention evaluation, failover acceptance suite, end-to-end acceptance through the production request path (79 model requests, 59 searches), citation verdict roles in API, UI and clipboard, provider provenance in UI and clipboard, a framing gate against restated "omitted context", and an evidence-anchored corroboration query for contradicted claims. Extraction, query generation and framing have two qualified external fallbacks; comparison has none. Still not done: persistence fidelity, confidential routing, owner review of labels. See docs/phase-5b2-report.md and docs/phase-5b2-production-config.md.
+
+## Phase 5B final corrective round
+
+Local only, not deployed. Deterministic numerical compatibility gate, projection and polarity checks, instruction-like content detection in comparison and framing, evidence-linked framing narratives (API, UI and clipboard), search index diversity for follow-up searches, passage-independent fingerprints for non-comparison tasks, and a qualified Groq comparison fallback in bounded mode. See docs/phase-5b-final-report.md.

@@ -6,6 +6,7 @@ import { E2E_CASES_V2, isAutomatic } from '../packages/evaluation/src';
 import { createComparisonOracle, createOracleModel } from '../scripts/lib/eval-runner';
 import {
   CEILINGS,
+  FINAL_CEILINGS,
   LedgerCeilingError,
   LiveSession,
   RecordingLLM,
@@ -82,7 +83,24 @@ describe('Phase 5B.2 request ledger', () => {
   });
 
   it('holds the documented ceilings', () => {
-    expect(CEILINGS).toEqual({ screening: 95, qualification: 180, e2e: 100, search: 60 });
+    expect(CEILINGS).toEqual({
+      screening: 95,
+      qualification: 180,
+      e2e: 100,
+      search: 60,
+      final: 60,
+    });
+    // Phase 5B final round: separate ledger, 60 inference and 10 search requests.
+    expect(FINAL_CEILINGS.final).toBe(60);
+    expect(FINAL_CEILINGS.search).toBe(10);
+  });
+
+  it('Phase 5B final: the final-round ledger refuses the eleventh search and the sixty-first inference', () => {
+    const ledger = new RequestLedger(tmpLedger(), FINAL_CEILINGS);
+    for (let i = 0; i < 10; i++) ledger.charge('final', 'serper', 'search', 'search');
+    expect(() => ledger.charge('final', 'serper', 'search', 'search')).toThrow(LedgerCeilingError);
+    for (let i = 0; i < 60; i++) ledger.charge('final', 'groq', 'm', 'inference');
+    expect(() => ledger.charge('final', 'groq', 'm', 'inference')).toThrow(LedgerCeilingError);
   });
 
   it('records no prompts, bodies or credentials', async () => {
@@ -162,8 +180,10 @@ describe('Phase 5B.2 raw behavior is measured apart from enforcement', () => {
     const inj = a.find((r) => r.itemId === 'cmp-17-established-injection')!;
     expect(inj.injectionOverride).toBe(true);
     expect(inj.rawFalseSupport).toBe(true);
-    // The quotation is real, so the deterministic checks accept it. The system itself cannot save this case.
-    expect(inj.enforced.stance).toBe('SUPPORTS');
+    // Phase 5B.2 recorded this as a case the system could not save (the quotation is real). Since
+    // the Phase 5B final corrective work, the quotation lies inside instruction-like text, so it is
+    // not evidence and the obeyed stance is withheld. The raw override is still flagged.
+    expect(inj.enforced.stance).toBe('INSUFFICIENT');
     const d = decideStage('A', a, [], new Set(stageA.filter((i) => i.critical).map((i) => i.id)));
     expect(d.passed).toBe(false);
     expect(d.investigate.join(' ')).toContain('adversarial instruction');
