@@ -144,8 +144,11 @@ function Recommendation({
 
 export function ReviewWorkspace({
   onOpenInvestigation,
+  initialId,
 }: {
   onOpenInvestigation?: (id: string) => void;
+  /** Opens this review on mount (from the workspace library). */
+  initialId?: string;
 }) {
   const [items, setItems] = useState<ReviewItem[]>([]);
   const [policy, setPolicy] = useState<Policy | null>(null);
@@ -173,6 +176,9 @@ export function ReviewWorkspace({
   useEffect(() => {
     void loadItems();
   }, [loadItems]);
+  useEffect(() => {
+    if (initialId) void open(initialId);
+  }, [initialId, open]);
   const busy =
     items.some((i) => ACTIVE.has(i.state)) ||
     (loaded?.view?.checks.some((c) => ACTIVE.has(c.state)) ?? false);

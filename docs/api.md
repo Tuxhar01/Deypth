@@ -382,3 +382,14 @@ Owner-scoped, signed-in, `private, no-store`. Errors carry codes and counts, nev
 | `PUT`          | `/api/workspace/reviews/{id}/selection`       | `{ claimIds }`; `422 CLAIM_NOT_SELECTABLE`, `422 TOO_MANY_CLAIMS_SELECTED`, `409 SELECTION_CONFIRMED`                    |
 | `POST`         | `/api/workspace/reviews/{id}/checks`          | Queue checks (Idempotency-Key). Returns `queuedChecks`, `checksNotQueued` and `notQueuedReason` (active or daily limit)  |
 | `PUT`          | `/api/workspace/reviews/{id}/recommendations` | `{ recommendationId, state }` with `PENDING`, `ACCEPTED` or `DISMISSED`                                                  |
+
+## Phase 11: library, dossiers, reruns and export
+
+Owner-scoped, signed-in, `private, no-store`.
+
+- `GET /api/workspace/library?q=&module=&state=&saved=&from=&to=&limit=&offset=`: unified history; `nextOffset` for the next page.
+- `PATCH /api/workspace/library/{id}` `{ title }`: rename (null clears).
+- `GET /api/workspace/library/{id}/export?format=md|html`: owner-only export without snapshots, hashes, ids or tokens.
+- `GET`/`POST /api/workspace/dossiers`; `GET`/`PATCH`/`DELETE /api/workspace/dossiers/{id}`; `POST /api/workspace/dossiers/{id}/items` `{ investigationId }` (saved reports only, `409 NOT_SAVED`); `DELETE /api/workspace/dossiers/{id}/items/{investigationId}`.
+- `POST /api/workspace/investigations/{id}/rerun` (Idempotency-Key; saved, finished investigations; usual limits).
+- `GET /api/workspace/investigations/{id}/versions?version=`: versions and the original-to-rerun differences.

@@ -58,7 +58,17 @@ import {
   type ChallengeResult,
   type CompareVerification,
 } from '@ghostwriter/core';
-import { PgComparisonRepository, PgReviewRepository } from '@ghostwriter/db';
+import {
+  PgComparisonRepository,
+  PgLibraryRepository,
+  PgReviewRepository,
+  type LibraryItem,
+  type LibraryModule,
+} from '@ghostwriter/db';
+import { compareLines } from '../compare-format';
+import { investigationMarkdown, linesMarkdown, printHtml } from '../report-export';
+import { reviewSummaryLines } from '../review-format';
+import { diffVersions, type VersionDiff } from '../version-diff';
 import {
   ReviewRejectedError,
   buildReviewView,
@@ -2124,4 +2134,465 @@ export async function setReviewRecommendationState(input: {
     new Date(),
   );
   return ok({ recommendationId: body.data.recommendationId, state: body.data.state });
+}
+
+// ---------------------------------------------------------------------------
+// Phase 11: unified workspace, dossiers, manual reinvestigation and export
+// ---------------------------------------------------------------------------
+
+const MODULES = new Set(['INVESTIGATION', 'COMPARE', 'REVIEW']);
+const STATES = new Set([
+  'QUEUED',
+  'RUNNING',
+  'COMPLETED',
+  'PARTIAL_FAILURE',
+  'FAILED',
+  'CANCELLED',
+  'INTERRUPTED',
+]);
+const MAX_LIBRARY_BODY_BYTES = 4 * 1024;
+
+function libraryItemView(item: LibraryItem) {
+  return {
+    ...item,
+    expiresAt: item.savedAt
+      ? null
+      : new Date(
+          new Date(item.createdAt).getTime() + unsavedRetentionDays() * 86_400_000,
+        ).toISOString(),
+  };
+}
+
+function parseSmallJson(
+  rawBody: string,
+): { ok: true; value: unknown } | { ok: false; res: ServiceResponse } {
+  if (Buffer.byteLength(rawBody, 'utf8') > MAX_LIBRARY_BODY_BYTES) {
+    return { ok: false, res: fail(413, 'PAYLOAD_TOO_LARGE', 'Request body is too large.') };
+  }
+  try {
+    return { ok: true, value: JSON.parse(rawBody) };
+  } catch {
+    return { ok: false, res: fail(400, 'MALFORMED_JSON', 'Request body must be valid JSON.') };
+  }
+}
+
+/** The owner's investigations, comparisons and reviews: search, filters and pagination. */
+export async function listLibrary(input: {
+  headers: Headers;
+  query: URLSearchParams;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace('GET', input.headers);
+  if (!guard.ok) return guard.response;
+  const p = input.query;
+  const module = p.get('module') ?? '';
+  const state = p.get('state') ?? '';
+  const saved = p.get('saved');
+  const date = (name: string) => {
+    const v = p.get(name);
+    if (!v) return undefined;
+    const d = new Date(v);
+    return Number.isNaN(d.getTime()) ? null : d;
+  };
+  const from = date('from');
+  const to = date('to');
+  if (
+    (module && !MODULES.has(module)) ||
+    (state && !STATES.has(state)) ||
+    from === null ||
+    to === null
+  ) {
+    return fail(400, 'VALIDATION_ERROR', 'Invalid filter.');
+  }
+  const limit = Math.min(Math.max(Number(p.get('limit')) || 20, 1), 50);
+  const offset = Math.min(Math.max(Number(p.get('offset')) || 0, 0), 10_000);
+  const q = (p.get('q') ?? '').slice(0, 200);
+  const { items, hasMore } = await new PgLibraryRepository(guard.client).list(
+    guard.principal.userId,
+    {
+      ...(q.trim() ? { q } : {}),
+      ...(module ? { module: module as LibraryModule } : {}),
+      ...(state ? { state } : {}),
+      ...(saved === 'true' ? { saved: true } : saved === 'false' ? { saved: false } : {}),
+      ...(from ? { createdFrom: from } : {}),
+      ...(to ? { createdTo: to } : {}),
+      limit,
+      offset,
+    },
+  );
+  scheduleDrain(guard.client);
+  return ok({
+    items: items.map(libraryItemView),
+    offset,
+    limit,
+    nextOffset: hasMore ? offset + limit : null,
+    searchScope:
+      'Search matches the title and the submitted text of investigations; for comparisons and reviews it matches the title and the stored label only, not document content.',
+  });
+}
+
+const TitleSchema = z.object({ title: z.string().trim().max(200).nullable() });
+
+/** Renames (or clears the title of) an owned investigation, comparison or review. */
+export async function renameLibraryItem(input: {
+  method: string;
+  headers: Headers;
+  id: string;
+  rawBody: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace(input.method, input.headers);
+  if (!guard.ok) return guard.response;
+  if (!IdSchema.safeParse(input.id).success) return notFound();
+  const parsed = parseSmallJson(input.rawBody);
+  if (!parsed.ok) return parsed.res;
+  const body = TitleSchema.safeParse(parsed.value);
+  if (!body.success)
+    return fail(400, 'VALIDATION_ERROR', 'Expected { title } of up to 200 characters.');
+  const repo = new PgLibraryRepository(guard.client);
+  if (!(await repo.findItem(guard.principal.userId, input.id))) return notFound();
+  const title = body.data.title && body.data.title.length > 0 ? body.data.title : null;
+  await repo.rename(guard.principal.userId, input.id, title, new Date());
+  return ok({ id: input.id, title });
+}
+
+const dossierNotFound = () => fail(404, 'DOSSIER_NOT_FOUND', 'Dossier not found.');
+const DossierNameSchema = z.object({ name: z.string().trim().min(1).max(120) });
+
+export async function listDossiers(input: { headers: Headers }): Promise<ServiceResponse> {
+  const guard = await requireWorkspace('GET', input.headers);
+  if (!guard.ok) return guard.response;
+  return ok({
+    items: await new PgLibraryRepository(guard.client).listDossiers(guard.principal.userId),
+  });
+}
+
+export async function createDossier(input: {
+  method: string;
+  headers: Headers;
+  rawBody: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace(input.method, input.headers);
+  if (!guard.ok) return guard.response;
+  const parsed = parseSmallJson(input.rawBody);
+  if (!parsed.ok) return parsed.res;
+  const body = DossierNameSchema.safeParse(parsed.value);
+  if (!body.success)
+    return fail(400, 'VALIDATION_ERROR', 'Expected { name } of 1 to 120 characters.');
+  const repo = new PgLibraryRepository(guard.client);
+  if ((await repo.listDossiers(guard.principal.userId)).length >= 100) {
+    return fail(429, 'DOSSIER_LIMIT', 'At most 100 dossiers.');
+  }
+  return ok(await repo.createDossier(guard.principal.userId, body.data.name, new Date()), 201);
+}
+
+export async function getDossier(input: {
+  headers: Headers;
+  id: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace('GET', input.headers);
+  if (!guard.ok) return guard.response;
+  if (!IdSchema.safeParse(input.id).success) return dossierNotFound();
+  const repo = new PgLibraryRepository(guard.client);
+  const dossier = await repo.findDossier(guard.principal.userId, input.id);
+  if (!dossier) return dossierNotFound();
+  const items = await repo.listDossierItems(guard.principal.userId, input.id);
+  return ok({ dossier, items: items.map(libraryItemView) });
+}
+
+export async function renameDossier(input: {
+  method: string;
+  headers: Headers;
+  id: string;
+  rawBody: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace(input.method, input.headers);
+  if (!guard.ok) return guard.response;
+  if (!IdSchema.safeParse(input.id).success) return dossierNotFound();
+  const parsed = parseSmallJson(input.rawBody);
+  if (!parsed.ok) return parsed.res;
+  const body = DossierNameSchema.safeParse(parsed.value);
+  if (!body.success)
+    return fail(400, 'VALIDATION_ERROR', 'Expected { name } of 1 to 120 characters.');
+  const done = await new PgLibraryRepository(guard.client).renameDossier(
+    guard.principal.userId,
+    input.id,
+    body.data.name,
+    new Date(),
+  );
+  return done ? ok({ id: input.id, name: body.data.name }) : dossierNotFound();
+}
+
+/** Deletes a dossier. The reports in it are not deleted. */
+export async function deleteDossier(input: {
+  method: string;
+  headers: Headers;
+  id: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace(input.method, input.headers);
+  if (!guard.ok) return guard.response;
+  if (!IdSchema.safeParse(input.id).success) return dossierNotFound();
+  const done = await new PgLibraryRepository(guard.client).deleteDossier(
+    guard.principal.userId,
+    input.id,
+  );
+  return done ? ok({ deleted: true, reportsDeleted: 0 }) : dossierNotFound();
+}
+
+const DossierItemSchema = z.object({ investigationId: z.string().uuid() });
+
+/** Adds a saved report the owner owns. Unsaved reports are refused (they expire). */
+export async function addDossierItem(input: {
+  method: string;
+  headers: Headers;
+  id: string;
+  rawBody: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace(input.method, input.headers);
+  if (!guard.ok) return guard.response;
+  if (!IdSchema.safeParse(input.id).success) return dossierNotFound();
+  const parsed = parseSmallJson(input.rawBody);
+  if (!parsed.ok) return parsed.res;
+  const body = DossierItemSchema.safeParse(parsed.value);
+  if (!body.success) return fail(400, 'VALIDATION_ERROR', 'Expected { investigationId }.');
+  const outcome = await new PgLibraryRepository(guard.client).addItem(
+    guard.principal.userId,
+    input.id,
+    body.data.investigationId,
+    new Date(),
+  );
+  switch (outcome) {
+    case 'DOSSIER_NOT_FOUND':
+      return dossierNotFound();
+    case 'REPORT_NOT_FOUND':
+      return notFound();
+    case 'NOT_SAVED':
+      return fail(409, 'NOT_SAVED', 'Save the report before adding it to a dossier.');
+    default:
+      return ok({ dossierId: input.id, investigationId: body.data.investigationId }, 201);
+  }
+}
+
+export async function removeDossierItem(input: {
+  method: string;
+  headers: Headers;
+  id: string;
+  investigationId: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace(input.method, input.headers);
+  if (!guard.ok) return guard.response;
+  if (!IdSchema.safeParse(input.id).success || !IdSchema.safeParse(input.investigationId).success) {
+    return dossierNotFound();
+  }
+  const done = await new PgLibraryRepository(guard.client).removeItem(
+    guard.principal.userId,
+    input.id,
+    input.investigationId,
+  );
+  return done ? ok({ removed: true }) : notFound();
+}
+
+/**
+ * Manually reruns a saved, finished investigation from its original confirmed input (text, or
+ * the stored verified document and selection) as a new linked version. The original report is
+ * never modified. Counts as one attempt under the usual active and daily limits. Requires an
+ * Idempotency-Key; the client asks for explicit confirmation first.
+ */
+export async function rerunInvestigation(input: {
+  method: string;
+  headers: Headers;
+  id: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace(input.method, input.headers);
+  if (!guard.ok) return guard.response;
+  if (!IdSchema.safeParse(input.id).success) return notFound();
+  const key = IdempotencyKeySchema.safeParse(input.headers.get('idempotency-key') ?? '');
+  if (!key.success) {
+    return fail(
+      400,
+      'IDEMPOTENCY_KEY_REQUIRED',
+      'An Idempotency-Key header of 8 to 128 characters [A-Za-z0-9_-:.] is required.',
+    );
+  }
+  const ownerId = guard.principal.userId;
+  const library = new PgLibraryRepository(guard.client);
+  const item = await library.findItem(ownerId, input.id);
+  if (!item || item.module !== 'INVESTIGATION') return notFound();
+  if (!item.savedAt) return fail(409, 'NOT_SAVED', 'Only a saved investigation can be rerun.');
+  if (item.state === 'QUEUED' || item.state === 'RUNNING') {
+    return fail(409, 'RERUN_NOT_ALLOWED', 'The investigation is still running.');
+  }
+  // Rerun the original input, not a rerun of a rerun: versions stay linked to one original.
+  const originalId = (await library.findOriginal(ownerId, input.id)) ?? input.id;
+  const inputText = await library.findInputText(ownerId, originalId);
+  if (inputText === null) return notFound();
+  const jobs = new PgJobRepository(guard.client);
+  const stored = await jobs.findSubmittedDocumentForOwner(ownerId, originalId);
+  const limits = readWorkspaceLimits();
+  const now = new Date();
+  const outcome = await jobs.submit({
+    ownerId,
+    investigationId: crypto.randomUUID(),
+    idempotencyKey: key.data,
+    inputText,
+    maxAttempts: limits.maxAttempts,
+    deadlineAt: new Date(now.getTime() + limits.queueDeadlineMs),
+    now,
+    maxActivePerOwner: limits.maxActivePerOwner,
+    maxDailyAttemptsPerOwner: limits.maxDailyAttemptsPerOwner,
+    fingerprintExtra: `rerun:${originalId}`,
+    ...(stored
+      ? {
+          submittedDocument: {
+            inputKind: stored.inputKind,
+            schemaVersion: stored.schemaVersion,
+            document: stored.document,
+            scope: stored.scope,
+            textSha256: stored.textSha256,
+            extractedTextSha256: stored.extractedTextSha256,
+            artifactVerification: stored.artifactVerification,
+            correctedBlockCount: stored.correctedBlockCount,
+          },
+        }
+      : {}),
+    versionOf: originalId,
+  });
+  return submitOutcomeResponse(outcome, guard.client, {
+    originalInvestigationId: originalId,
+    versionId:
+      outcome.kind === 'CREATED' || outcome.kind === 'EXISTING'
+        ? outcome.job.investigationId
+        : undefined,
+  });
+}
+
+/**
+ * Versions of an investigation and the differences between the original and one rerun
+ * (`version`, default the latest finished one). Uncertain claim matches stay unmatched.
+ */
+export async function getInvestigationVersions(input: {
+  headers: Headers;
+  id: string;
+  version?: string | null;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace('GET', input.headers);
+  if (!guard.ok) return guard.response;
+  if (!IdSchema.safeParse(input.id).success) return notFound();
+  const ownerId = guard.principal.userId;
+  const library = new PgLibraryRepository(guard.client);
+  const item = await library.findItem(ownerId, input.id);
+  if (!item || item.module !== 'INVESTIGATION') return notFound();
+  const originalId = (await library.findOriginal(ownerId, input.id)) ?? input.id;
+  const versions = await library.listVersions(ownerId, originalId);
+  const target = input.version
+    ? versions.find((v) => v.id === input.version)
+    : [...versions].reverse().find((v) => v.state && !ACTIVE_STATES.has(v.state));
+  if (input.version && !target) return notFound();
+  let diff: VersionDiff | null = null;
+  let note: string | null = null;
+  if (target) {
+    const [a, b] = await Promise.all([
+      loadVerifiedReport(guard.client, originalId),
+      loadVerifiedReport(guard.client, target.id),
+    ]);
+    if (a.kind === 'OK' && b.kind === 'OK') {
+      diff = diffVersions(
+        a.response,
+        b.response,
+        lensForReport(a.response).lens,
+        lensForReport(b.response).lens,
+      );
+    } else {
+      note = 'One of the two runs has no verified report, so no comparison is shown.';
+    }
+  }
+  return ok({
+    originalInvestigationId: originalId,
+    versions,
+    comparedVersionId: target?.id ?? null,
+    diff,
+    note,
+  });
+}
+
+const ACTIVE_STATES = new Set(['QUEUED', 'RUNNING']);
+
+/**
+ * Owner-only export of a finished report as Markdown or print-friendly HTML. No snapshots, hashes,
+ * tokens, internal ids or provider metadata are included. Shares are unchanged by export.
+ */
+export async function exportLibraryItem(input: {
+  headers: Headers;
+  id: string;
+  format: string | null;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace('GET', input.headers);
+  if (!guard.ok) return guard.response;
+  if (!IdSchema.safeParse(input.id).success) return notFound();
+  const format =
+    input.format === 'html' ? 'html' : input.format === 'md' || !input.format ? 'md' : null;
+  if (!format) return fail(400, 'VALIDATION_ERROR', 'format must be md or html.');
+  const ownerId = guard.principal.userId;
+  const item = await new PgLibraryRepository(guard.client).findItem(ownerId, input.id);
+  if (!item) return notFound();
+  const exportedAt = new Date().toISOString();
+  let markdown: string;
+  if (item.module === 'INVESTIGATION') {
+    const loaded = await loadVerifiedReport(guard.client, input.id);
+    if (loaded.kind !== 'OK')
+      return fail(409, 'REPORT_NOT_AVAILABLE', 'No verified report is stored.');
+    markdown = investigationMarkdown(loaded.response, lensForReport(loaded.response).lens, {
+      title: item.title ?? 'Investigation',
+      module: 'Investigation',
+      createdAt: item.createdAt,
+      exportedAt,
+    });
+  } else if (item.module === 'COMPARE') {
+    const loaded = await loadVerifiedComparison(guard.client, ownerId, input.id);
+    if (loaded.kind !== 'OK')
+      return fail(409, 'REPORT_NOT_AVAILABLE', 'No verified comparison is stored.');
+    const links = await new PgComparisonRepository(guard.client).listVerificationsForOwner(
+      ownerId,
+      input.id,
+    );
+    const verifications: CompareVerification[] = [];
+    for (const link of links.slice(0, MAX_VERIFICATIONS_PER_COMPARISON)) {
+      verifications.push(await verificationStatus(guard.client, link));
+    }
+    markdown = linesMarkdown(compareLines(loaded.report, verifications), {
+      title: item.title ?? 'Comparison',
+      module: 'Comparison',
+      createdAt: item.createdAt,
+      exportedAt,
+    });
+  } else {
+    const loaded = await loadVerifiedReview(guard.client, ownerId, input.id);
+    if (loaded.kind !== 'OK')
+      return fail(409, 'REPORT_NOT_AVAILABLE', 'No verified review is stored.');
+    const repo = new PgReviewRepository(guard.client);
+    const view = await buildReviewView(
+      guard.client,
+      loaded.report,
+      await repo.getSelection(ownerId, input.id),
+      await repo.listChecksForOwner(ownerId, input.id),
+      await repo.listRecommendationStates(ownerId, input.id),
+    );
+    markdown = linesMarkdown(reviewSummaryLines(loaded.report, view), {
+      title: item.title ?? 'Editorial review',
+      module: 'Editorial review',
+      createdAt: item.createdAt,
+      exportedAt,
+    });
+  }
+  const filename = `deypth-${item.module.toLowerCase()}-${exportedAt.slice(0, 10)}.${format}`;
+  return {
+    status: 200,
+    body: format === 'html' ? printHtml(markdown, item.title ?? 'Deypth report') : markdown,
+    headers: {
+      ...PRIVATE_HEADERS,
+      'Content-Type':
+        format === 'html' ? 'text/html; charset=utf-8' : 'text/markdown; charset=utf-8',
+      'Content-Disposition': `${format === 'html' ? 'inline' : 'attachment'}; filename="${filename}"`,
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
+    },
+  };
 }

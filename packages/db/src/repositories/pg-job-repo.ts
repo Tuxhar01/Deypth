@@ -90,6 +90,8 @@ export interface SubmitJobInput {
   review?: { draft: ReviewDraftInput };
   /** Phase 10: a check investigation of selected claims, linked to an owned review. */
   reviewCheck?: { reviewId: string; claimIds: string[]; blockClaims: Record<string, string> };
+  /** Phase 11: a manual rerun of an owned investigation (a new, linked version). */
+  versionOf?: string;
 }
 
 export interface ReviewDraftInput {
@@ -405,6 +407,14 @@ export class PgJobRepository {
             d.artifactVerification,
             nowIso,
           ],
+        );
+      }
+      if (input.versionOf) {
+        // The composite foreign key also guarantees the original is owned by the same user.
+        await session.query(
+          `INSERT INTO investigation_versions (child_investigation_id, original_investigation_id, owner_id, created_at)
+           VALUES ($1, $2, $3, $4);`,
+          [input.investigationId, input.versionOf, input.ownerId, nowIso],
         );
       }
       if (input.reviewCheck) {

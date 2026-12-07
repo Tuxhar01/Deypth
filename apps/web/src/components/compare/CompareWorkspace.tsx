@@ -91,8 +91,11 @@ function summarize(ingestion: unknown): string {
 
 export function CompareWorkspace({
   onOpenInvestigation,
+  initialId,
 }: {
   onOpenInvestigation?: (id: string) => void;
+  /** Opens this comparison on mount (from the workspace library). */
+  initialId?: string;
 }) {
   const [slots, setSlots] = useState<Slot[]>([newSlot(1), newSlot(2)]);
   const [items, setItems] = useState<ComparisonItem[]>([]);
@@ -120,6 +123,9 @@ export function CompareWorkspace({
   useEffect(() => {
     void loadItems();
   }, [loadItems]);
+  useEffect(() => {
+    if (initialId) void open(initialId);
+  }, [initialId, open]);
 
   const hasActive = items.some((i) => ACTIVE.has(i.state));
   useEffect(() => {

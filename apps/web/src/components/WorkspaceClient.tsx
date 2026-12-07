@@ -8,6 +8,9 @@ import { ReportExperience } from './report/ReportExperience';
 const CompareWorkspace = React.lazy(() =>
   import('./compare/CompareWorkspace').then((m) => ({ default: m.CompareWorkspace })),
 );
+const WorkspaceLibrary = React.lazy(() =>
+  import('./library/WorkspaceLibrary').then((m) => ({ default: m.WorkspaceLibrary })),
+);
 const ReviewWorkspace = React.lazy(() =>
   import('./review/ReviewWorkspace').then((m) => ({ default: m.ReviewWorkspace })),
 );
@@ -85,7 +88,8 @@ export function WorkspaceClient() {
   const [report, setReport] = useState<InvestigationResponse | null>(null);
   const [shareLink, setShareLink] = useState<string | null>(null);
   const [details, setDetails] = useState<Record<string, JobItem>>({});
-  const [mode, setMode] = useState<'investigate' | 'compare' | 'review'>('investigate');
+  const [mode, setMode] = useState<'investigate' | 'compare' | 'review' | 'library'>('investigate');
+  const [openId, setOpenId] = useState<string | undefined>(undefined);
 
   const loadAccount = useCallback(async () => {
     const res = await api<AccountState>('/api/account');
@@ -297,17 +301,46 @@ export function WorkspaceClient() {
           onClick={() => setMode('review')}
         >
           Review a draft
+        </button>{' '}
+        <button
+          type="button"
+          role="tab"
+          id="workspace-mode-library"
+          aria-selected={mode === 'library'}
+          className="btn"
+          onClick={() => setMode('library')}
+        >
+          Library and dossiers
         </button>
       </div>
       {mode === 'investigate' ? (
         <IngestionPanel submit={submit} />
       ) : mode === 'compare' ? (
         <Suspense fallback={<p>Loading Compare…</p>}>
-          <CompareWorkspace onOpenInvestigation={(id) => void openReport(id)} />
+          <CompareWorkspace
+            onOpenInvestigation={(id) => void openReport(id)}
+            {...(openId ? { initialId: openId } : {})}
+          />
+        </Suspense>
+      ) : mode === 'review' ? (
+        <Suspense fallback={<p>Loading Review…</p>}>
+          <ReviewWorkspace
+            onOpenInvestigation={(id) => void openReport(id)}
+            {...(openId ? { initialId: openId } : {})}
+          />
         </Suspense>
       ) : (
-        <Suspense fallback={<p>Loading Review…</p>}>
-          <ReviewWorkspace onOpenInvestigation={(id) => void openReport(id)} />
+        <Suspense fallback={<p>Loading library…</p>}>
+          <WorkspaceLibrary
+            onOpen={(id, module) => {
+              if (module === 'INVESTIGATION') {
+                void openReport(id);
+                return;
+              }
+              setOpenId(id);
+              setMode(module === 'COMPARE' ? 'compare' : 'review');
+            }}
+          />
         </Suspense>
       )}
       {message && <p role="status">{message}</p>}

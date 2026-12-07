@@ -4,6 +4,10 @@ import type { ServiceResponse } from './workspace-service';
 /** Converts a service response into a Next.js response. Internal errors never leak details. */
 export function toNextResponse(res: ServiceResponse): NextResponse {
   if (res.status === 204) return new NextResponse(null, { status: 204, headers: res.headers });
+  // Exports (Phase 11) carry a text body with their own content type.
+  if (typeof res.body === 'string' && res.headers?.['Content-Type']) {
+    return new NextResponse(res.body, { status: res.status, headers: res.headers });
+  }
   return NextResponse.json(res.body, { status: res.status, headers: res.headers });
 }
 

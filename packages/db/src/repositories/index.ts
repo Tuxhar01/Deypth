@@ -14,6 +14,7 @@ export * from './pg-pipeline-repo';
 export * from './pg-report-repo';
 export * from './pg-job-repo';
 export * from './pg-workspace-repo';
+export * from './pg-library-repo';
 
 export interface Repositories {
   investigations: PgInvestigationRepository;

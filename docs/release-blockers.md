@@ -105,3 +105,10 @@ The evaluation labels in `docs/evaluation-owner-review-v2.md` have not been revi
 - **No evaluation set** exists for triage priority or recommendation quality on real drafts.
 - **Suggested wording** is limited to established Lens clarifications. Anything broader needs a new prompt, and that prompt would need qualification.
 - **Quota.** With the default limits (5 daily attempts, 2 active jobs), one review of 12 claims uses the full daily allowance. Checks past the limits are reported and left unqueued, never forced.
+
+## 11. Phase 11 status
+
+- Migration 012 is applied on the Neon test branch only.
+- The library UI was not checked in a browser.
+- Search for comparisons and reviews covers titles and labels only.
+- PDF output uses the browser's print to PDF.

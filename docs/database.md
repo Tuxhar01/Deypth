@@ -449,3 +449,10 @@ Raw binaries are never stored: PDFs and images are parsed in the browser, and UR
 - `review_drafts` (immutable verified draft and scope with fingerprints) and `review_results` (immutable triage report with a canonical SHA-256 digest, re-verified with every span on read).
 - `review_selections` (editable claim selection, frozen by `confirmed_at` when checks are queued), `review_checks` (child `INVESTIGATION` jobs with `claim_ids` and the `block_claims` map), `review_recommendation_states` (accepted, dismissed or pending; never changes an assessment).
 - Deletion: `deleteInvestigationTree` deletes a review's checks (with their Challenges) first. Checks are excluded from the investigation list and independent purge, and a review with an active check is not purged. Rollback: `rollback/011_editorial_review.down.sql`. Applied on the test branch only.
+
+## 15. Workspace and dossiers (migration 012)
+
+- `investigations.display_title`: owner-chosen title, never sent to a provider.
+- `dossiers` and `dossier_items`. Membership uses composite owner foreign keys to both the dossier and the investigation, with cascade. Deleting a dossier never deletes reports. Deleting or expiring a report removes its membership.
+- `investigation_versions`: a manual rerun (ordinary investigation) linked to its original. The original is never modified.
+- Rollback: `rollback/012_workspace_dossiers.down.sql` keeps every report. Applied on the test branch only.
