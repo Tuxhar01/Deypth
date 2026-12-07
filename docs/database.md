@@ -442,3 +442,10 @@ Raw binaries are never stored: PDFs and images are parsed in the browser, and UR
 - **Rollback.** `rollback/010_narrative_compare.down.sql` deletes verification children and comparison investigations, drops the three tables and restores the two-kind `chk_jobs_kind`.
 - **Status.** Applied on the Neon test branch by the acceptance runner only. Not applied to production.
 - `phase9-compare.test.ts` (web) is in the real-PostgreSQL acceptance list. Last run (December 7, 2026, Neon test branch): 126 of 126 tests across 11 files passed, including the 010 rollback and re-apply. A seeded 010 rollback test (comparison, verification and its Challenge) runs on the emulator in `migration-integrity.test.ts`.
+
+## 14. Editorial Review (migration 011)
+
+- `chk_jobs_kind` gains `REVIEW`. A review is an owned investigation row with a triage job; its reservation is `reviewTriageReservation` (5 by default).
+- `review_drafts` (immutable verified draft and scope with fingerprints) and `review_results` (immutable triage report with a canonical SHA-256 digest, re-verified with every span on read).
+- `review_selections` (editable claim selection, frozen by `confirmed_at` when checks are queued), `review_checks` (child `INVESTIGATION` jobs with `claim_ids` and the `block_claims` map), `review_recommendation_states` (accepted, dismissed or pending; never changes an assessment).
+- Deletion: `deleteInvestigationTree` deletes a review's checks (with their Challenges) first. Checks are excluded from the investigation list and independent purge, and a review with an active check is not purged. Rollback: `rollback/011_editorial_review.down.sql`. Applied on the test branch only.

@@ -25,7 +25,7 @@ export interface JobStageProgress {
   completedAt?: string;
 }
 
-export type JobKind = 'INVESTIGATION' | 'CHALLENGE' | 'COMPARE';
+export type JobKind = 'INVESTIGATION' | 'CHALLENGE' | 'COMPARE' | 'REVIEW';
 
 export interface JobRecord {
   investigationId: string;
@@ -86,6 +86,36 @@ export interface SubmitJobInput {
   compare?: { documents: ComparisonDocumentInput[] };
   /** Phase 9: an external verification investigation linked to an owned comparison. */
   comparisonVerification?: { comparisonId: string; claimIds: string[] };
+  /** Phase 10: the triage of a verified draft (job kind REVIEW). */
+  review?: { draft: ReviewDraftInput };
+  /** Phase 10: a check investigation of selected claims, linked to an owned review. */
+  reviewCheck?: { reviewId: string; claimIds: string[]; blockClaims: Record<string, string> };
+}
+
+export interface ReviewDraftInput {
+  documentId: string;
+  inputKind: 'TEXT' | 'URL' | 'PDF' | 'IMAGE';
+  schemaVersion: number;
+  document: unknown;
+  scope: unknown;
+  textSha256: string;
+  extractedTextSha256: string;
+  scopeSha256: string;
+  artifactVerification: 'SERVER_VERIFIED' | 'CLIENT_REPORTED' | 'NOT_AVAILABLE';
+}
+
+export interface ReviewDraftRecord extends ReviewDraftInput {
+  createdAt: string;
+}
+
+export interface ReviewCheckRecord {
+  childInvestigationId: string;
+  reviewId: string;
+  claimIds: string[];
+  blockClaims: Record<string, string>;
+  createdAt: string;
+  job: JobRecord | null;
+  reportStatus: string | null;
 }
 
 export interface ComparisonDocumentInput {
@@ -230,7 +260,9 @@ export function mapJobRow(row: JobRow): JobRecord {
         ? 'CHALLENGE'
         : row.job_kind === 'COMPARE'
           ? 'COMPARE'
-          : 'INVESTIGATION',
+          : row.job_kind === 'REVIEW'
+            ? 'REVIEW'
+            : 'INVESTIGATION',
     ownerId: row.owner_id,
     idempotencyKey: row.idempotency_key,
     requestFingerprint: row.request_fingerprint,
@@ -343,9 +375,53 @@ export class PgJobRepository {
           input.maxAttempts,
           input.deadlineAt.toISOString(),
           nowIso,
-          input.challenge ? 'CHALLENGE' : input.compare ? 'COMPARE' : 'INVESTIGATION',
+          input.challenge
+            ? 'CHALLENGE'
+            : input.compare
+              ? 'COMPARE'
+              : input.review
+                ? 'REVIEW'
+                : 'INVESTIGATION',
         ],
       );
+      if (input.review) {
+        const d = input.review.draft;
+        await session.query(
+          `INSERT INTO review_drafts (
+             review_id, owner_id, document_id, input_kind, schema_version, document, scope,
+             text_sha256, extracted_text_sha256, scope_sha256, artifact_verification, created_at
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);`,
+          [
+            input.investigationId,
+            input.ownerId,
+            d.documentId,
+            d.inputKind,
+            d.schemaVersion,
+            JSON.stringify(d.document),
+            JSON.stringify(d.scope),
+            d.textSha256,
+            d.extractedTextSha256,
+            d.scopeSha256,
+            d.artifactVerification,
+            nowIso,
+          ],
+        );
+      }
+      if (input.reviewCheck) {
+        // The composite foreign key also guarantees the review is owned by the same user.
+        await session.query(
+          `INSERT INTO review_checks (child_investigation_id, review_id, owner_id, claim_ids, block_claims, created_at)
+           VALUES ($1, $2, $3, $4, $5, $6);`,
+          [
+            input.investigationId,
+            input.reviewCheck.reviewId,
+            input.ownerId,
+            JSON.stringify(input.reviewCheck.claimIds),
+            JSON.stringify(input.reviewCheck.blockClaims),
+            nowIso,
+          ],
+        );
+      }
       if (input.compare) {
         for (const d of input.compare.documents) {
           await session.query(
@@ -815,7 +891,9 @@ export class PgJobRepository {
        LEFT JOIN investigation_reports r ON r.investigation_id = j.investigation_id
        LEFT JOIN investigations i ON i.id = j.investigation_id
        LEFT JOIN comparison_verifications cv ON cv.child_investigation_id = j.investigation_id
-       WHERE j.owner_id = $1 AND j.job_kind = 'INVESTIGATION' AND cv.child_investigation_id IS NULL ${cursorClause}
+       LEFT JOIN review_checks rc ON rc.child_investigation_id = j.investigation_id
+       WHERE j.owner_id = $1 AND j.job_kind = 'INVESTIGATION' AND cv.child_investigation_id IS NULL
+         AND rc.child_investigation_id IS NULL ${cursorClause}
        ORDER BY j.created_at DESC, j.investigation_id DESC LIMIT $2;`,
       params,
     );
@@ -1247,6 +1325,258 @@ export async function saveChallengeResult(
       input.analysisVersion,
       JSON.stringify(input.document),
       input.digest,
+      input.now.toISOString(),
+    ],
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Phase 10: editorial reviews
+// ---------------------------------------------------------------------------
+
+interface ReviewDraftRow {
+  document_id: string;
+  input_kind: ReviewDraftInput['inputKind'];
+  schema_version: number;
+  document: unknown;
+  scope: unknown;
+  text_sha256: string;
+  extracted_text_sha256: string;
+  scope_sha256: string;
+  artifact_verification: ReviewDraftInput['artifactVerification'];
+  created_at: string | Date;
+}
+
+const REVIEW_DRAFT_COLUMNS = `document_id, input_kind, schema_version, document, scope, text_sha256,
+  extracted_text_sha256, scope_sha256, artifact_verification, created_at`;
+
+function mapReviewDraft(row: ReviewDraftRow): ReviewDraftRecord {
+  return {
+    documentId: row.document_id,
+    inputKind: row.input_kind,
+    schemaVersion: Number(row.schema_version),
+    document: parseJson<unknown>(row.document, null),
+    scope: parseJson<unknown>(row.scope, null),
+    textSha256: row.text_sha256,
+    extractedTextSha256: row.extracted_text_sha256,
+    scopeSha256: row.scope_sha256,
+    artifactVerification: row.artifact_verification,
+    createdAt: iso(row.created_at)!,
+  };
+}
+
+/** Owner-scoped and worker-side reads and the mutable editorial state of reviews. */
+export class PgReviewRepository {
+  constructor(private readonly client: IDatabaseClient) {}
+
+  /** Worker-side: the draft of a claimed review job (the worker holds its lease). */
+  async findDraftForJob(reviewId: string): Promise<ReviewDraftRecord | null> {
+    const res = await this.client.query<ReviewDraftRow>(
+      `SELECT ${REVIEW_DRAFT_COLUMNS} FROM review_drafts WHERE review_id = $1;`,
+      [reviewId],
+    );
+    return res.rows[0] ? mapReviewDraft(res.rows[0]) : null;
+  }
+
+  async findDraftForOwner(ownerId: string, reviewId: string): Promise<ReviewDraftRecord | null> {
+    const res = await this.client.query<ReviewDraftRow>(
+      `SELECT ${REVIEW_DRAFT_COLUMNS} FROM review_drafts WHERE review_id = $1 AND owner_id = $2;`,
+      [reviewId, ownerId],
+    );
+    return res.rows[0] ? mapReviewDraft(res.rows[0]) : null;
+  }
+
+  async findResultForOwner(
+    ownerId: string,
+    reviewId: string,
+  ): Promise<{ document: unknown; digest: string; status: string } | null> {
+    const res = await this.client.query<{
+      result_document: unknown;
+      result_digest: string;
+      status: string;
+    }>(
+      `SELECT result_document, result_digest, status FROM review_results
+       WHERE review_id = $1 AND owner_id = $2;`,
+      [reviewId, ownerId],
+    );
+    const row = res.rows[0];
+    if (!row) return null;
+    return {
+      document: parseJson<unknown>(row.result_document, null),
+      digest: row.result_digest,
+      status: row.status,
+    };
+  }
+
+  /** The owner's reviews, newest first, with job state, result status and saved state. */
+  async listForOwner(
+    ownerId: string,
+    limit: number,
+  ): Promise<Array<{ job: JobRecord; resultStatus: string | null; savedAt: string | null }>> {
+    const res = await this.client.query<
+      JobRow & { result_status: string | null; saved_at: string | Date | null }
+    >(
+      `SELECT ${PREFIXED_JOB_COLUMNS}, r.status AS result_status, i.saved_at AS saved_at
+       FROM investigation_jobs j
+       LEFT JOIN review_results r ON r.review_id = j.investigation_id
+       LEFT JOIN investigations i ON i.id = j.investigation_id
+       WHERE j.owner_id = $1 AND j.job_kind = 'REVIEW'
+       ORDER BY j.created_at DESC, j.investigation_id DESC LIMIT $2;`,
+      [ownerId, Math.min(Math.max(limit, 1), 100)],
+    );
+    return res.rows.map((row) => ({
+      job: mapJobRow(row),
+      resultStatus: row.result_status ?? null,
+      savedAt: iso(row.saved_at),
+    }));
+  }
+
+  async getSelection(
+    ownerId: string,
+    reviewId: string,
+  ): Promise<{ claimIds: string[]; confirmedAt: string | null } | null> {
+    const res = await this.client.query<{ claim_ids: unknown; confirmed_at: string | Date | null }>(
+      'SELECT claim_ids, confirmed_at FROM review_selections WHERE review_id = $1 AND owner_id = $2;',
+      [reviewId, ownerId],
+    );
+    const row = res.rows[0];
+    if (!row) return null;
+    return { claimIds: parseJson<string[]>(row.claim_ids, []), confirmedAt: iso(row.confirmed_at) };
+  }
+
+  /** Replaces the selection. Refused (false) once checks were queued from it. */
+  async updateSelection(
+    ownerId: string,
+    reviewId: string,
+    claimIds: string[],
+    now: Date,
+  ): Promise<boolean> {
+    const res = await this.client.query(
+      `UPDATE review_selections SET claim_ids = $3, updated_at = $4
+       WHERE review_id = $1 AND owner_id = $2 AND confirmed_at IS NULL;`,
+      [reviewId, ownerId, JSON.stringify(claimIds), now.toISOString()],
+    );
+    return (res.rowCount ?? 0) > 0;
+  }
+
+  /** Marks the selection confirmed (checks were queued). Idempotent. */
+  async confirmSelection(ownerId: string, reviewId: string, now: Date): Promise<void> {
+    await this.client.query(
+      `UPDATE review_selections SET confirmed_at = COALESCE(confirmed_at, $3), updated_at = $3
+       WHERE review_id = $1 AND owner_id = $2;`,
+      [reviewId, ownerId, now.toISOString()],
+    );
+  }
+
+  /** Check investigations linked to an owned review, with job state and report status. */
+  async listChecksForOwner(ownerId: string, reviewId: string): Promise<ReviewCheckRecord[]> {
+    const res = await this.client.query<
+      JobRow & {
+        child_investigation_id: string;
+        review_id: string;
+        claim_ids: unknown;
+        block_claims: unknown;
+        link_created_at: string | Date;
+        report_status: string | null;
+      }
+    >(
+      `SELECT c.child_investigation_id, c.review_id, c.claim_ids, c.block_claims,
+              c.created_at AS link_created_at, r.report_status AS report_status, ${PREFIXED_JOB_COLUMNS}
+       FROM review_checks c
+       LEFT JOIN investigation_jobs j ON j.investigation_id = c.child_investigation_id
+       LEFT JOIN investigation_reports r ON r.investigation_id = c.child_investigation_id
+       WHERE c.owner_id = $1 AND c.review_id = $2
+       ORDER BY c.created_at ASC LIMIT 50;`,
+      [ownerId, reviewId],
+    );
+    return res.rows.map((row) => ({
+      childInvestigationId: row.child_investigation_id,
+      reviewId: row.review_id,
+      claimIds: parseJson<string[]>(row.claim_ids, []),
+      blockClaims: parseJson<Record<string, string>>(row.block_claims, {}),
+      createdAt: iso(row.link_created_at)!,
+      job: row.investigation_id ? mapJobRow(row) : null,
+      reportStatus: row.report_status ?? null,
+    }));
+  }
+
+  /** The review an investigation checks, when it is a linked check. */
+  async findCheckParent(childInvestigationId: string): Promise<string | null> {
+    const res = await this.client.query<{ review_id: string }>(
+      'SELECT review_id FROM review_checks WHERE child_investigation_id = $1;',
+      [childInvestigationId],
+    );
+    return res.rows[0]?.review_id ?? null;
+  }
+
+  async listRecommendationStates(ownerId: string, reviewId: string): Promise<Map<string, string>> {
+    const res = await this.client.query<{ recommendation_id: string; state: string }>(
+      `SELECT recommendation_id, state FROM review_recommendation_states
+       WHERE review_id = $1 AND owner_id = $2;`,
+      [reviewId, ownerId],
+    );
+    return new Map(res.rows.map((r) => [r.recommendation_id, r.state]));
+  }
+
+  async setRecommendationState(
+    ownerId: string,
+    reviewId: string,
+    recommendationId: string,
+    state: 'PENDING' | 'ACCEPTED' | 'DISMISSED',
+    now: Date,
+  ): Promise<void> {
+    await this.client.transaction(async (session) => {
+      await session.query(
+        'DELETE FROM review_recommendation_states WHERE review_id = $1 AND recommendation_id = $2 AND owner_id = $3;',
+        [reviewId, recommendationId, ownerId],
+      );
+      await session.query(
+        `INSERT INTO review_recommendation_states (review_id, recommendation_id, owner_id, state, updated_at)
+         VALUES ($1, $2, $3, $4, $5);`,
+        [reviewId, recommendationId, ownerId, state, now.toISOString()],
+      );
+    });
+  }
+}
+
+/**
+ * Stores a triage report, and the suggested selection as the initial editable selection, in the
+ * caller's transaction (with the fenced job completion).
+ */
+export async function saveReviewResult(
+  session: IDatabaseSession,
+  input: {
+    reviewId: string;
+    ownerId: string;
+    status: 'COMPLETED' | 'PARTIAL' | 'FAILED';
+    analysisVersion: string;
+    document: unknown;
+    digest: string;
+    suggestedClaimIds: string[];
+    now: Date;
+  },
+): Promise<void> {
+  await session.query(
+    `INSERT INTO review_results (
+       review_id, owner_id, status, analysis_version, result_document, result_digest, created_at
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7);`,
+    [
+      input.reviewId,
+      input.ownerId,
+      input.status,
+      input.analysisVersion,
+      JSON.stringify(input.document),
+      input.digest,
+      input.now.toISOString(),
+    ],
+  );
+  await session.query(
+    `INSERT INTO review_selections (review_id, owner_id, claim_ids, updated_at)
+     VALUES ($1, $2, $3, $4);`,
+    [
+      input.reviewId,
+      input.ownerId,
+      JSON.stringify(input.suggestedClaimIds),
       input.now.toISOString(),
     ],
   );

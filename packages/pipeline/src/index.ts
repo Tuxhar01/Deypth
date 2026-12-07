@@ -35,3 +35,4 @@ export {
 export { generateCandidates, scorePair, CANDIDATE_SCORE_FLOOR } from './compare/alignment';
 export { classifyPair, compareNumbers, relativeStatement } from './compare/relationships';
 export { buildCompareLineage } from './compare/lineage';
+export * from './review/triage';

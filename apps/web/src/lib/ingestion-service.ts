@@ -124,6 +124,8 @@ export function verifyUrlAttestation(
 export async function prepareSubmission(
   ownerId: string,
   raw: unknown,
+  /** Scope limit; the investigation limit by default. Editorial Review passes its own. */
+  maxChars: number = INGESTION_LIMITS.investigationMaxChars,
 ): Promise<PreparedSubmission> {
   const parsed = IngestionInputSchema.safeParse(raw);
   if (!parsed.success) {
@@ -163,18 +165,14 @@ export async function prepareSubmission(
   }
   let scope: InvestigationScope;
   try {
-    scope = buildInvestigationScope(
-      document,
-      input.selection,
-      INGESTION_LIMITS.investigationMaxChars,
-    );
+    scope = buildInvestigationScope(document, input.selection, maxChars);
   } catch (err) {
     if (err instanceof ScopeError) {
       throw new IngestionRejectedError(
         err.code === 'SCOPE_TOO_LARGE' ? 'SCOPE_TOO_LARGE' : 'SCOPE_INVALID',
         err.message,
         err.selectedChars !== undefined
-          ? { selectedChars: err.selectedChars, maxChars: INGESTION_LIMITS.investigationMaxChars }
+          ? { selectedChars: err.selectedChars, maxChars }
           : undefined,
       );
     }

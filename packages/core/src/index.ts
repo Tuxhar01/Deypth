@@ -23,3 +23,4 @@ export * from './analysis/numerical-insights';
 export * from './analysis/trace';
 export * from './compare/contracts';
 export * from './compare/trace';
+export * from './review/contracts';

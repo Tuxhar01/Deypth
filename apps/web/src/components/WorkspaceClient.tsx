@@ -8,6 +8,9 @@ import { ReportExperience } from './report/ReportExperience';
 const CompareWorkspace = React.lazy(() =>
   import('./compare/CompareWorkspace').then((m) => ({ default: m.CompareWorkspace })),
 );
+const ReviewWorkspace = React.lazy(() =>
+  import('./review/ReviewWorkspace').then((m) => ({ default: m.ReviewWorkspace })),
+);
 
 interface AccountState {
   workspaceEnabled: boolean;
@@ -82,7 +85,7 @@ export function WorkspaceClient() {
   const [report, setReport] = useState<InvestigationResponse | null>(null);
   const [shareLink, setShareLink] = useState<string | null>(null);
   const [details, setDetails] = useState<Record<string, JobItem>>({});
-  const [mode, setMode] = useState<'investigate' | 'compare'>('investigate');
+  const [mode, setMode] = useState<'investigate' | 'compare' | 'review'>('investigate');
 
   const loadAccount = useCallback(async () => {
     const res = await api<AccountState>('/api/account');
@@ -284,13 +287,27 @@ export function WorkspaceClient() {
           onClick={() => setMode('compare')}
         >
           Compare documents
+        </button>{' '}
+        <button
+          type="button"
+          role="tab"
+          id="workspace-mode-review"
+          aria-selected={mode === 'review'}
+          className="btn"
+          onClick={() => setMode('review')}
+        >
+          Review a draft
         </button>
       </div>
       {mode === 'investigate' ? (
         <IngestionPanel submit={submit} />
-      ) : (
+      ) : mode === 'compare' ? (
         <Suspense fallback={<p>Loading Compare…</p>}>
           <CompareWorkspace onOpenInvestigation={(id) => void openReport(id)} />
+        </Suspense>
+      ) : (
+        <Suspense fallback={<p>Loading Review…</p>}>
+          <ReviewWorkspace onOpenInvestigation={(id) => void openReport(id)} />
         </Suspense>
       )}
       {message && <p role="status">{message}</p>}

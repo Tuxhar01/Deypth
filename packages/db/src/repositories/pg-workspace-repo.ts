@@ -84,6 +84,29 @@ export async function deleteInvestigationTree(
     'DELETE FROM comparison_verifications WHERE child_investigation_id = $1 OR comparison_id = $1;',
     [investigationId],
   );
+  // Phase 10: check investigations of a review are deleted with it (and their own Challenges).
+  // A check cannot itself be a review, so recursion ends.
+  const checks = await session.query<{ child_investigation_id: string }>(
+    'SELECT child_investigation_id FROM review_checks WHERE review_id = $1;',
+    [investigationId],
+  );
+  for (const child of checks.rows) {
+    if (child.child_investigation_id !== investigationId) {
+      await deleteInvestigationTree(session, child.child_investigation_id);
+    }
+  }
+  await session.query(
+    'DELETE FROM review_checks WHERE child_investigation_id = $1 OR review_id = $1;',
+    [investigationId],
+  );
+  for (const table of [
+    'review_recommendation_states',
+    'review_selections',
+    'review_results',
+    'review_drafts',
+  ]) {
+    await session.query(`DELETE FROM ${table} WHERE review_id = $1;`, [investigationId]);
+  }
   await session.query('DELETE FROM comparison_results WHERE comparison_id = $1;', [
     investigationId,
   ]);
@@ -324,8 +347,10 @@ export class PgWorkspaceRepository {
        LEFT JOIN investigation_jobs j ON j.investigation_id = i.id
        LEFT JOIN investigation_challenges ch ON ch.child_investigation_id = i.id
        LEFT JOIN comparison_verifications cv ON cv.child_investigation_id = i.id
+       LEFT JOIN review_checks rc ON rc.child_investigation_id = i.id
        WHERE i.access_mode = 'OWNER' AND i.saved_at IS NULL AND i.created_at < $1
          AND ch.child_investigation_id IS NULL AND cv.child_investigation_id IS NULL
+         AND rc.child_investigation_id IS NULL
          AND (j.state IS NULL OR j.state NOT IN ('QUEUED', 'RUNNING'));`,
       [before(policy.unsavedRetentionDays)],
     );
@@ -359,6 +384,14 @@ export class PgWorkspaceRepository {
           [row.id],
         );
         if (activeVerification.rows[0]) return false;
+        // A check investigation still queued or running keeps its review.
+        const activeCheck = await s.query<{ state: string }>(
+          `SELECT j.state FROM review_checks c
+           JOIN investigation_jobs j ON j.investigation_id = c.child_investigation_id
+           WHERE c.review_id = $1 AND j.state IN ('QUEUED', 'RUNNING');`,
+          [row.id],
+        );
+        if (activeCheck.rows[0]) return false;
         await deleteInvestigationTree(s, row.id);
         return true;
       });

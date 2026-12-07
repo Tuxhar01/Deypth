@@ -99,7 +99,7 @@ export function capList(items: string[], max: number, noun: string): string[] {
 const PASSAGE_WINDOW = 400;
 
 /** Observes one extraction call so the extraction stage's whole-text fallback is never used. */
-class RecordingProvider implements ILLMProvider {
+export class RecordingProvider implements ILLMProvider {
   readonly name: string;
   failure: unknown = undefined;
   returned: unknown = undefined;
@@ -190,7 +190,7 @@ export function sentenceBounds(
   return { start: s, end: Math.min(text.length, e + 1) };
 }
 
-function sentenceAround(text: string, start: number, end: number): string {
+export function sentenceAround(text: string, start: number, end: number): string {
   const b = sentenceBounds(text, start, end);
   return text.slice(b.start, b.end).trim();
 }

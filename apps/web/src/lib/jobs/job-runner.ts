@@ -15,6 +15,7 @@ import type { ChallengeAttemptResult, WorkerAttemptResult } from '../challenge-s
 import { writeChallengeBundle } from '../challenge-service';
 import { writeCompareBundle, type CompareAttemptResult } from '../compare-service';
 import { toStoredDocument, writeReportBundle } from '../report-store';
+import { writeReviewBundle, type ReviewAttemptResult } from '../review-service';
 
 export interface JobRunnerConfig {
   /** Lease length. A worker that stops heartbeating loses the job after this long. */
@@ -30,6 +31,8 @@ export interface JobRunnerConfig {
   reservedChallengeModelRequests?: number;
   /** Reservation for a comparison attempt (Phase 9). */
   reservedCompareModelRequests?: number;
+  /** Reservation for an editorial review triage attempt (Phase 10). */
+  reservedReviewModelRequests?: number;
   /** Upper bound for one attempt (the service deadline). */
   attemptDeadlineMs: number;
   retention: RetentionPolicy;
@@ -185,6 +188,9 @@ export class JobRunner {
             ...(this.deps.config.reservedCompareModelRequests !== undefined
               ? { COMPARE: this.deps.config.reservedCompareModelRequests }
               : {}),
+            ...(this.deps.config.reservedReviewModelRequests !== undefined
+              ? { REVIEW: this.deps.config.reservedReviewModelRequests }
+              : {}),
           },
         });
         if (outcome.kind === 'ALLOWANCE_EXHAUSTED') {
@@ -328,6 +334,7 @@ export class JobRunner {
     const report = attempt?.kind === 'REPORT' ? attempt : null;
     const challenge: ChallengeAttemptResult | null = attempt?.kind === 'CHALLENGE' ? attempt : null;
     const compare: CompareAttemptResult | null = attempt?.kind === 'COMPARE' ? attempt : null;
+    const review: ReviewAttemptResult | null = attempt?.kind === 'REVIEW' ? attempt : null;
     if (cancelRequested) {
       state = 'CANCELLED';
     } else if (deadlineMs <= 0) {
@@ -347,6 +354,15 @@ export class JobRunner {
             ? 'PARTIAL_FAILURE'
             : 'FAILED';
       if (state === 'FAILED') errorCode = 'COMPARE_FAILED';
+    } else if (review) {
+      // A partial triage is a technical shortfall, never reported as completed.
+      state =
+        review.report.status === 'COMPLETED'
+          ? 'COMPLETED'
+          : review.report.status === 'PARTIAL'
+            ? 'PARTIAL_FAILURE'
+            : 'FAILED';
+      if (state === 'FAILED') errorCode = 'REVIEW_FAILED';
     } else {
       state = 'FAILED';
       errorCode = attempt?.kind === 'ERROR' ? attempt.errorCode : 'INTERNAL_ERROR';
@@ -387,6 +403,13 @@ export class JobRunner {
             attempt: compare,
             now,
           });
+        } else if (withReport && review) {
+          await writeReviewBundle(session, {
+            reviewId: job.investigationId,
+            ownerId: job.ownerId,
+            attempt: review,
+            now,
+          });
         } else {
           await session.query(
             `UPDATE investigations SET status = 'FAILED', updated_at = $2 WHERE id = $1;`,
@@ -401,12 +424,14 @@ export class JobRunner {
             ? challenge.observedModelRequests
             : compare
               ? compare.observedModelRequests
-              : telemetry
-                ? telemetry.physicalAttempts
-                : null,
+              : review
+                ? review.observedModelRequests
+                : telemetry
+                  ? telemetry.physicalAttempts
+                  : null,
           observedSearchRequests: challenge
             ? challenge.observedSearchRequests
-            : compare
+            : compare || review
               ? 0
               : (report?.result.discoveryMetrics?.searchesAttempted ?? null),
           now,
@@ -414,18 +439,22 @@ export class JobRunner {
       });
 
     try {
-      await finalize(state, errorCode, report !== null || challenge !== null || compare !== null);
+      await finalize(
+        state,
+        errorCode,
+        report !== null || challenge !== null || compare !== null || review !== null,
+      );
       log('JOB_FINISHED', {
         investigationId: job.investigationId,
         attempt: job.attemptCount,
         state,
         errorCode,
-        reportStored: report !== null || challenge !== null || compare !== null,
+        reportStored: report !== null || challenge !== null || compare !== null || review !== null,
       });
       return {
         kind: 'FINALIZED',
         state,
-        reportStored: report !== null || challenge !== null || compare !== null,
+        reportStored: report !== null || challenge !== null || compare !== null || review !== null,
       };
     } catch (err) {
       if (err instanceof LeaseLostError) {
@@ -440,7 +469,7 @@ export class JobRunner {
           errorClass: err instanceof Error ? err.name : 'UnknownError',
         }),
       );
-      if (report === null && challenge === null && compare === null) throw err;
+      if (report === null && challenge === null && compare === null && review === null) throw err;
       // The report could not be stored. Record the failure rather than leave the job running.
       const fallbackState: TerminalJobState = state === 'CANCELLED' ? 'CANCELLED' : 'FAILED';
       try {

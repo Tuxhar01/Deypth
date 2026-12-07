@@ -20,7 +20,7 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'IMAGE', label: 'Screenshot or image' },
 ];
 
-const MAX_SCOPE = INGESTION_LIMITS.investigationMaxChars;
+const DEFAULT_MAX_SCOPE = INGESTION_LIMITS.investigationMaxChars;
 
 export interface IngestionSubmitResult {
   ok: boolean;
@@ -34,6 +34,8 @@ interface Props {
   idPrefix?: string;
   heading?: string;
   submitLabel?: string;
+  /** Selected-character limit; the investigation limit by default (Editorial Review: 20,000). */
+  maxScope?: number;
 }
 
 function scopeChars(doc: NormalizedDocument, selected: Set<string>): number {
@@ -71,7 +73,9 @@ export function IngestionPanel({
   idPrefix = 'ingest',
   heading = 'New investigation',
   submitLabel = 'Queue investigation',
+  maxScope = DEFAULT_MAX_SCOPE,
 }: Props) {
+  const MAX_SCOPE = maxScope;
   // The default prefix keeps the original element ids.
   const legacy = idPrefix === 'ingest';
   const ids = {
@@ -133,7 +137,7 @@ export function IngestionPanel({
       // Never cut silently: nothing is preselected when the whole document does not fit.
       setSelected(new Set());
       setNotice(
-        `The extracted text is ${next.text.length.toLocaleString()} characters. One investigation checks at most ${MAX_SCOPE.toLocaleString()}. Select the passages to investigate.`,
+        `The extracted text is ${next.text.length.toLocaleString()} characters. This step accepts at most ${MAX_SCOPE.toLocaleString()}. Select the passages to investigate.`,
       );
     }
   };

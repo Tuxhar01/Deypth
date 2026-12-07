@@ -58,7 +58,20 @@ import {
   type ChallengeResult,
   type CompareVerification,
 } from '@ghostwriter/core';
-import { PgComparisonRepository } from '@ghostwriter/db';
+import { PgComparisonRepository, PgReviewRepository } from '@ghostwriter/db';
+import {
+  ReviewRejectedError,
+  buildReviewView,
+  checkDocument,
+  checksNeeded,
+  loadVerifiedReview,
+  planChecks,
+  prepareReviewSubmission,
+  readReviewLimits,
+  reviewFingerprint,
+  reviewReservation,
+  runReviewAttempt,
+} from '../review-service';
 import {
   CompareRejectedError,
   compareFingerprint,
@@ -141,6 +154,7 @@ export function readJobRunnerConfig(): JobRunnerConfig {
     reservedModelRequests: budget.maxTotalBudget,
     reservedChallengeModelRequests: challengeReservation(),
     reservedCompareModelRequests: compareReservation(),
+    reservedReviewModelRequests: reviewReservation(),
     attemptDeadlineMs: budget.serviceDeadlineMs,
     retention: {
       unsavedRetentionDays: unsavedRetentionDays(),
@@ -217,6 +231,9 @@ export async function executeWorkspaceAttempt(
   }
   if (job.jobKind === 'COMPARE') {
     return runCompareAttempt(client, job, ctx, options);
+  }
+  if (job.jobKind === 'REVIEW') {
+    return runReviewAttempt(client, job, ctx, options);
   }
   const stored = await new PgJobRepository(client).findSubmittedDocumentForJob(job.investigationId);
   const inputDocument = stored ? parseStoredDocument(stored) : null;
@@ -1648,4 +1665,463 @@ export async function createComparisonVerification(input: {
         : undefined,
     comparisonId: input.id,
   });
+}
+
+// ---------------------------------------------------------------------------
+// Phase 10: Editorial Review
+// ---------------------------------------------------------------------------
+
+const reviewNotFound = () => fail(404, 'REVIEW_NOT_FOUND', 'Review not found.');
+const MAX_REVIEW_BODY_BYTES = 16 * 1024;
+
+/** What triage and checks may consume, shown before the user starts either. */
+async function reviewPolicy(client: IDatabaseClient, ownerId: string, selectedCount = 0) {
+  const limits = readReviewLimits();
+  const workspace = readWorkspaceLimits();
+  const budget = loadValidatedBudgetConfig(process.env);
+  const usage = await new PgJobRepository(client).usageForOwner(ownerId, new Date());
+  const checks = checksNeeded(selectedCount, limits);
+  return {
+    limits,
+    triageReservedModelRequests: reviewReservation(limits),
+    triageSearchRequests: 0,
+    checkReservedModelRequests: budget.maxTotalBudget,
+    checksForSelection: checks,
+    reservedModelRequestsForSelection: checks * budget.maxTotalBudget,
+    dailyAttemptsUsed: usage.attempts,
+    dailyAttemptLimit: workspace.maxDailyAttemptsPerOwner,
+    activeJobLimit: workspace.maxActivePerOwner,
+    note: 'Triage counts as one daily attempt and sends the selected draft text, in segments, to the same AI provider as an investigation; it makes no search request. Each check is an ordinary investigation of up to three claims’ original wording: one daily attempt, the investigation reservation and web searches. Checks beyond your active-job or daily limit are not queued; queue them later.',
+  };
+}
+
+function reviewRejection(err: ReviewRejectedError): ServiceResponse {
+  // Codes and counts only; never draft text.
+  return {
+    status: err.status,
+    body: {
+      error: err.code,
+      message: err.message,
+      ...(err.details ? { details: err.details } : {}),
+    },
+    headers: PRIVATE_HEADERS,
+  };
+}
+
+/** Queues triage of a verified draft. Requires an Idempotency-Key. */
+export async function submitReview(input: {
+  method: string;
+  headers: Headers;
+  rawBody: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace(input.method, input.headers);
+  if (!guard.ok) return guard.response;
+  const { principal, client } = guard;
+  const contentType = input.headers.get('content-type');
+  if (!contentType || !contentType.toLowerCase().includes('application/json')) {
+    return fail(415, 'UNSUPPORTED_MEDIA_TYPE', 'Expected application/json.');
+  }
+  if (Buffer.byteLength(input.rawBody, 'utf8') > MAX_INGESTION_BODY_BYTES) {
+    return fail(413, 'PAYLOAD_TOO_LARGE', 'Request body is too large.');
+  }
+  const key = IdempotencyKeySchema.safeParse(input.headers.get('idempotency-key') ?? '');
+  if (!key.success) {
+    return fail(
+      400,
+      'IDEMPOTENCY_KEY_REQUIRED',
+      'An Idempotency-Key header of 8 to 128 characters [A-Za-z0-9_-:.] is required.',
+    );
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(input.rawBody);
+  } catch {
+    return fail(400, 'MALFORMED_JSON', 'Request body must be valid JSON.');
+  }
+  let draft;
+  try {
+    draft = await prepareReviewSubmission(principal.userId, parsed);
+  } catch (err) {
+    if (err instanceof ReviewRejectedError) return reviewRejection(err);
+    throw err;
+  }
+  const limits = readWorkspaceLimits();
+  const now = new Date();
+  const outcome = await new PgJobRepository(client).submit({
+    ownerId: principal.userId,
+    investigationId: crypto.randomUUID(),
+    idempotencyKey: key.data,
+    // The worker reads the draft from review_drafts; the job keeps only a label.
+    inputText: `Editorial review (${draft.inputKind.toLowerCase()} draft)`,
+    maxAttempts: limits.maxAttempts,
+    deadlineAt: new Date(now.getTime() + limits.queueDeadlineMs),
+    now,
+    maxActivePerOwner: limits.maxActivePerOwner,
+    maxDailyAttemptsPerOwner: limits.maxDailyAttemptsPerOwner,
+    fingerprintExtra: `review:${reviewFingerprint(draft)}`,
+    review: { draft },
+  });
+  return submitOutcomeResponse(outcome, client, {
+    reviewId:
+      outcome.kind === 'CREATED' || outcome.kind === 'EXISTING'
+        ? outcome.job.investigationId
+        : undefined,
+  });
+}
+
+export async function listReviews(input: { headers: Headers }): Promise<ServiceResponse> {
+  const guard = await requireWorkspace('GET', input.headers);
+  if (!guard.ok) return guard.response;
+  const rows = await new PgReviewRepository(guard.client).listForOwner(guard.principal.userId, 50);
+  scheduleDrain(guard.client);
+  return ok({
+    items: rows.map((r) => ({
+      reviewId: r.job.investigationId,
+      ...toJobStatus(r.job, r.resultStatus, r.savedAt),
+      stages: undefined,
+      resultStatus: r.resultStatus,
+    })),
+    policy: await reviewPolicy(guard.client, guard.principal.userId),
+  });
+}
+
+async function ownedReviewJob(client: IDatabaseClient, ownerId: string, id: string) {
+  if (!IdSchema.safeParse(id).success) return null;
+  const job = await new PgJobRepository(client).findForOwner(ownerId, id);
+  return job && job.jobKind === 'REVIEW' ? job : null;
+}
+
+/** One review: triage report, the draft's selected text, selection, checks and recommendations. */
+export async function getReview(input: { headers: Headers; id: string }): Promise<ServiceResponse> {
+  const guard = await requireWorkspace('GET', input.headers);
+  if (!guard.ok) return guard.response;
+  const ownerId = guard.principal.userId;
+  const job = await ownedReviewJob(guard.client, ownerId, input.id);
+  if (!job) return reviewNotFound();
+  const repo = new PgReviewRepository(guard.client);
+  const loaded = await loadVerifiedReview(guard.client, ownerId, input.id);
+  if (loaded.kind === 'INTEGRITY_FAILED') {
+    console.error(
+      JSON.stringify({
+        level: 'ERROR',
+        event: 'REVIEW_INTEGRITY_FAILED',
+        reviewId: input.id,
+        reason: loaded.reason,
+      }),
+    );
+    return fail(500, 'REVIEW_INTEGRITY_FAILED', 'The stored review failed its integrity checks.');
+  }
+  const owned = await new PgWorkspaceRepository(guard.client).findOwnedInvestigation(
+    ownerId,
+    input.id,
+  );
+  const selection = await repo.getSelection(ownerId, input.id);
+  let view = null;
+  if (loaded.kind === 'OK') {
+    view = await buildReviewView(
+      guard.client,
+      loaded.report,
+      selection,
+      await repo.listChecksForOwner(ownerId, input.id),
+      await repo.listRecommendationStates(ownerId, input.id),
+    );
+  }
+  scheduleDrain(guard.client);
+  return ok({
+    reviewId: input.id,
+    status: toJobStatus(
+      job,
+      loaded.kind === 'OK' ? loaded.report.status : null,
+      owned?.savedAt ?? null,
+    ),
+    report: loaded.kind === 'OK' ? loaded.report : null,
+    // The selected draft text, for passages in context. Owner-only.
+    draftText: loaded.kind === 'OK' ? loaded.draft.scope.text : null,
+    selection,
+    view,
+    policy: await reviewPolicy(guard.client, ownerId, view?.counts.selected ?? 0),
+  });
+}
+
+export async function deleteReview(input: {
+  method: string;
+  headers: Headers;
+  id: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace(input.method, input.headers);
+  if (!guard.ok) return guard.response;
+  const ownerId = guard.principal.userId;
+  const job = await ownedReviewJob(guard.client, ownerId, input.id);
+  if (!job) return reviewNotFound();
+  const jobs = new PgJobRepository(guard.client);
+  // Cancels running attempts (triage and checks) first; their leases then fail to finalize.
+  for (const check of await new PgReviewRepository(guard.client).listChecksForOwner(
+    ownerId,
+    input.id,
+  )) {
+    await jobs.requestCancel({
+      ownerId,
+      investigationId: check.childInvestigationId,
+      now: new Date(),
+    });
+  }
+  await jobs.requestCancel({ ownerId, investigationId: input.id, now: new Date() });
+  const deleted = await new PgWorkspaceRepository(guard.client).deleteOwnedInvestigation(
+    ownerId,
+    input.id,
+  );
+  return deleted ? ok({ deleted: true }) : reviewNotFound();
+}
+
+/** Cancels the triage and every queued or running check of the review. */
+export async function cancelReview(input: {
+  method: string;
+  headers: Headers;
+  id: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace(input.method, input.headers);
+  if (!guard.ok) return guard.response;
+  const ownerId = guard.principal.userId;
+  const job = await ownedReviewJob(guard.client, ownerId, input.id);
+  if (!job) return reviewNotFound();
+  const jobs = new PgJobRepository(guard.client);
+  const now = new Date();
+  let cancelled = 0;
+  for (const id of [
+    input.id,
+    ...(await new PgReviewRepository(guard.client).listChecksForOwner(ownerId, input.id)).map(
+      (c) => c.childInvestigationId,
+    ),
+  ]) {
+    const res = await jobs.requestCancel({ ownerId, investigationId: id, now });
+    if (res) cancelled++;
+  }
+  scheduleDrain(guard.client);
+  return ok({ cancelRequested: cancelled }, 202);
+}
+
+const SelectionSchema = z.object({ claimIds: z.array(z.string().min(1).max(100)).max(40) });
+
+/** Replaces the claim selection. Refused once checks were queued from it. */
+export async function updateReviewSelection(input: {
+  method: string;
+  headers: Headers;
+  id: string;
+  rawBody: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace(input.method, input.headers);
+  if (!guard.ok) return guard.response;
+  if (Buffer.byteLength(input.rawBody, 'utf8') > MAX_REVIEW_BODY_BYTES) {
+    return fail(413, 'PAYLOAD_TOO_LARGE', 'Request body is too large.');
+  }
+  const ownerId = guard.principal.userId;
+  const job = await ownedReviewJob(guard.client, ownerId, input.id);
+  if (!job) return reviewNotFound();
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(input.rawBody);
+  } catch {
+    return fail(400, 'MALFORMED_JSON', 'Request body must be valid JSON.');
+  }
+  const body = SelectionSchema.safeParse(parsed);
+  if (!body.success) return fail(400, 'VALIDATION_ERROR', 'Expected { claimIds: [claim ids] }.');
+  const loaded = await loadVerifiedReview(guard.client, ownerId, input.id);
+  if (loaded.kind !== 'OK') return fail(409, 'REVIEW_NOT_AVAILABLE', 'Triage has not finished.');
+  const limits = loaded.report.limits;
+  const ids = [...new Set(body.data.claimIds)];
+  const byId = new Map(loaded.report.claims.map((c) => [c.id, c]));
+  if (ids.some((id) => !byId.get(id)?.selectable)) {
+    return fail(
+      422,
+      'CLAIM_NOT_SELECTABLE',
+      'Every selected claim must be a claim of this review whose wording was located in the draft.',
+    );
+  }
+  if (ids.length > limits.maxSelectedClaims) {
+    return fail(
+      422,
+      'TOO_MANY_CLAIMS_SELECTED',
+      `At most ${limits.maxSelectedClaims} claims can be selected for checking.`,
+    );
+  }
+  const updated = await new PgReviewRepository(guard.client).updateSelection(
+    ownerId,
+    input.id,
+    ids,
+    new Date(),
+  );
+  if (!updated) {
+    return fail(409, 'SELECTION_CONFIRMED', 'Checks were already queued from this selection.');
+  }
+  return ok({ claimIds: ids, checksForSelection: checksNeeded(ids.length, limits) });
+}
+
+/**
+ * Confirms the selection and queues its checks: ordinary investigations of up to three selected
+ * claims' original wording each, linked to the review. Each counts against the owner's active
+ * and daily limits; checks those limits refuse are not queued and are reported, and can be
+ * queued later with the same call. User-triggered only. Requires an Idempotency-Key.
+ */
+export async function queueReviewChecks(input: {
+  method: string;
+  headers: Headers;
+  id: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace(input.method, input.headers);
+  if (!guard.ok) return guard.response;
+  const key = IdempotencyKeySchema.safeParse(input.headers.get('idempotency-key') ?? '');
+  if (!key.success) {
+    return fail(
+      400,
+      'IDEMPOTENCY_KEY_REQUIRED',
+      'An Idempotency-Key header of 8 to 128 characters [A-Za-z0-9_-:.] is required.',
+    );
+  }
+  const ownerId = guard.principal.userId;
+  const job = await ownedReviewJob(guard.client, ownerId, input.id);
+  if (!job) return reviewNotFound();
+  const loaded = await loadVerifiedReview(guard.client, ownerId, input.id);
+  if (loaded.kind !== 'OK') return fail(409, 'REVIEW_NOT_AVAILABLE', 'Triage has not finished.');
+  const repo = new PgReviewRepository(guard.client);
+  const selection = await repo.getSelection(ownerId, input.id);
+  const links = await repo.listChecksForOwner(ownerId, input.id);
+  const already = new Set(links.flatMap((l) => l.claimIds));
+  const plan = planChecks(
+    loaded.report.claims,
+    new Set(selection?.claimIds ?? []),
+    already,
+    loaded.report.limits,
+  );
+  const workspace = readWorkspaceLimits();
+  const jobs = new PgJobRepository(guard.client);
+  const queued: string[] = [];
+  let stoppedBy: string | null = null;
+  for (const [index, claims] of plan.entries()) {
+    const doc = await checkDocument(claims);
+    if (!doc) {
+      stoppedBy = 'CHECK_DOCUMENT_INVALID';
+      break;
+    }
+    const now = new Date();
+    const claimIds = claims.map((c) => c.id);
+    const outcome = await jobs.submit({
+      ownerId,
+      investigationId: crypto.randomUUID(),
+      // One key per check, derived from the request key, so a replay queues nothing twice.
+      idempotencyKey: `rc-${crypto
+        .createHash('sha256')
+        .update(`${key.data}|${input.id}|${claimIds.join(',')}`)
+        .digest('hex')
+        .slice(0, 40)}`,
+      inputText: doc.scope.text,
+      maxAttempts: workspace.maxAttempts,
+      deadlineAt: new Date(now.getTime() + workspace.queueDeadlineMs),
+      now,
+      maxActivePerOwner: workspace.maxActivePerOwner,
+      maxDailyAttemptsPerOwner: workspace.maxDailyAttemptsPerOwner,
+      fingerprintExtra: `review-check:${input.id}:${claimIds.join(',')}:${index}`,
+      submittedDocument: {
+        inputKind: 'TEXT',
+        schemaVersion: doc.document.schemaVersion,
+        document: doc.document,
+        scope: doc.scope,
+        textSha256: doc.document.textSha256,
+        extractedTextSha256: doc.document.extractedTextSha256,
+        artifactVerification: 'NOT_AVAILABLE',
+        correctedBlockCount: 0,
+      },
+      reviewCheck: { reviewId: input.id, claimIds, blockClaims: doc.blockClaims },
+    });
+    if (outcome.kind === 'CREATED' || outcome.kind === 'EXISTING') {
+      queued.push(outcome.job.investigationId);
+      continue;
+    }
+    stoppedBy =
+      outcome.kind === 'ACTIVE_LIMIT'
+        ? 'ACTIVE_JOB_LIMIT'
+        : outcome.kind === 'DAILY_LIMIT'
+          ? 'DAILY_ALLOWANCE_EXHAUSTED'
+          : 'IDEMPOTENCY_KEY_REUSED';
+    break;
+  }
+  if (queued.length > 0) {
+    await repo.confirmSelection(ownerId, input.id, new Date());
+    scheduleDrain(guard.client);
+  }
+  const notQueued = plan.length - queued.length;
+  if (queued.length === 0 && stoppedBy) {
+    return fail(
+      stoppedBy === 'IDEMPOTENCY_KEY_REUSED' ? 409 : 429,
+      stoppedBy,
+      'No check could be queued now. Nothing was checked; queue the checks later.',
+    );
+  }
+  return ok(
+    {
+      reviewId: input.id,
+      queuedChecks: queued,
+      checksNotQueued: notQueued,
+      ...(notQueued > 0 ? { notQueuedReason: stoppedBy } : {}),
+      message:
+        plan.length === 0
+          ? 'Every selected claim already has a check.'
+          : notQueued > 0
+            ? `${queued.length} check(s) queued; ${notQueued} not queued (${stoppedBy}). Their claims remain unchecked; queue them later.`
+            : `${queued.length} check(s) queued.`,
+    },
+    queued.length > 0 ? 202 : 200,
+  );
+}
+
+const RecommendationStateBody = z.object({
+  recommendationId: z.string().regex(/^rr-[a-f0-9]{16}$/),
+  state: z.enum(['PENDING', 'ACCEPTED', 'DISMISSED']),
+});
+
+/** Records an editorial decision. It never changes the evidence assessment or the draft. */
+export async function setReviewRecommendationState(input: {
+  method: string;
+  headers: Headers;
+  id: string;
+  rawBody: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace(input.method, input.headers);
+  if (!guard.ok) return guard.response;
+  if (Buffer.byteLength(input.rawBody, 'utf8') > MAX_REVIEW_BODY_BYTES) {
+    return fail(413, 'PAYLOAD_TOO_LARGE', 'Request body is too large.');
+  }
+  const ownerId = guard.principal.userId;
+  const job = await ownedReviewJob(guard.client, ownerId, input.id);
+  if (!job) return reviewNotFound();
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(input.rawBody);
+  } catch {
+    return fail(400, 'MALFORMED_JSON', 'Request body must be valid JSON.');
+  }
+  const body = RecommendationStateBody.safeParse(parsed);
+  if (!body.success) {
+    return fail(400, 'VALIDATION_ERROR', 'Expected { recommendationId, state }.');
+  }
+  const loaded = await loadVerifiedReview(guard.client, ownerId, input.id);
+  if (loaded.kind !== 'OK') return fail(409, 'REVIEW_NOT_AVAILABLE', 'Triage has not finished.');
+  const repo = new PgReviewRepository(guard.client);
+  const view = await buildReviewView(
+    guard.client,
+    loaded.report,
+    await repo.getSelection(ownerId, input.id),
+    await repo.listChecksForOwner(ownerId, input.id),
+    new Map(),
+  );
+  if (!view.recommendations.some((r) => r.id === body.data.recommendationId)) {
+    return fail(404, 'RECOMMENDATION_NOT_FOUND', 'Recommendation not found.');
+  }
+  await repo.setRecommendationState(
+    ownerId,
+    input.id,
+    body.data.recommendationId,
+    body.data.state,
+    new Date(),
+  );
+  return ok({ recommendationId: body.data.recommendationId, state: body.data.state });
 }

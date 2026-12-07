@@ -369,3 +369,16 @@ Errors:
 - `500 COMPARISON_INTEGRITY_FAILED` (digest, schema, identity, document fingerprint or span re-verification failed on read), `500 TRACE_INTEGRITY_FAILED`
 
 The report schema is `compare/1` (`CompareReportSchema` in `@ghostwriter/core`).
+
+## Phase 10: Editorial Review API
+
+Owner-scoped, signed-in, `private, no-store`. Errors carry codes and counts, never draft text.
+
+| Method         | Path                                          | Purpose                                                                                                                  |
+| -------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `GET`/`POST`   | `/api/workspace/reviews`                      | List reviews with the cost policy; queue triage of `{ ingestion }` (Idempotency-Key; `413 SCOPE_TOO_LARGE` over 20,000)  |
+| `GET`/`DELETE` | `/api/workspace/reviews/{id}`                 | Triage report, selected draft text, selection, derived view (claims, checks, recommendations, checklist), policy; delete |
+| `POST`         | `/api/workspace/reviews/{id}/cancel`          | Cancel triage and every queued or running check                                                                          |
+| `PUT`          | `/api/workspace/reviews/{id}/selection`       | `{ claimIds }`; `422 CLAIM_NOT_SELECTABLE`, `422 TOO_MANY_CLAIMS_SELECTED`, `409 SELECTION_CONFIRMED`                    |
+| `POST`         | `/api/workspace/reviews/{id}/checks`          | Queue checks (Idempotency-Key). Returns `queuedChecks`, `checksNotQueued` and `notQueuedReason` (active or daily limit)  |
+| `PUT`          | `/api/workspace/reviews/{id}/recommendations` | `{ recommendationId, state }` with `PENDING`, `ACCEPTED` or `DISMISSED`                                                  |

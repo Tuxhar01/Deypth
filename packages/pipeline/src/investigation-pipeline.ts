@@ -8,6 +8,11 @@ import {
   type CompareExecutionInput,
   type CompareExecutionOutput,
 } from './compare/compare-stage';
+import {
+  ReviewTriageStage,
+  type ReviewTriageInput,
+  type ReviewTriageOutput,
+} from './review/triage';
 import type {
   EvidenceCollectionMetrics,
   RetrievalCoverage,
@@ -321,6 +326,34 @@ export class InvestigationPipeline {
       coordinator?.deadlineMs,
     ].filter((v): v is number => typeof v === 'number');
     const stage = new CompareStage({
+      llmProvider: this.llmProvider,
+      coordinator,
+      signal: runOptions.signal,
+      deadlineEpochMs: caps.length > 0 ? Math.min(...caps) : undefined,
+    });
+    const out = await stage.execute(input);
+    return { ...out, providerTelemetry: coordinator?.getTelemetry() };
+  }
+
+  /**
+   * Runs Editorial Review triage (Phase 10): one claim extraction per bounded draft segment,
+   * with this pipeline's provider, budget coordinator and deadlines. No search or fetch.
+   */
+  async runReviewTriage(
+    input: ReviewTriageInput,
+    runOptions: { signal?: AbortSignal; deadlineMs?: number } = {},
+  ): Promise<ReviewTriageOutput & { providerTelemetry?: ProviderBudgetTelemetry }> {
+    if (isPrioritizedProvider(this.llmProvider)) this.llmProvider.setSignal(runOptions.signal);
+    const start = Date.now();
+    const coordinator = this.budgetCoordinator;
+    if (this.ownsCoordinator && this.investigationTimeoutMs !== undefined && coordinator) {
+      coordinator.setDeadlineMs(start + this.investigationTimeoutMs);
+    }
+    const caps = [
+      runOptions.deadlineMs !== undefined ? start + runOptions.deadlineMs - 5000 : undefined,
+      coordinator?.deadlineMs,
+    ].filter((v): v is number => typeof v === 'number');
+    const stage = new ReviewTriageStage({
       llmProvider: this.llmProvider,
       coordinator,
       signal: runOptions.signal,

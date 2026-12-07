@@ -97,3 +97,11 @@ The evaluation labels in `docs/evaluation-owner-review-v2.md` have not been revi
 
 - Evidence policy, qualification, framing eligibility and the deadline envelope are unchanged. `hasSharedWording` and `findAttributionMention` were exported from `evidence-policy.ts` without behaviour change.
 - Agreement between submitted documents is never verification, and a comparison never says which document is correct. External verification is a separate, user-triggered investigation.
+
+## 10. Phase 10 status
+
+- **Migration 011** is applied on the Neon test branch only.
+- **Review UI** was not checked in a browser.
+- **No evaluation set** exists for triage priority or recommendation quality on real drafts.
+- **Suggested wording** is limited to established Lens clarifications. Anything broader needs a new prompt, and that prompt would need qualification.
+- **Quota.** With the default limits (5 daily attempts, 2 active jobs), one review of 12 claims uses the full daily allowance. Checks past the limits are reported and left unqueued, never forced.

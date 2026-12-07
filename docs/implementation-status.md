@@ -185,3 +185,7 @@ Release cut: V1 Compare module, for the December 12 feature freeze. This work is
 | Workspace UI                                               | Implemented. Report view checked in headless Chrome on a harness; live flow not checked |
 | Migration 010                                              | Applied on the test branch only                                                         |
 | Evaluation                                                 | Synthetic contract evaluation, 38 comparisons; owner review pending                     |
+
+## Phase 10: Editorial Review
+
+Details: `docs/phase-10-acceptance-report.md`. Triage, selection, linked checks, deterministic recommendations, persistence (migration 011, test branch only), API and UI are implemented and tested (emulator and Neon test branch). Not done: browser check of the Review UI, suggested wording beyond established Lens clarifications, and a real-draft evaluation.
