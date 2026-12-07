@@ -5,12 +5,12 @@ import { PgComparisonGapRepository } from '../src/repositories/pg-verification-r
 import { PgInvestigationRepository } from '../src/repositories/pg-investigation-repo';
 
 describe('Database Migration Engine', () => {
-  it('applies migrations in sequence from an empty database (001 through 007)', async () => {
+  it('applies migrations in sequence from an empty database (001 through 008)', async () => {
     const { client, runner, cleanup } = await createTestDatabase();
     try {
       // 1. Initial run on empty database
       const result1 = await runner.runMigrations();
-      expect(result1.applied.length).toBe(7);
+      expect(result1.applied.length).toBe(8);
       expect(result1.applied[0]).toContain('initial_schema');
       expect(result1.applied[1]).toContain('framing_metadata');
       expect(result1.applied[2]).toContain('statement_framing');
@@ -133,9 +133,9 @@ describe('Database Migration Engine', () => {
         ],
       );
 
-      // Step 3: Upgrade database by running all migrations (executing migrations 002 through 007)
+      // Step 3: Upgrade database by running all migrations (executing migrations 002 through 008)
       const step2Result = await runner.runMigrations();
-      expect(step2Result.applied).toHaveLength(6);
+      expect(step2Result.applied).toHaveLength(7);
       expect(step2Result.applied[0]).toContain('framing_metadata');
       expect(step2Result.applied[1]).toContain('statement_framing');
       expect(step2Result.alreadyApplied).toHaveLength(1);
@@ -236,7 +236,7 @@ describe('Database Migration Engine', () => {
       // Step 8: Verify idempotency after upgrade (running again applies 0)
       const step3Result = await runner.runMigrations();
       expect(step3Result.applied).toHaveLength(0);
-      expect(step3Result.alreadyApplied).toHaveLength(7);
+      expect(step3Result.alreadyApplied).toHaveLength(8);
     } finally {
       await cleanup();
     }

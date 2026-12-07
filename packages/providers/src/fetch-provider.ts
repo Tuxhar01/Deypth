@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import dns from 'node:dns';
 import https from 'node:https';
+import zlib from 'node:zlib';
 import type {
   FetchedPageMetadata,
   FetchRequestOptions,
@@ -12,7 +13,10 @@ import { isPrivateOrReservedIp, validateUrlForSsrf } from './ssrf-guard';
 import { FetchError, FetchTimeoutError, SsrfSecurityError } from './errors';
 
 export interface SafeContentFetchProviderOptions {
+  /** Limit on bytes received from the network (compressed or not). Default 2 MB. */
   maxBytes?: number; // default 2MB (2 * 1024 * 1024)
+  /** Limit on bytes after content decoding (gzip, deflate, br). Default: maxBytes. */
+  maxDecompressedBytes?: number;
   maxRedirects?: number; // default 3
   defaultTimeoutMs?: number; // default 15000ms
   fetchFn?: typeof fetch;
@@ -124,9 +128,82 @@ export function extractPageMetadata(html: string, baseUrl: string): FetchedPageM
 
 export { isPrivateOrReservedIp };
 
+/**
+ * Reads a response body with bounded decoding. Bytes received are counted before decoding and
+ * decoded bytes after it, so a small compressed body (a "zip bomb") cannot expand past
+ * `maxDecodedBytes`. Supports identity, gzip, deflate and br; any other encoding is rejected.
+ * On any limit or decoding failure the source stream and decoder are destroyed.
+ */
+export function readBoundedBody(
+  source: NodeJS.ReadableStream & { destroy: (err?: Error) => unknown; resume: () => unknown },
+  contentEncoding: string,
+  limits: { maxBytes: number; maxDecodedBytes: number },
+): Promise<Buffer> {
+  const encoding = contentEncoding.trim().toLowerCase();
+  let decoder: zlib.Gunzip | zlib.Inflate | zlib.BrotliDecompress | null = null;
+  if (encoding === 'gzip' || encoding === 'x-gzip') decoder = zlib.createGunzip();
+  else if (encoding === 'deflate') decoder = zlib.createInflate();
+  else if (encoding === 'br') decoder = zlib.createBrotliDecompress();
+  else if (encoding !== 'identity' && encoding !== '') {
+    source.resume();
+    return Promise.reject(new Error(`Unsupported content encoding "${encoding}"`));
+  }
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let receivedBytes = 0;
+    let decodedBytes = 0;
+    const chunks: Buffer[] = [];
+    const fail = (message: string) => {
+      if (settled) return;
+      settled = true;
+      source.destroy();
+      decoder?.destroy();
+      reject(new Error(message));
+    };
+    const collect = (chunk: Buffer) => {
+      if (settled) return;
+      decodedBytes += chunk.length;
+      if (decodedBytes > limits.maxDecodedBytes) {
+        fail(`Decoded response exceeded maximum permitted size of ${limits.maxDecodedBytes} bytes`);
+        return;
+      }
+      chunks.push(chunk);
+    };
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      resolve(Buffer.concat(chunks));
+    };
+
+    source.on('data', (chunk: Buffer) => {
+      if (settled) return;
+      receivedBytes += chunk.length;
+      if (receivedBytes > limits.maxBytes) {
+        fail(
+          `Response exceeded maximum permitted size of ${limits.maxBytes} bytes (streamed chunk limit enforced)`,
+        );
+        return;
+      }
+      if (decoder) decoder.write(chunk);
+      else collect(chunk);
+    });
+    if (decoder) {
+      decoder.on('data', collect);
+      decoder.on('end', finish);
+      decoder.on('error', () => fail('Response could not be decoded'));
+      source.on('end', () => decoder?.end());
+    } else {
+      source.on('end', finish);
+    }
+    source.on('error', (err: Error) => fail(`Response stream error: ${err.message}`));
+  });
+}
+
 export class SafeContentFetchProvider implements IContentFetchProvider {
   readonly name = 'safe-fetch';
   private maxBytes: number;
+  private maxDecompressedBytes: number;
   private maxRedirects: number;
   private defaultTimeoutMs: number;
   private fetchFn?: typeof fetch;
@@ -137,6 +214,7 @@ export class SafeContentFetchProvider implements IContentFetchProvider {
 
   constructor(options: SafeContentFetchProviderOptions = {}) {
     this.maxBytes = options.maxBytes ?? 2 * 1024 * 1024; // 2MB
+    this.maxDecompressedBytes = options.maxDecompressedBytes ?? this.maxBytes;
     this.maxRedirects = options.maxRedirects ?? 3;
     this.defaultTimeoutMs = options.defaultTimeoutMs ?? 15000;
     this.fetchFn = options.fetchFn;
@@ -281,8 +359,11 @@ export class SafeContentFetchProvider implements IContentFetchProvider {
             Accept:
               'text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,application/json;q=0.5,*/*;q=0.1',
             'Accept-Language': 'en-US,en;q=0.9',
+            'Accept-Encoding': 'gzip, deflate, br',
             Connection: 'close',
           },
+          // No cookies, authorization or credentials are ever sent.
+          agent: false,
           // Connection-time socket lookup hook — enforces that the socket connects ONLY
           // to a verified public IP at the exact moment of TCP connection establishment.
           lookup: (hostname, options, callback) => {
@@ -380,47 +461,29 @@ export class SafeContentFetchProvider implements IContentFetchProvider {
             }
           }
 
-          // Read streamed response chunks with strict byte counter
-          let accumulatedBytes = 0;
-          const chunks: Buffer[] = [];
-
-          res.on('data', (chunk: Buffer) => {
-            accumulatedBytes += chunk.length;
-            if (accumulatedBytes > this.maxBytes) {
-              res.destroy();
+          readBoundedBody(res, String(res.headers['content-encoding'] ?? 'identity'), {
+            maxBytes: this.maxBytes,
+            maxDecodedBytes: this.maxDecompressedBytes,
+          }).then(
+            (buffer) => {
+              if (!isSettled) {
+                isSettled = true;
+                resolve({ status, contentType, body: buffer.toString('utf8') });
+              }
+            },
+            (err: unknown) => {
               req.destroy();
               if (!isSettled) {
                 isSettled = true;
                 reject(
                   new FetchError(
                     targetUrl,
-                    `Response exceeded maximum permitted size of ${this.maxBytes} bytes (streamed chunk limit enforced)`,
+                    err instanceof Error ? err.message : 'Response could not be read',
                   ),
                 );
               }
-              return;
-            }
-            chunks.push(chunk);
-          });
-
-          res.on('end', () => {
-            if (!isSettled) {
-              isSettled = true;
-              const fullBuffer = Buffer.concat(chunks);
-              resolve({
-                status,
-                contentType,
-                body: fullBuffer.toString('utf8'),
-              });
-            }
-          });
-
-          res.on('error', (err) => {
-            if (!isSettled) {
-              isSettled = true;
-              reject(new FetchError(targetUrl, `Response stream error: ${err.message}`));
-            }
-          });
+            },
+          );
         },
       );
 
@@ -474,6 +537,7 @@ export class SafeContentFetchProvider implements IContentFetchProvider {
       response = await this.fetchFn(targetUrl, {
         method: 'GET',
         redirect: 'manual',
+        credentials: 'omit',
         headers: {
           'User-Agent': 'Ghostwriter-Investigator/2.0 (Security & Context Verification)',
           Accept: 'text/html,text/plain,application/xhtml+xml,application/json;q=0.9,*/*;q=0.5',
@@ -537,11 +601,13 @@ export class SafeContentFetchProvider implements IContentFetchProvider {
         const { done, value } = await reader.read();
         if (done) break;
         totalBytes += value.byteLength;
-        if (totalBytes > this.maxBytes) {
+        // fetch() decodes content encodings itself, so these bytes are decoded bytes.
+        const limit = Math.min(this.maxBytes, this.maxDecompressedBytes);
+        if (totalBytes > limit) {
           await reader.cancel();
           throw new FetchError(
             targetUrl,
-            `Response exceeded maximum permitted size of ${this.maxBytes} bytes (streamed chunk limit enforced)`,
+            `Response exceeded maximum permitted size of ${limit} bytes (streamed chunk limit enforced)`,
           );
         }
         chunks.push(value);
@@ -572,18 +638,16 @@ export class SafeContentFetchProvider implements IContentFetchProvider {
   }
 
   /**
-   * Fetches a public HTTPS page as text.
-   *
-   * `timeoutMs` bounds the whole request chain (every redirect hop and DNS lookup combined),
-   * not each hop. `options.deadlineEpochMs` can tighten that bound further and `options.signal`
-   * cancels the operation at any point. SSRF validation runs for the initial URL and again for
-   * every redirect destination.
+   * Follows the redirect chain under the SSRF policy and returns the raw (decoded) body of the
+   * final response. Same guarantees as fetchUrl: https only, every hop and every connection
+   * revalidated, one deadline for the whole chain, cancellation via `options.signal`, byte limits
+   * before and after decoding, textual content types only, and no cookies or credentials sent.
    */
-  async fetchUrl(
+  async fetchRawDocument(
     url: string,
     timeoutMs?: number,
     options?: FetchRequestOptions,
-  ): Promise<IFetchedContent> {
+  ): Promise<RawFetchedDocument> {
     const effectiveTimeout = timeoutMs ?? this.defaultTimeoutMs;
     const startedAt = Date.now();
     const deadlineEpochMs = Math.min(
@@ -639,34 +703,14 @@ export class SafeContentFetchProvider implements IContentFetchProvider {
           continue;
         }
 
-        // Process textual content
-        let snapshotText: string;
-        let pageMetadata: FetchedPageMetadata | undefined;
-        if (
-          res.contentType === 'text/html' ||
-          res.contentType === 'application/xhtml+xml' ||
-          res.body.includes('<html')
-        ) {
-          snapshotText = extractTextFromHtml(res.body);
-          const extracted = extractPageMetadata(res.body, currentUrl);
-          if (extracted.canonicalUrl || extracted.outboundLinkUrls) {
-            pageMetadata = extracted;
-          }
-        } else {
-          snapshotText = res.body;
-        }
-
-        const retrievedAt = new Date().toISOString();
-        const sha256 = createHash('sha256').update(snapshotText, 'utf8').digest('hex');
-
         return {
-          url: currentUrl,
+          requestedUrl: url,
+          finalUrl: currentUrl,
+          redirectCount,
           status: res.status,
           contentType: res.contentType,
-          body: snapshotText,
-          sha256,
-          retrievedAt,
-          ...(pageMetadata ? { pageMetadata } : {}),
+          body: res.body,
+          retrievedAt: new Date().toISOString(),
         };
       }
 
@@ -678,4 +722,57 @@ export class SafeContentFetchProvider implements IContentFetchProvider {
       throw err;
     }
   }
+
+  /**
+   * Fetches a public HTTPS page as text.
+   *
+   * `timeoutMs` bounds the whole request chain (every redirect hop and DNS lookup combined),
+   * not each hop. `options.deadlineEpochMs` can tighten that bound further and `options.signal`
+   * cancels the operation at any point. SSRF validation runs for the initial URL and again for
+   * every redirect destination.
+   */
+  async fetchUrl(
+    url: string,
+    timeoutMs?: number,
+    options?: FetchRequestOptions,
+  ): Promise<IFetchedContent> {
+    const raw = await this.fetchRawDocument(url, timeoutMs, options);
+    let snapshotText: string;
+    let pageMetadata: FetchedPageMetadata | undefined;
+    if (
+      raw.contentType === 'text/html' ||
+      raw.contentType === 'application/xhtml+xml' ||
+      raw.body.includes('<html')
+    ) {
+      snapshotText = extractTextFromHtml(raw.body);
+      const extracted = extractPageMetadata(raw.body, raw.finalUrl);
+      if (extracted.canonicalUrl || extracted.outboundLinkUrls) {
+        pageMetadata = extracted;
+      }
+    } else {
+      snapshotText = raw.body;
+    }
+
+    const sha256 = createHash('sha256').update(snapshotText, 'utf8').digest('hex');
+    return {
+      url: raw.finalUrl,
+      status: raw.status,
+      contentType: raw.contentType,
+      body: snapshotText,
+      sha256,
+      retrievedAt: raw.retrievedAt,
+      ...(pageMetadata ? { pageMetadata } : {}),
+    };
+  }
+}
+
+/** Raw (decoded) body of the final response in a validated redirect chain. */
+export interface RawFetchedDocument {
+  requestedUrl: string;
+  finalUrl: string;
+  redirectCount: number;
+  status: number;
+  contentType: string;
+  body: string;
+  retrievedAt: string;
 }

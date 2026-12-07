@@ -4,6 +4,7 @@ const nextConfig = {
   transpilePackages: [
     '@ghostwriter/core',
     '@ghostwriter/db',
+    '@ghostwriter/ingestion',
     '@ghostwriter/pipeline',
     '@ghostwriter/providers',
     '@ghostwriter/verification',

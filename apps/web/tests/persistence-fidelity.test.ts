@@ -114,7 +114,8 @@ describe('Persistence fidelity: stored reports reconstruct exactly', () => {
     expect(row.rows[0]!.report_status).toBe('PARTIAL_FAILURE');
     expect(row.rows[0]!.technical_notice_codes).toContain('PROVIDER_UNAVAILABLE');
     expect(row.rows[0]!.report_schema_version).toBe('2.0.0');
-    expect(row.rows[0]!.behavior_version).toMatch(/phase6/);
+    // Phase 7 changed reporting behaviour (input extraction policy), so the version moved on.
+    expect(row.rows[0]!.behavior_version).toMatch(/phase7/);
     expect(row.rows[0]!.evidence_complete).toBe(
       attempt.response.evidenceCoverage?.isComplete ?? null,
     );

@@ -1,0 +1,33 @@
+{
+  "name": "@ghostwriter/ingestion",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./server": "./src/server.ts",
+    "./pdf": "./src/pdf-extractor.ts",
+    "./ocr": "./src/ocr-extractor.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@mozilla/readability": "0.6.0",
+    "linkedom": "0.18.15",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "1.2.1",
+    "@tesseract.js-data/eng": "1.0.0",
+    "@types/node": "^22.13.5",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.5.438",
+    "tesseract.js": "7.0.0",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.7"
+  }
+}

@@ -13,6 +13,7 @@ TypeScript pnpm monorepo. Zod validates at runtime boundaries. Next.js 15 and Re
 - `@ghostwriter/providers`: LLM (Gemini), search adapters, SSRF-safe fetch, budget coordinator, failure classification, Phase 5B routing contracts.
 - `@ghostwriter/pipeline`: stages, evidence policy, deadline plan, telemetry, status derivation.
 - `@ghostwriter/db`: repositories, checksummed migrations (001 to 007), report records, job queue, workspace (ownership, shares, deletion, retention). `@ghostwriter/db/testing` holds test-only factories.
+- `@ghostwriter/ingestion`: `NormalizedDocument` contract, server re-verification, scope and claim-region mapping, URL extraction (server), PDF and OCR extraction (browser, injected PDF.js and Tesseract). Documents are the subject of an investigation, never evidence.
 - `@ghostwriter/evaluation`: versioned datasets (36 end-to-end, 16 comparison, 8 framing, dev and held-out), scorers, qualification stages and budget estimator. Runner and CLIs are in `scripts/`. Labels are a DRAFT pending owner review.
 - `apps/web`: API routes, investigation service, UI.
 

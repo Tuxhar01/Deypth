@@ -46,6 +46,7 @@ const suites = [
   'apps/web/tests/auth-session.test.ts',
   'apps/web/tests/api-routes.test.ts',
   'apps/web/tests/investigation-retrieval.test.ts',
+  'apps/web/tests/ingestion-workspace.test.ts',
 ];
 // Test files given on the command line replace the default list; other arguments pass through.
 const args = process.argv.slice(2);

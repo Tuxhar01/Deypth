@@ -21,7 +21,7 @@ export const REPORT_RECORD_FORMAT_VERSION = 1;
  * prompt or policy behavior changes, so stored reports can be told apart by the behavior that
  * produced them. The deployed commit is recorded separately when the platform provides it.
  */
-export const PIPELINE_BEHAVIOR_VERSION = 'pipeline-2026.12.06-phase6';
+export const PIPELINE_BEHAVIOR_VERSION = 'pipeline-2026.12.06-phase7';
 
 const HEX_COMMIT = /^[0-9a-f]{7,40}$/i;
 

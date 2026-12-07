@@ -72,6 +72,33 @@ export interface SubmitJobInput {
   now: Date;
   maxActivePerOwner: number;
   maxDailyAttemptsPerOwner: number;
+  /** Extra data bound into the idempotency fingerprint (for example the document fingerprint). */
+  fingerprintExtra?: string;
+  /** Submitted document for URL, PDF and image investigations. Written in the same transaction. */
+  submittedDocument?: SubmittedDocumentInput;
+}
+
+export interface SubmittedDocumentInput {
+  inputKind: 'TEXT' | 'URL' | 'PDF' | 'IMAGE';
+  schemaVersion: number;
+  document: unknown;
+  scope: unknown;
+  textSha256: string;
+  extractedTextSha256: string;
+  artifactVerification: 'SERVER_VERIFIED' | 'CLIENT_REPORTED' | 'NOT_AVAILABLE';
+  correctedBlockCount: number;
+}
+
+export interface SubmittedDocumentRecord {
+  inputKind: SubmittedDocumentInput['inputKind'];
+  schemaVersion: number;
+  document: unknown;
+  scope: unknown;
+  textSha256: string;
+  extractedTextSha256: string;
+  artifactVerification: SubmittedDocumentInput['artifactVerification'];
+  correctedBlockCount: number;
+  createdAt: string;
 }
 
 export type ClaimOutcome =
@@ -188,7 +215,11 @@ export class PgJobRepository {
   constructor(private readonly client: IDatabaseClient) {}
 
   async submit(input: SubmitJobInput): Promise<SubmitOutcome> {
-    const fingerprint = fingerprintRequest(input.inputText);
+    const fingerprint = fingerprintRequest(
+      input.fingerprintExtra
+        ? `${input.inputText}\u0000${input.fingerprintExtra}`
+        : input.inputText,
+    );
     return this.client.transaction(async (session) => {
       // Serialize submissions per owner so limit checks and the insert are atomic.
       const owner = await session.query<{ id: string }>(
@@ -253,6 +284,28 @@ export class PgJobRepository {
           nowIso,
         ],
       );
+      if (input.submittedDocument) {
+        const d = input.submittedDocument;
+        await session.query(
+          `INSERT INTO submitted_documents (
+             investigation_id, owner_id, input_kind, schema_version, document, scope, text_sha256,
+             extracted_text_sha256, artifact_verification, corrected_block_count, created_at
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);`,
+          [
+            input.investigationId,
+            input.ownerId,
+            d.inputKind,
+            d.schemaVersion,
+            JSON.stringify(d.document),
+            JSON.stringify(d.scope),
+            d.textSha256,
+            d.extractedTextSha256,
+            d.artifactVerification,
+            d.correctedBlockCount,
+            nowIso,
+          ],
+        );
+      }
       return { kind: 'CREATED' as const, job: mapJobRow(inserted.rows[0]!) };
     });
   }
@@ -646,6 +699,59 @@ export class PgJobRepository {
       reportStatus: row.report_status ?? null,
       savedAt: iso(row.saved_at),
     }));
+  }
+
+  /** The submitted document of an owned investigation, or null (not owned, or a plain text job). */
+  async findSubmittedDocumentForOwner(
+    ownerId: string,
+    investigationId: string,
+  ): Promise<SubmittedDocumentRecord | null> {
+    return this.loadSubmittedDocument(`WHERE investigation_id = $1 AND owner_id = $2`, [
+      investigationId,
+      ownerId,
+    ]);
+  }
+
+  /** Worker-side load by investigation id (the worker holds the job's lease). */
+  async findSubmittedDocumentForJob(
+    investigationId: string,
+  ): Promise<SubmittedDocumentRecord | null> {
+    return this.loadSubmittedDocument(`WHERE investigation_id = $1`, [investigationId]);
+  }
+
+  private async loadSubmittedDocument(
+    where: string,
+    params: unknown[],
+  ): Promise<SubmittedDocumentRecord | null> {
+    const res = await this.client.query<{
+      input_kind: SubmittedDocumentRecord['inputKind'];
+      schema_version: number;
+      document: unknown;
+      scope: unknown;
+      text_sha256: string;
+      extracted_text_sha256: string;
+      artifact_verification: SubmittedDocumentRecord['artifactVerification'];
+      corrected_block_count: number;
+      created_at: string | Date;
+    }>(
+      `SELECT input_kind, schema_version, document, scope, text_sha256, extracted_text_sha256,
+              artifact_verification, corrected_block_count, created_at
+       FROM submitted_documents ${where};`,
+      params,
+    );
+    const row = res.rows[0];
+    if (!row) return null;
+    return {
+      inputKind: row.input_kind,
+      schemaVersion: Number(row.schema_version),
+      document: parseJson<unknown>(row.document, null),
+      scope: parseJson<unknown>(row.scope, null),
+      textSha256: row.text_sha256,
+      extractedTextSha256: row.extracted_text_sha256,
+      artifactVerification: row.artifact_verification,
+      correctedBlockCount: Number(row.corrected_block_count),
+      createdAt: iso(row.created_at)!,
+    };
   }
 
   /** Report status for an owned job, or null when no report is stored. */

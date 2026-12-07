@@ -3,12 +3,31 @@ import {
   MAX_SHARE_LIFETIME_DAYS,
   PgJobRepository,
   PgWorkspaceRepository,
+  type ClaimedJob,
   type IDatabaseClient,
   type JobRecord,
 } from '@ghostwriter/db';
-import { loadValidatedBudgetConfig } from '@ghostwriter/providers';
+import {
+  FetchError,
+  FetchTimeoutError,
+  loadValidatedBudgetConfig,
+  SafeContentFetchProvider,
+  SsrfSecurityError,
+} from '@ghostwriter/providers';
+import { extractArticle, UrlExtractionError } from '@ghostwriter/ingestion/server';
 import { z } from 'zod';
-import { InvestigationRequestSchema, MAX_RAW_BODY_BYTES } from '../api-types';
+import {
+  InvestigationRequestSchema,
+  MAX_INGESTION_BODY_BYTES,
+  MAX_RAW_BODY_BYTES,
+} from '../api-types';
+import {
+  IngestionRejectedError,
+  parseStoredDocument,
+  prepareSubmission,
+  signUrlPreview,
+  type PreparedDocument,
+} from '../ingestion-service';
 import { checkSameOrigin } from '../auth/csrf';
 import { readAuthConfig } from '../auth/config';
 import { isSessionFresh, resolveSession, type AuthenticatedPrincipal } from '../auth/session';
@@ -146,17 +165,47 @@ export function createDefaultJobRunner(client: IDatabaseClient): JobRunner {
           },
         };
       }
-      return runInvestigationAttempt({
-        text: job.inputText,
-        requestId: `job-${job.investigationId}-${job.attemptCount}`,
-        investigationId: job.investigationId,
-        signal: ctx.signal,
-        deadlineMs: ctx.deadlineMs,
-        onStageEvent: ctx.onStageEvent,
-      });
+      return executeWorkspaceAttempt(client, job, ctx);
     },
   };
   return new JobRunner(deps);
+}
+
+/**
+ * One worker attempt: loads the job's submitted document (when the job came from a document),
+ * then runs the shared investigation attempt. A stored document that no longer parses fails the
+ * attempt; the text is never investigated without its document context.
+ */
+export async function executeWorkspaceAttempt(
+  client: IDatabaseClient,
+  job: ClaimedJob,
+  ctx: Parameters<JobRunnerDeps['executeAttempt']>[1],
+  options?: Parameters<typeof runInvestigationAttempt>[0]['options'],
+): ReturnType<JobRunnerDeps['executeAttempt']> {
+  const stored = await new PgJobRepository(client).findSubmittedDocumentForJob(job.investigationId);
+  const inputDocument = stored ? parseStoredDocument(stored) : null;
+  if (stored && !inputDocument) {
+    return {
+      kind: 'ERROR',
+      status: 500,
+      errorCode: 'SUBMITTED_DOCUMENT_INVALID',
+      body: {
+        error: 'SUBMITTED_DOCUMENT_INVALID',
+        message: 'The stored document could not be read.',
+        requestId: `job-${job.investigationId}`,
+      },
+    };
+  }
+  return runInvestigationAttempt({
+    ...(inputDocument ? { inputDocument } : {}),
+    text: job.inputText,
+    requestId: `job-${job.investigationId}-${job.attemptCount}`,
+    investigationId: job.investigationId,
+    signal: ctx.signal,
+    deadlineMs: ctx.deadlineMs,
+    onStageEvent: ctx.onStageEvent,
+    ...(options ? { options } : {}),
+  });
 }
 
 export function getJobRunner(client: IDatabaseClient): JobRunner {
@@ -272,7 +321,7 @@ export async function submitInvestigation(input: {
   if (!contentType || !contentType.toLowerCase().includes('application/json')) {
     return fail(415, 'UNSUPPORTED_MEDIA_TYPE', 'Expected application/json.');
   }
-  if (Buffer.byteLength(input.rawBody, 'utf8') > MAX_RAW_BODY_BYTES) {
+  if (Buffer.byteLength(input.rawBody, 'utf8') > MAX_INGESTION_BODY_BYTES) {
     return fail(413, 'PAYLOAD_TOO_LARGE', 'Request body is too large.');
   }
   const key = IdempotencyKeySchema.safeParse(input.headers.get('idempotency-key') ?? '');
@@ -289,10 +338,44 @@ export async function submitInvestigation(input: {
   } catch {
     return fail(400, 'MALFORMED_JSON', 'Request body must be valid JSON.');
   }
-  const body = InvestigationRequestSchema.safeParse(parsed);
-  if (!body.success) {
-    // Fixed message: validation details could echo submitted text.
-    return fail(400, 'VALIDATION_ERROR', 'The statement must be 1 to 5000 characters.');
+  // Two request shapes: the original { text } and { ingestion } for URL, PDF, image and text
+  // documents. Plain text bodies keep the original 32 KB limit.
+  let inputText: string;
+  let prepared: PreparedDocument | undefined;
+  const ingestionRaw =
+    parsed && typeof parsed === 'object' && 'ingestion' in parsed
+      ? (parsed as { ingestion: unknown }).ingestion
+      : undefined;
+  if (ingestionRaw === undefined) {
+    if (Buffer.byteLength(input.rawBody, 'utf8') > MAX_RAW_BODY_BYTES) {
+      return fail(413, 'PAYLOAD_TOO_LARGE', 'Request body is too large.');
+    }
+    const body = InvestigationRequestSchema.safeParse(parsed);
+    if (!body.success) {
+      // Fixed message: validation details could echo submitted text.
+      return fail(400, 'VALIDATION_ERROR', 'The statement must be 1 to 5000 characters.');
+    }
+    inputText = body.data.text;
+  } else {
+    try {
+      const submission = await prepareSubmission(principal.userId, ingestionRaw);
+      inputText = submission.text;
+      if (submission.kind === 'DOCUMENT') prepared = submission.prepared;
+    } catch (err) {
+      if (err instanceof IngestionRejectedError) {
+        return {
+          status: err.code === 'SCOPE_TOO_LARGE' ? 413 : 422,
+          // Codes and counts only; never document text.
+          body: {
+            error: err.code,
+            message: err.message,
+            ...(err.details ? { details: err.details } : {}),
+          },
+          headers: PRIVATE_HEADERS,
+        };
+      }
+      throw err;
+    }
   }
 
   const limits = readWorkspaceLimits();
@@ -302,12 +385,28 @@ export async function submitInvestigation(input: {
     ownerId: principal.userId,
     investigationId: crypto.randomUUID(),
     idempotencyKey: key.data,
-    inputText: body.data.text,
+    inputText,
     maxAttempts: limits.maxAttempts,
     deadlineAt: new Date(now.getTime() + limits.queueDeadlineMs),
     now,
     maxActivePerOwner: limits.maxActivePerOwner,
     maxDailyAttemptsPerOwner: limits.maxDailyAttemptsPerOwner,
+    ...(prepared
+      ? {
+          fingerprintExtra: `${prepared.document.documentId}:${prepared.document.textSha256}`,
+          submittedDocument: {
+            inputKind: prepared.document.kind,
+            schemaVersion: prepared.document.schemaVersion,
+            document: prepared.document,
+            scope: prepared.scope,
+            textSha256: prepared.document.textSha256,
+            extractedTextSha256: prepared.document.extractedTextSha256,
+            artifactVerification:
+              prepared.document.provenance.artifact?.verification ?? 'NOT_AVAILABLE',
+            correctedBlockCount: prepared.document.blocks.filter((b) => b.corrected).length,
+          },
+        }
+      : {}),
   });
 
   switch (outcome.kind) {
@@ -649,4 +748,154 @@ export async function setInvestigationSaved(input: {
           new Date(result.createdAt).getTime() + unsavedRetentionDays() * 86_400_000,
         ).toISOString(),
   });
+}
+
+const UrlPreviewSchema = z.object({ url: z.string().trim().min(8).max(2048) });
+
+/** Per-user URL preview throttle (in memory, per instance). Previews use no AI quota. */
+const previewHits = new Map<string, number[]>();
+const PREVIEW_WINDOW_MS = 10 * 60_000;
+const PREVIEW_MAX = 20;
+
+const MAX_PREVIEWS_IN_FLIGHT = 1;
+let previewsInFlight = 0;
+
+export function resetPreviewThrottleForTesting(): void {
+  previewHits.clear();
+  previewsInFlight = 0;
+}
+
+let fetchProviderFactory: () => {
+  fetchRawDocument: SafeContentFetchProvider['fetchRawDocument'];
+} = () => new SafeContentFetchProvider({ maxBytes: 2 * 1024 * 1024, maxRedirects: 4 });
+
+export function setUrlFetchProviderForTesting(
+  factory: (() => { fetchRawDocument: SafeContentFetchProvider['fetchRawDocument'] }) | null,
+): void {
+  fetchProviderFactory =
+    factory ?? (() => new SafeContentFetchProvider({ maxBytes: 2 * 1024 * 1024, maxRedirects: 4 }));
+}
+
+/**
+ * Fetches and extracts a web page for preview. Runs the existing SSRF-safe fetcher (https only,
+ * DNS validated at lookup and connection, every redirect revalidated, one deadline for the
+ * chain, byte limits before and after decoding, textual content only, no cookies or
+ * credentials) and Readability. Returns the normalized document with a server attestation. No
+ * model or search call is made and no AI quota is used. The URL is never logged.
+ */
+export async function previewUrl(input: {
+  method: string;
+  headers: Headers;
+  rawBody: string;
+  signal?: AbortSignal;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace(input.method, input.headers);
+  if (!guard.ok) return guard.response;
+  if (Buffer.byteLength(input.rawBody, 'utf8') > 8 * 1024) {
+    return fail(413, 'PAYLOAD_TOO_LARGE', 'Request body is too large.');
+  }
+  let parsedBody: unknown;
+  try {
+    parsedBody = JSON.parse(input.rawBody);
+  } catch {
+    return fail(400, 'MALFORMED_JSON', 'Request body must be valid JSON.');
+  }
+  const body = UrlPreviewSchema.safeParse(parsedBody);
+  if (!body.success) return fail(400, 'INVALID_URL', 'Enter a full https:// address.');
+  let target: URL;
+  try {
+    target = new URL(body.data.url);
+  } catch {
+    return fail(400, 'INVALID_URL', 'Enter a full https:// address.');
+  }
+  if (target.protocol !== 'https:') {
+    return fail(400, 'URL_NOT_ALLOWED', 'Only https:// pages can be fetched.');
+  }
+  if (target.username || target.password) {
+    return fail(400, 'URL_NOT_ALLOWED', 'Addresses containing credentials are not accepted.');
+  }
+
+  const now = Date.now();
+  const hits = (previewHits.get(guard.principal.userId) ?? []).filter(
+    (t) => now - t < PREVIEW_WINDOW_MS,
+  );
+  if (hits.length >= PREVIEW_MAX) {
+    return fail(429, 'PREVIEW_THROTTLED', 'Too many page previews. Try again in a few minutes.', {
+      'Retry-After': '120',
+    });
+  }
+  // One extraction at a time per process: parsing a 2 MB page measured about 180 MB of peak
+  // resident memory (docs/evaluation/ingestion-server-memory.json), and the instance has 512 MB.
+  if (previewsInFlight >= MAX_PREVIEWS_IN_FLIGHT) {
+    return fail(503, 'PREVIEW_BUSY', 'Another page is being loaded. Try again in a few seconds.', {
+      'Retry-After': '5',
+    });
+  }
+  hits.push(now);
+  previewHits.set(guard.principal.userId, hits);
+  previewsInFlight++;
+
+  try {
+    const raw = await fetchProviderFactory().fetchRawDocument(target.toString(), 15_000, {
+      ...(input.signal ? { signal: input.signal } : {}),
+    });
+    const document = await extractArticle(raw);
+    const attestation = signUrlPreview(guard.principal.userId, document);
+    return ok({ document, attestation });
+  } catch (err) {
+    const name = err instanceof Error ? err.name : 'UnknownError';
+    console.error(JSON.stringify({ level: 'WARN', event: 'URL_PREVIEW_FAILED', errorClass: name }));
+    if (input.signal?.aborted) return fail(499, 'CANCELLED', 'The preview was cancelled.');
+    if (err instanceof UrlExtractionError) {
+      return fail(
+        422,
+        'NO_ARTICLE_TEXT',
+        'No readable article text was found. Paste the text instead.',
+      );
+    }
+    if (err instanceof SsrfSecurityError) {
+      return fail(
+        400,
+        'URL_NOT_ALLOWED',
+        'This address cannot be fetched (private, internal or non-https).',
+      );
+    }
+    if (err instanceof FetchTimeoutError) {
+      return fail(
+        504,
+        'FETCH_TIMEOUT',
+        'The page took too long to respond. Paste the text instead.',
+      );
+    }
+    if (err instanceof FetchError) {
+      const status = err.statusCode;
+      if (status === 401 || status === 402 || status === 403) {
+        return fail(
+          502,
+          'ACCESS_RESTRICTED',
+          'The page refused access (login, paywall or bot protection). Deypth does not bypass these; paste the text instead.',
+        );
+      }
+      return fail(502, 'FETCH_FAILED', 'The page could not be retrieved. Paste the text instead.');
+    }
+    throw err;
+  } finally {
+    previewsInFlight--;
+  }
+}
+
+/** The stored submitted document of an owned investigation (original and corrected text). */
+export async function getSubmittedDocument(input: {
+  headers: Headers;
+  id: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace('GET', input.headers);
+  if (!guard.ok) return guard.response;
+  if (!IdSchema.safeParse(input.id).success) return notFound();
+  const stored = await new PgJobRepository(guard.client).findSubmittedDocumentForOwner(
+    guard.principal.userId,
+    input.id,
+  );
+  if (!stored) return notFound();
+  return ok({ document: stored.document, scope: stored.scope, createdAt: stored.createdAt });
 }

@@ -203,22 +203,24 @@ $response | ConvertTo-Json -Depth 5
 
 These endpoints require a Better Auth session cookie (set by `/api/auth/*` after OAuth sign-in) and an allowlisted account. Mutations must come from the app's origin (see `docs/security.md` §3). Every response carries `Cache-Control: private, no-store, no-cache, must-revalidate` and `Vary: Cookie`. Errors use `{ "error": CODE, "message": text }`.
 
-| Method   | Path                                                      | Purpose                                                                                                                              |
-| -------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `POST`   | `/api/workspace/investigations`                           | Queue an investigation. Body `{ "text": string }`, header `Idempotency-Key` (8 to 128 of `[A-Za-z0-9_-:.]`). `202` new, `200` replay |
-| `GET`    | `/api/workspace/investigations?limit=&before=`            | The caller's investigations, newest first; `nextCursor` paginates                                                                    |
-| `GET`    | `/api/workspace/investigations/{id}`                      | Job state and persisted stage progress                                                                                               |
-| `POST`   | `/api/workspace/investigations/{id}/cancel`               | Cancel: immediate when queued, flagged when running                                                                                  |
-| `GET`    | `/api/workspace/investigations/{id}/report`               | Stored report (same contract as the live response, no `accessToken`)                                                                 |
-| `POST`   | `/api/workspace/investigations/{id}/save`                 | Save: keep until deleted. `DELETE` on the same path unsaves (expires 7 days after creation)                                          |
-| `DELETE` | `/api/workspace/investigations/{id}`                      | Delete the investigation with evidence, report, job and shares (`204`)                                                               |
-| `GET`    | `/api/workspace/investigations/{id}/shares`               | The investigation's shares                                                                                                           |
-| `POST`   | `/api/workspace/investigations/{id}/shares`               | Create a share. Body `{ "lifetimeDays": 1..30 }` (default 7). Token returned once                                                    |
-| `DELETE` | `/api/workspace/investigations/{id}/shares/{shareId}`     | Revoke a share (`204`)                                                                                                               |
-| `GET`    | `/api/shared` with header `X-Share-Token`                 | Report for a valid share token (public, no session)                                                                                  |
-| `GET`    | `/api/account`                                            | Sign-in state, providers, 24-hour usage                                                                                              |
-| `DELETE` | `/api/account` with `X-Confirm-Delete: DELETE MY ACCOUNT` | Delete the account and all data (session under 24 hours old)                                                                         |
-| `DELETE` | `/api/account/sessions`                                   | Sign out everywhere                                                                                                                  |
+| Method   | Path                                                      | Purpose                                                                                                                                                                       |
+| -------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST`   | `/api/workspace/investigations`                           | Queue an investigation. Body `{ "text": string }` or `{ "ingestion": … }` (Phase 7, below), header `Idempotency-Key` (8 to 128 of `[A-Za-z0-9_-:.]`). `202` new, `200` replay |
+| `POST`   | `/api/workspace/ingest/url`                               | Phase 7: fetch and extract a public https page for preview. Body `{ "url": string }`. No AI quota is used                                                                     |
+| `GET`    | `/api/workspace/investigations/{id}/document`             | Phase 7: the owner's submitted document (blocks, original and corrected text, provenance) and scope                                                                           |
+| `GET`    | `/api/workspace/investigations?limit=&before=`            | The caller's investigations, newest first; `nextCursor` paginates                                                                                                             |
+| `GET`    | `/api/workspace/investigations/{id}`                      | Job state and persisted stage progress                                                                                                                                        |
+| `POST`   | `/api/workspace/investigations/{id}/cancel`               | Cancel: immediate when queued, flagged when running                                                                                                                           |
+| `GET`    | `/api/workspace/investigations/{id}/report`               | Stored report (same contract as the live response, no `accessToken`)                                                                                                          |
+| `POST`   | `/api/workspace/investigations/{id}/save`                 | Save: keep until deleted. `DELETE` on the same path unsaves (expires 7 days after creation)                                                                                   |
+| `DELETE` | `/api/workspace/investigations/{id}`                      | Delete the investigation with evidence, report, job and shares (`204`)                                                                                                        |
+| `GET`    | `/api/workspace/investigations/{id}/shares`               | The investigation's shares                                                                                                                                                    |
+| `POST`   | `/api/workspace/investigations/{id}/shares`               | Create a share. Body `{ "lifetimeDays": 1..30 }` (default 7). Token returned once                                                                                             |
+| `DELETE` | `/api/workspace/investigations/{id}/shares/{shareId}`     | Revoke a share (`204`)                                                                                                                                                        |
+| `GET`    | `/api/shared` with header `X-Share-Token`                 | Report for a valid share token (public, no session)                                                                                                                           |
+| `GET`    | `/api/account`                                            | Sign-in state, providers, 24-hour usage                                                                                                                                       |
+| `DELETE` | `/api/account` with `X-Confirm-Delete: DELETE MY ACCOUNT` | Delete the account and all data (session under 24 hours old)                                                                                                                  |
+| `DELETE` | `/api/account/sessions`                                   | Sign out everywhere                                                                                                                                                           |
 
 ### Job status
 
@@ -266,3 +268,47 @@ Job state and report status are separate. `COMPLETED` means the job finished wit
 - A record stored before Phase 6 has no report record and returns `409 REPORT_NOT_RECONSTRUCTABLE` instead of a rebuilt report with defaulted fields.
 - A stored report that fails its integrity checks returns `500 REPORT_INTEGRITY_FAILED`.
 - Workspace (owned) investigations are never served here.
+
+## Phase 7: multi-format ingestion
+
+### URL preview: `POST /api/workspace/ingest/url`
+
+Body `{ "url": "https://…" }` (at most 8 KB). The server fetches the page through `SafeContentFetchProvider` (https only, SSRF checks at lookup and connection, redirects revalidated, 15 s for the chain, 2 MB received and decoded, textual content types, no cookies or credentials) and extracts the article with linkedom and Readability. The response is `{ document: NormalizedDocument, attestation: string }`. The attestation is an HMAC over the owner id and the server-established parts of the document; it is valid for 30 minutes and only for the same account.
+
+| Status | Code                             | Meaning                                                                                    |
+| ------ | -------------------------------- | ------------------------------------------------------------------------------------------ |
+| 400    | `INVALID_URL`, `URL_NOT_ALLOWED` | Not a full address; not https; credentials in the URL; private, internal or blocked target |
+| 422    | `NO_ARTICLE_TEXT`                | No readable article text (for example a script-rendered page)                              |
+| 429    | `PREVIEW_THROTTLED`              | More than 20 previews in 10 minutes for this account                                       |
+| 499    | `CANCELLED`                      | The request was aborted                                                                    |
+| 502    | `ACCESS_RESTRICTED`              | HTTP 401, 402 or 403. Deypth does not bypass logins, paywalls or bot checks                |
+| 502    | `FETCH_FAILED`                   | Any other retrieval failure (provider messages are never echoed)                           |
+| 503    | `PREVIEW_BUSY`                   | Another extraction is running in this process; retry after 5 s                             |
+| 504    | `FETCH_TIMEOUT`                  | The page did not respond in time                                                           |
+
+### Document submission
+
+`POST /api/workspace/investigations` accepts (body up to 2 MB; the plain `{ "text" }` shape keeps its 32 KB limit):
+
+```json
+{ "ingestion": { "kind": "TEXT", "text": "…" } }
+{ "ingestion": { "kind": "URL", "document": { … }, "attestation": "…", "selection": { "blockIds": ["b0", "b3"] } } }
+{ "ingestion": { "kind": "PDF", "document": { … }, "selection": { "blockIds": ["p1-b0"] } } }
+{ "ingestion": { "kind": "IMAGE", "document": { … }, "selection": { "blockIds": ["p1-b2"] } } }
+```
+
+The server verifies the document: schema, text and both fingerprints recomputed from the blocks, offsets, reading order, ids, correction state, OCR word offsets, limits, user confirmation, and provenance claims (a browser-extracted file cannot claim server extraction or server verification). URL documents also need a valid attestation for the caller. The selected blocks, joined by a blank line, are the investigated text and must fit 5,000 characters.
+
+| Status | Code                  | Meaning                                                                                       |
+| ------ | --------------------- | --------------------------------------------------------------------------------------------- |
+| 413    | `SCOPE_TOO_LARGE`     | Selection over 5,000 characters; `details.selectedChars`, `details.maxChars`. Never truncated |
+| 422    | `INVALID_INGESTION`   | Body does not match the ingestion schema                                                      |
+| 422    | `DOCUMENT_REJECTED`   | Verification failed; `details.issues` lists issue codes only                                  |
+| 422    | `ATTESTATION_INVALID` | URL preview missing, expired, for another account, or altered                                 |
+| 422    | `SCOPE_INVALID`       | Empty selection or unknown block ids                                                          |
+
+### Report additions (optional, additive)
+
+- `inputDocument`: input type, stated metadata, fetch source, extraction location and versions, file fingerprint and its verification level (`SERVER_VERIFIED`, `CLIENT_REPORTED`, `NOT_AVAILABLE`), text fingerprints, corrected and low-confidence block counts, warnings, coverage (pages, selected and total blocks and characters, pages in scope, claims without a location) and a plain scope notice.
+- `claims[].inputRegions`: where the claim appears (block, page, box, block and document offsets, method, `corrected`, `lowConfidenceOcr`). This is provenance of the input, not evidence.
+- `claims[].uncertaintyReasons` may contain `INPUT_EXTRACTION_UNCERTAIN`: the claim's wording comes from (or could not be located in) uncorrected low-confidence OCR text, so no definitive verdict is given.

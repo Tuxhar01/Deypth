@@ -1,0 +1,13 @@
+{
+  "generatedAt": "2026-12-07T03:36:22.265Z",
+  "node": "v22.17.0",
+  "htmlBytes": 2095387,
+  "runs": 5,
+  "latencyMs": [1262, 1040, 995, 1029, 913],
+  "normalizedChars": 199922,
+  "truncatedAtLimit": true,
+  "baselineRssMb": 97.8,
+  "peakRssMb": 277.7,
+  "peakIncreaseMb": 179.9,
+  "note": "Baseline includes the tsx loader. Production runs compiled code under Next.js; the increase, not the absolute value, is the relevant number against the 512 MB instance."
+}

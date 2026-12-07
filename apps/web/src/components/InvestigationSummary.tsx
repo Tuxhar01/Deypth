@@ -3,6 +3,7 @@
 import { CITATION_ROLE_META, citationStanceLabel } from '../lib/citation-roles';
 import React, { useState } from 'react';
 import type { InvestigationResponse } from '../lib/api-types';
+import { claimRegionLabel, inputDocumentLines } from '../lib/input-document-format';
 import {
   INVESTIGATION_STATUS_META,
   FACTUAL_STATUS_META,
@@ -126,6 +127,15 @@ export function formatInvestigationSummaryText(response: InvestigationResponse):
       ? 'Investigation Completeness: Incomplete (findings reflect only the evidence that could be evaluated)'
       : '',
     ...(response.technicalNotices ?? []).map((n) => `Technical Notice (${n.code}): ${n.message}`),
+    ...(response.inputDocument
+      ? inputDocumentLines(response.inputDocument).map(
+          (l) => `Submitted Document ${l.label}: ${l.value}`,
+        )
+      : []),
+    ...response.claims.flatMap((c, idx) => {
+      const where = claimRegionLabel(c);
+      return where ? [`Claim #${idx + 1} Location in Submitted Document: ${where}`] : [];
+    }),
   ]
     .filter(Boolean)
     .join('\n');
@@ -286,6 +296,32 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
           </div>
         )}
       </div>
+
+      {response.inputDocument && (
+        <section aria-labelledby="input-document-heading" className="executive-summary-card">
+          <h3 id="input-document-heading" className="section-title">
+            Submitted document
+          </h3>
+          <dl>
+            {inputDocumentLines(response.inputDocument).map((l) => (
+              <React.Fragment key={l.label}>
+                <dt>{l.label}</dt>
+                <dd style={{ overflowWrap: 'anywhere' }}>{l.value}</dd>
+              </React.Fragment>
+            ))}
+          </dl>
+          {response.inputDocument.warnings.length > 0 && (
+            <ul aria-label="Extraction warnings">
+              {response.inputDocument.warnings.slice(0, 10).map((w, i) => (
+                <li key={`${w.code}-${i}`}>
+                  {w.page ? `Page ${w.page}: ` : ''}
+                  {w.message}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       {/* Main 2-Column Responsive Workspace Grid */}
       <div className="workspace-results-grid">

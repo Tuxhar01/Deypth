@@ -12,6 +12,12 @@ import {
 import type { StageExecutionRecord } from '@ghostwriter/core';
 import { persistLegacyTokenReport } from './report-store';
 import {
+  applyInputExtractionPolicy,
+  attachInputDocument,
+  mapClaimRegions,
+  type PreparedDocument,
+} from './ingestion-service';
+import {
   classifyProviderFailure,
   createSearchProvider,
   DEFAULT_PRODUCTION_BUDGET_CONFIG,
@@ -891,6 +897,11 @@ export interface InvestigationAttemptInput {
   /** Overrides the service deadline, for example to respect a job deadline. */
   deadlineMs?: number;
   onStageEvent?: (record: StageExecutionRecord) => void;
+  /**
+   * The submitted document whose selected scope is the investigation text. Claims are mapped
+   * back to document regions and the input extraction policy is applied before formatting.
+   */
+  inputDocument?: PreparedDocument;
 }
 
 export type InvestigationAttemptResult =
@@ -1036,7 +1047,13 @@ export async function runInvestigationAttempt(
       );
     }
 
-    const response = formatFrontendResponse({
+    let regions: ReturnType<typeof mapClaimRegions> | undefined;
+    if (input.inputDocument) {
+      regions = mapClaimRegions(input.inputDocument, result.report.claims);
+      applyInputExtractionPolicy(result, regions, input.inputDocument);
+    }
+
+    let response = formatFrontendResponse({
       requestId,
       submittedText: text,
       durationMs,
@@ -1044,6 +1061,9 @@ export async function runInvestigationAttempt(
       modelProvenance,
       accessToken: reportAccessToken,
     });
+    if (input.inputDocument && regions) {
+      response = attachInputDocument(response, input.inputDocument, regions);
+    }
 
     console.log(
       JSON.stringify({

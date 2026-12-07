@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import type { InvestigationResponse } from '../lib/api-types';
+import { IngestionPanel, type IngestionSubmitResult } from './IngestionPanel';
 import { InvestigationSummary } from './InvestigationSummary';
 
 interface AccountState {
@@ -73,12 +74,10 @@ function stageLine(job: JobItem): string {
 export function WorkspaceClient() {
   const [account, setAccount] = useState<AccountState | null>(null);
   const [items, setItems] = useState<JobItem[]>([]);
-  const [text, setText] = useState('');
   const [message, setMessage] = useState<string | null>(null);
   const [report, setReport] = useState<InvestigationResponse | null>(null);
   const [shareLink, setShareLink] = useState<string | null>(null);
   const [details, setDetails] = useState<Record<string, JobItem>>({});
-  const draftKey = useRef<string | null>(null);
 
   const loadAccount = useCallback(async () => {
     const res = await api<AccountState>('/api/account');
@@ -134,25 +133,21 @@ export function WorkspaceClient() {
     await loadAccount();
   };
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!text.trim()) return;
-    // One key per draft, so a retried submit of the same draft cannot create a second job.
-    draftKey.current ??= crypto.randomUUID();
+  // One Idempotency-Key per draft (kept by the panel), so a retried submit of the same draft
+  // cannot create a second job.
+  const submit = async (body: unknown, idempotencyKey: string): Promise<IngestionSubmitResult> => {
     const res = await api<{ error?: string; message?: string }>('/api/workspace/investigations', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': draftKey.current },
-      body: JSON.stringify({ text }),
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
+      body: JSON.stringify(body),
     });
     if (res.status === 202 || res.status === 200) {
-      setText('');
-      draftKey.current = null;
       setMessage('Queued. Progress updates below.');
       await loadItems();
       await loadAccount();
-    } else {
-      setMessage(res.body?.message ?? 'The investigation could not be queued.');
+      return { ok: true };
     }
+    return { ok: false, message: res.body?.message ?? 'The investigation could not be queued.' };
   };
 
   const cancel = async (id: string) => {
@@ -264,23 +259,7 @@ export function WorkspaceClient() {
         your text is sent to the same AI and search providers as public demo runs.
       </p>
 
-      <form onSubmit={(e) => void submit(e)}>
-        <label htmlFor="workspace-text">Statement to investigate</label>
-        <textarea
-          id="workspace-text"
-          value={text}
-          maxLength={5000}
-          rows={4}
-          onChange={(e) => {
-            setText(e.target.value);
-            draftKey.current = null;
-          }}
-          style={{ width: '100%' }}
-        />
-        <button type="submit" className="btn">
-          Queue investigation
-        </button>
-      </form>
+      <IngestionPanel submit={submit} />
       {message && <p role="status">{message}</p>}
 
       <h2>Your investigations</h2>

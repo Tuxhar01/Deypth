@@ -177,6 +177,11 @@ export function validateUrlForSsrf(urlString: string): UrlValidationResult {
     };
   }
 
+  // Embedded credentials (https://user:pass@host) are never forwarded or accepted.
+  if (parsed.username || parsed.password) {
+    return { isSafe: false, reason: 'URLs containing embedded credentials are prohibited.' };
+  }
+
   const rawHostname = parsed.hostname;
   const hostname = rawHostname.replace(/^\[|\]$/g, '').toLowerCase();
 

@@ -151,3 +151,14 @@ pnpm investigate "The James Webb Space Telescope launched on December 25, 2021"
 > ```
 >
 > Relational integrity guarantees must be verified against real PostgreSQL prior to production deployment.
+
+---
+
+## 8. Phase 7: document inputs
+
+The pipeline itself is unchanged. Phase 7 changes only what text reaches it and what happens to the result before formatting:
+
+- **Input.** For a document submission, `rawContent` is the investigation scope: the user-selected blocks of a verified `NormalizedDocument`, joined by a blank line, at most 5,000 characters. Plain text submissions are unchanged.
+- **Claim locations.** Claim extraction already locates each claim's quote verbatim in the input (`claim.span`). `mapClaimRegions` (web layer) maps that span through the scope's segment map to blocks, pages and boxes.
+- **Input extraction policy.** `applyInputExtractionPolicy` runs on the pipeline result before `formatFrontendResponse`. Claims that overlap, or cannot be located in, uncorrected low-confidence OCR text lose a definitive verdict (`UNVERIFIABLE`, `INPUT_EXTRACTION_UNCERTAIN`), and their deciding citation roles become `ELIGIBLE_NOT_DECISIVE`. The status is then derived as usual. The policy never adds a conclusion and does not touch `policy/evidence-policy.ts`.
+- **No new external calls.** Extraction, URL preview and region mapping make no model or search request and use no investigation budget. The URL preview's fetch goes through `SafeContentFetchProvider` with its own 15-second deadline and the request's `AbortSignal`.

@@ -115,14 +115,20 @@ The local server was started with `pnpm dev:testdb`: `next dev` on port 3000, wi
 - **Allowlist.** Enforced at user creation, tested through Better Auth's own user-creation path: an unlisted email is rejected and a listed one is created. With the allowlist check disabled, that test fails.
 - **Session cookies.** Signed, forged, wrongly signed, expired and revoked session cookies were tested against Better Auth (`auth-session` suite, also on real PostgreSQL).
 
-**Pending owner verification (interactive):**
+**Owner verification (interactive): completed.**
 
-1. Run `pnpm dev:testdb` and open `http://localhost:3000/workspace`.
-2. Sign in with GitHub using the allowlisted account.
-3. Confirm you land back on `/workspace` signed in, and that a `deypth.session_token` cookie exists (HttpOnly; no `Secure` flag on localhost).
-4. Sign out, then confirm that `/api/account` reports `signedIn: false`.
-5. Optionally, sign in with a GitHub account whose email is not allowlisted, and confirm sign-in fails.
-6. Do not queue an investigation unless you intend live AI and search calls.
+The owner ran the interactive check on localhost against the Neon test branch (`pnpm dev:testdb`) after commit `ff97a10` and reported these results:
+
+| Check                                        | Result                                                 |
+| -------------------------------------------- | ------------------------------------------------------ |
+| GitHub OAuth sign-in                         | Passed                                                 |
+| Account recognition and allowlist acceptance | Passed                                                 |
+| Session persists after a page refresh        | Passed                                                 |
+| Sign-out                                     | Passed                                                 |
+| Reauthentication after sign-out              | Passed                                                 |
+| `/api/account` after sign-out                | Passed: `signedIn: false`, `user: null`, `usage: null` |
+
+These results are the owner's report of a manual run; no log or recording of that session is stored in the repository. Sign-in with a non-allowlisted GitHub account was not part of the reported run; that path remains covered by the automated allowlist test above. No investigation was queued, so no live AI or search call was made.
 
 ## 5. Tenant isolation and security
 
@@ -182,7 +188,7 @@ Migration 007 adds `investigations.saved_at`.
 
 ## 9. Required manual owner actions
 
-1. Complete the interactive GitHub sign-in on localhost (§4).
+1. ~~Complete the interactive GitHub sign-in on localhost (§4).~~ Done; results in §4.
 2. Confirm the GitHub OAuth app's production callback is `https://<service>.onrender.com/api/auth/callback/github`.
 3. When deployment is approved, enter the Render variables (§10) with a production-only `BETTER_AUTH_SECRET`.
 4. Optional: move the Render service to the Ohio region to sit next to Neon (us-east-2). This means creating a new service.
@@ -213,7 +219,7 @@ Migration 007 adds `investigations.saved_at`.
 
 **Blockers:**
 
-- Interactive OAuth sign-in verification (owner).
+- ~~Interactive OAuth sign-in verification (owner).~~ Completed by the owner (§4).
 - Deployment approval.
 - Phase 5B evidence-quality blockers (`docs/release-blockers.md`).
 - Render-to-Neon cross-region latency has not been measured.

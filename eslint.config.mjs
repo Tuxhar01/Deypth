@@ -11,6 +11,8 @@ export default tseslint.config(
       '**/build/**',
       '**/coverage/**',
       '**/*.d.ts',
+      // Third-party browser assets copied from node_modules at build time.
+      'apps/web/public/vendor/**',
     ],
   },
   js.configs.recommended,

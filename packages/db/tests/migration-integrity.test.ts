@@ -107,10 +107,11 @@ describe('Migration integrity', () => {
     expect(applied[0]!.checksum).toBe(computeMigrationChecksum('CREATE TABLE t1 (id INT);'));
   });
 
-  it('rollback scripts undo 007 to 004 in reverse order', async () => {
+  it('rollback scripts undo 008 to 004 in reverse order', async () => {
     await ctx.runner.runMigrations();
     const rollbackDir = path.join(__dirname, '../src/migrations/rollback');
     for (const file of [
+      '008_submitted_documents.down.sql',
       '007_saved_investigations.down.sql',
       '006_jobs_and_sharing.down.sql',
       '005_report_fidelity.down.sql',

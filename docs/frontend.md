@@ -187,3 +187,11 @@ pnpm build
 4. **Deterministic Integrity**: The frontend never invents or renders citations client-side. Only quotes validated with `EXACT_MATCH_VERIFIED` or `NORMALIZED_MATCH_VERIFIED` by the backend are displayed.
 5. **Reduced-Motion Preference**: Supports `prefers-reduced-motion: reduce` across all animated components, disabling transitions and GPU rotations.
 6. **Zero Client Secrets**: No API keys are exposed to the client bundle.
+
+## 9. Phase 7: document input in the workspace
+
+- **`IngestionPanel`** (`apps/web/src/components/IngestionPanel.tsx`) replaces the workspace text box with tabs for Text, Web page, PDF and Screenshot or image. Files can be picked, dropped or pasted (images). It has no visual redesign; Phase 12 owns styling.
+- **Lazy loading.** `apps/web/src/lib/browser-extraction.ts` imports `pdfjs-dist` and `tesseract.js` only when a file is chosen, and starts the OCR worker only when a page or image needs OCR. Workers, WebAssembly cores and the English model load from `/vendor`, which `scripts/copy-vendor-assets.mjs` fills from `node_modules` before `next build` and `next dev`. `public/vendor` is git-ignored.
+- **Review before investigation.** Blocks show page, kind, method and OCR confidence; low-confidence words are highlighted with `<mark>`. Blocks can be selected and corrected, with the extracted text shown beside a correction. A counter shows the selection against 5,000 characters, and a confirmation checkbox is required. Failures offer manual text entry.
+- **Report.** `InvestigationSummary` shows a "Submitted document" section, and `ClaimAssessmentCard` shows each claim's location and any `INPUT_EXTRACTION_UNCERTAIN` note. The UI and the clipboard text share `lib/input-document-format.ts`.
+- **Accessibility.** Tablist semantics, labelled inputs, `role="status"` with `aria-live` for progress, `role="alert"` for errors, native `<progress>`, keyboard operation throughout.

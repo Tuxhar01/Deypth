@@ -12,9 +12,16 @@ import {
   RetrievalCoverageSchema,
   type PerClaimComparisonMetrics,
 } from '@ghostwriter/core';
+import {
+  InputKindSchema,
+  InputRegionSchema,
+  VerificationLevelSchema,
+} from '@ghostwriter/ingestion';
 
 export const MAX_INPUT_TEXT_LENGTH = 5000;
 export const MAX_RAW_BODY_BYTES = 32 * 1024; // 32 KB raw request body limit
+/** Workspace submissions that carry a normalized document (up to 200,000 characters plus layout). */
+export const MAX_INGESTION_BODY_BYTES = 2 * 1024 * 1024;
 
 /**
  * Incoming request schema for POST /api/investigations
@@ -95,6 +102,58 @@ export const FrontendVerifiedCitationSchema = z.object({
 export type FrontendVerifiedCitation = z.infer<typeof FrontendVerifiedCitationSchema>;
 
 /**
+ * Summary of a submitted document (URL, PDF, image or text) and the part of it investigated.
+ * Distinguishes server-verified facts (URL fetches) from client-reported ones (files parsed in
+ * the browser, which the server never received).
+ */
+export const InputDocumentSummarySchema = z.object({
+  documentId: z.string().uuid(),
+  kind: InputKindSchema,
+  title: z.string().optional(),
+  author: z.string().optional(),
+  publishedAt: z.string().optional(),
+  siteName: z.string().optional(),
+  filename: z.string().optional(),
+  requestedUrl: z.string().optional(),
+  finalUrl: z.string().optional(),
+  canonicalUrlDeclared: z.string().optional(),
+  retrievedAt: z.string().optional(),
+  extraction: z.object({
+    location: z.enum(['SERVER', 'CLIENT']),
+    method: z.string(),
+    extractorVersion: z.string(),
+    methodsUsed: z.array(z.string()),
+  }),
+  artifactSha256: z.string().optional(),
+  artifactVerification: VerificationLevelSchema,
+  metadataVerification: VerificationLevelSchema,
+  textSha256: z.string(),
+  extractedTextSha256: z.string(),
+  correctedBlockCount: z.number().int().nonnegative(),
+  lowConfidenceOcrBlockCount: z.number().int().nonnegative(),
+  warnings: z.array(
+    z.object({ code: z.string(), message: z.string(), page: z.number().optional() }),
+  ),
+  coverage: z.object({
+    totalPages: z.number().int().nonnegative().optional(),
+    processedPages: z.number().int().nonnegative().optional(),
+    ocrPages: z.number().int().nonnegative().optional(),
+    pagesNotProcessed: z.array(z.number().int()).optional(),
+    extractionTruncated: z.boolean(),
+    totalChars: z.number().int().nonnegative(),
+    selectedChars: z.number().int().nonnegative(),
+    totalBlocks: z.number().int().nonnegative(),
+    selectedBlocks: z.number().int().nonnegative(),
+    pagesInScope: z.array(z.number().int()),
+    /** Claims whose wording could not be located in the scope text. */
+    claimsWithoutRegion: z.number().int().nonnegative(),
+  }),
+  /** Plain statement of what was and was not checked. */
+  scopeNotice: z.string(),
+});
+export type InputDocumentSummary = z.infer<typeof InputDocumentSummarySchema>;
+
+/**
  * Frontend-safe claim assessment.
  */
 export const FrontendClaimResultSchema = z.object({
@@ -106,6 +165,11 @@ export const FrontendClaimResultSchema = z.object({
   /** Why this claim has no definitive conclusion. Belongs to this claim only. */
   uncertaintyReasons: z.array(ClaimUncertaintyReasonSchema).optional(),
   hasEvaluatedEvidence: z.boolean().optional(),
+  /**
+   * Where the claim appears in the submitted document (page, block, box). Provenance of the
+   * input only: a document stating a claim is not evidence that the claim is true.
+   */
+  inputRegions: z.array(InputRegionSchema).max(50).optional(),
 });
 
 export type FrontendClaimResult = z.infer<typeof FrontendClaimResultSchema>;
@@ -231,6 +295,8 @@ export const InvestigationResponseSchema = z.object({
   demoProvenanceType: DemonstrationProvenanceTypeSchema.optional(),
   provenance: z.string().optional(),
   demoDisclaimer: z.string().optional(),
+  /** The submitted document and investigation scope (workspace ingestion only). Additive. */
+  inputDocument: InputDocumentSummarySchema.optional(),
 });
 
 export type InvestigationResponse = z.infer<typeof InvestigationResponseSchema>;

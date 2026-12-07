@@ -171,3 +171,29 @@ flowchart LR
 - **Jobs without a worker process.** Request-driven drains, compare-and-set claims, 30-second leases with 10-second heartbeats, fencing tokens, crash recovery and conservative dispatch accounting (`docs/deployment.md` P6.2).
 - **Identity.** Better Auth with OAuth and database sessions (`docs/security.md` §2). The owner id comes only from the session.
 - **Unchanged.** Pipeline stages, evidence policy, deadline envelope, budgets and the report contract (`schemaVersion` 2.0.0). The new report fields are storage-side only.
+
+## Phase 7 additions: multi-format ingestion
+
+```mermaid
+flowchart LR
+  T[Text] --> SUB
+  U[URL] -- POST /api/workspace/ingest/url --> F[SafeContentFetchProvider.fetchRawDocument]
+  F --> RD[linkedom + Readability] --> ND1[NormalizedDocument + attestation]
+  P[PDF] -- browser --> PJ[PDF.js text layer, OCR fallback] --> ND2[NormalizedDocument]
+  I[Image] -- browser --> TS[Tesseract.js] --> ND2
+  ND1 --> REV[Review: select, correct, confirm]
+  ND2 --> REV
+  REV --> SUB[POST /api/workspace/investigations]
+  SUB --> V[verifyNormalizedDocument + attestation + scope]
+  V -- one transaction --> DB[(investigation_jobs, submitted_documents)]
+  DB --> RUN[runInvestigationAttempt: scope text into the unchanged pipeline]
+  RUN --> MAP[mapClaimRegions + input extraction policy]
+  MAP --> REP[report with inputDocument and inputRegions]
+```
+
+- **One contract.** `@ghostwriter/ingestion` defines `NormalizedDocument`: blocks with stable ids, pages, reading order, UTF-16 offsets, boxes, method and OCR confidence, plus warnings, coverage, confirmation and provenance (with the original text kept on correction). Every format produces it, and the server re-verifies it.
+- **Where extraction runs.** URLs run on the server, because only the server may fetch. PDFs and images run in the browser, so files are never uploaded and OCR uses no server memory. The library code is shared, with PDF.js and Tesseract injected.
+- **Pipeline unchanged.** The investigated text is the selected blocks joined by a blank line, at most 5,000 characters. Pipeline stages, evidence policy, deadline envelope and budgets are unchanged. Extraction and previews make no model or search call.
+- **After the pipeline.** Claim spans are mapped back to blocks (`inputRegions`). The input extraction policy then withholds definitive verdicts that rest on uncorrected low-confidence OCR text (`INPUT_EXTRACTION_UNCERTAIN`). It runs before the report is formatted, so the derived status, the stored report, the UI and the clipboard agree.
+- **Additive contract.** `inputDocument`, `inputRegions` and the new uncertainty code are optional additions. `schemaVersion` stays 2.0.0. `PIPELINE_BEHAVIOR_VERSION` is `pipeline-2026.12.06-phase7`.
+- Details: `docs/phase-7-acceptance-report.md`.

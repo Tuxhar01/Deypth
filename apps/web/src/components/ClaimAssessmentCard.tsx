@@ -2,6 +2,7 @@
 
 import React from 'react';
 import type { FrontendClaimResult } from '../lib/api-types';
+import { claimRegionLabel } from '../lib/input-document-format';
 import { FACTUAL_STATUS_META, FRAMING_STATUS_META } from '../lib/status-labels';
 
 export interface ClaimAssessmentCardProps {
@@ -48,6 +49,11 @@ export function ClaimAssessmentCard({ claim, index }: ClaimAssessmentCardProps) 
             description:
               'Candidate comparisons were skipped due to budget preservation before evidence could be evaluated.',
           };
+
+  const inputLocation = claimRegionLabel(claim);
+  const extractionUncertain = claim.uncertaintyReasons?.find(
+    (r) => r.code === 'INPUT_EXTRACTION_UNCERTAIN',
+  );
 
   const factualDescription =
     claim.hasEvaluatedEvidence === false
@@ -117,6 +123,20 @@ export function ClaimAssessmentCard({ claim, index }: ClaimAssessmentCardProps) 
           </p>
         </div>
       </div>
+
+      {inputLocation && (
+        <p className="assessment-explanation">
+          <strong>Location in submitted document:</strong> {inputLocation}. This shows where the
+          claim was read from; it is not evidence that the claim is true.
+        </p>
+      )}
+
+      {extractionUncertain && (
+        <div className="claim-context-notes-box" role="note">
+          <span className="context-notes-label">Input text uncertainty:</span>
+          <p className="context-notes-text">{extractionUncertain.message}</p>
+        </div>
+      )}
 
       {claim.contextNotes && (
         <div className="claim-context-notes-box">

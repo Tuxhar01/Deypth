@@ -8,6 +8,8 @@ build/
 .next/
 out/
 *.tsbuildinfo
+# Copied from node_modules by apps/web/scripts/copy-vendor-assets.mjs
+apps/web/public/vendor/
 
 
 # Environment files

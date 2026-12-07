@@ -63,6 +63,12 @@ export const ClaimUncertaintyCodeSchema = z.enum([
   'EVIDENCE_TANGENTIAL',
   'AMBIGUOUS_CLAIM',
   'TEMPORAL_UNCERTAINTY',
+  /**
+   * The claim's wording comes from submitted-document text recognized with low OCR confidence
+   * that the user did not correct. Evidence was evaluated against the recognized wording, which
+   * may differ from the original, so no definitive conclusion is drawn.
+   */
+  'INPUT_EXTRACTION_UNCERTAIN',
 ]);
 export type ClaimUncertaintyCode = z.infer<typeof ClaimUncertaintyCodeSchema>;
 

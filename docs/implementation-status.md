@@ -133,3 +133,21 @@ Release cut: post-5B foundation for the V1 Workspace module (private saved inves
 | Privacy                      | Implemented: deletion cascades, account deletion, retention purge, redacted logs               |
 | Production enablement        | Database migrated (schema only); Render variables and deployment pending owner approval        |
 | Real-PostgreSQL test run     | Passed on the Neon test branch (see `docs/phase-6-acceptance-report.md`)                       |
+
+## Phase 7: multi-format ingestion
+
+Release cut: the V1 Investigate module's input formats (text, URLs, PDFs, screenshots) for the December 12 feature freeze. Local only, not deployed. Details: `docs/phase-7-acceptance-report.md`.
+
+| Area                      | Status                                                                                                   |
+| ------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Ingestion contract        | Implemented: `@ghostwriter/ingestion`, `NormalizedDocument`, server re-verification                      |
+| URL ingestion             | Implemented: safe fetch (https only), bounded decoding, Readability, owner-bound attestation             |
+| PDF ingestion             | Implemented in the browser: PDF.js text layer, two-column order, page selection, OCR fallback (10 pages) |
+| Image ingestion (OCR)     | Implemented in the browser: Tesseract.js 7, local assets, confidence, boxes, cancellation                |
+| Review UI                 | Implemented: tabs, drag and drop, paste, progress, cancel, selection, correction, confirmation           |
+| Claim-to-document mapping | Implemented: `inputRegions` in API, UI and clipboard                                                     |
+| OCR uncertainty policy    | Implemented: `INPUT_EXTRACTION_UNCERTAIN`, fails closed                                                  |
+| Persistence               | Migration 008 (`submitted_documents`); no raw binaries stored. Applied on the test branch only           |
+| Evaluation                | Synthetic corpus, 21 cases (`docs/evaluation/ingestion-eval-results.json`); no real-world labelled set   |
+| Browser verification      | Pending: not yet exercised in a real browser                                                             |
+| Production enablement     | Pending: migration 008 and deployment need owner approval                                                |

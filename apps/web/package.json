@@ -4,8 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "vendor-assets": "node scripts/copy-vendor-assets.mjs",
+    "dev": "node scripts/copy-vendor-assets.mjs && next dev",
+    "build": "node scripts/copy-vendor-assets.mjs && next build",
     "start": "next start -H 0.0.0.0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
@@ -13,14 +14,18 @@
   "dependencies": {
     "@ghostwriter/core": "workspace:*",
     "@ghostwriter/db": "workspace:*",
+    "@ghostwriter/ingestion": "workspace:*",
     "@ghostwriter/pipeline": "workspace:*",
     "@ghostwriter/providers": "workspace:*",
     "@ghostwriter/verification": "workspace:*",
+    "@tesseract.js-data/eng": "1.0.0",
     "better-auth": "1.7.29",
     "next": "^15.2.0",
+    "pdfjs-dist": "6.5.438",
     "pg": "^8.23.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "tesseract.js": "7.0.0",
     "zod": "^3.24.2"
   },
   "devDependencies": {

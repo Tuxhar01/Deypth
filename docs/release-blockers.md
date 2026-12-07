@@ -56,3 +56,15 @@ The evaluation labels in `docs/evaluation-owner-review-v2.md` have not been revi
 
 - A persisted report is a faithful copy of what the pipeline produced. Persistence does not re-verify semantics and does not upgrade a provisional result.
 - Private storage is access control, not confidential AI processing. Confidential routing remains disabled. A private investigation still sends its text and derived search queries to the same providers as a public demo run. See `docs/security.md`.
+
+## 7. Phase 7 ingestion: browser verification and real-world extraction quality
+
+- The PDF and OCR paths run in the browser and have been verified only through their Node equivalents and a successful production build. They must be exercised once in a real browser before release.
+- Extraction was evaluated on 21 synthetic fixtures only. There is no labelled set of real scans, photos or complex layouts, so real-world error rates are unknown. A confidently misread word (high OCR confidence, wrong text) is not caught by the low-confidence policy.
+- One URL extraction peaks about 180 MB above the process baseline. It is limited to one at a time per process, but has not been measured on the Render instance next to a running investigation.
+
+## What Phase 7 does not change
+
+- The Phase 5B blockers above are unchanged. Ingestion adds input formats; it does not change evidence policy, qualification or framing.
+- A document is the subject of an investigation, never evidence for its own claims.
+- PDF and image content is what the user's browser reported. The server verifies the document's internal consistency, not its origin.

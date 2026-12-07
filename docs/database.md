@@ -293,6 +293,8 @@ Migrations are plain SQL files in `packages/db/src/migrations/` named `<version>
 | 004     | `004_identity_and_ownership.sql` | `auth_users`, `auth_sessions`, `auth_accounts`, `auth_verifications`; `investigations.owner_id`, `access_mode` |
 | 005     | `005_report_fidelity.sql`        | Claim, source and citation fidelity columns; `investigation_reports`                                           |
 | 006     | `006_jobs_and_sharing.sql`       | `investigation_jobs`, `provider_dispatch_ledger`, `share_tokens`                                               |
+| 007     | `007_saved_investigations.sql`   | `investigations.saved_at` (retention, section 9)                                                               |
+| 008     | `008_submitted_documents.sql`    | `submitted_documents` (Phase 7 ingestion, section 11)                                                          |
 
 ### 5.1 Runner rules (`packages/db/src/migrations/runner.ts`)
 
@@ -319,15 +321,15 @@ Migrations are not run on application start. Render's free tier has no pre-deplo
 
 ### 5.3 Rollback
 
-Forward fixes are the normal path. For emergencies, `packages/db/src/migrations/rollback/` holds down scripts for 004 to 007. The runner never executes them.
+Forward fixes are the normal path. For emergencies, `packages/db/src/migrations/rollback/` holds down scripts for 004 to 008. The runner never executes them.
 
 1. Take a backup first: a Neon branch or manual snapshot, or `pg_dump` over the direct connection.
-2. Run the scripts in reverse order (007, 006, 005, then 004) with `psql` over the direct connection.
+2. Run the scripts in reverse order (008, 007, 006, 005, then 004) with `psql` over the direct connection.
 3. Deploy a build whose migration set matches what remains, or the runner will refuse with `UNKNOWN_APPLIED_VERSION`.
 
-The down scripts destroy data. Rolling back 007 removes every saved flag, so every owned investigation becomes subject to the unsaved retention period. Rolling back 006 drops jobs, the dispatch ledger and shares. Rolling back 005 drops every stored report, which cannot be rebuilt. Rolling back 004 deletes every owned investigation, users and sessions. Owned investigations are deleted rather than converted to ownerless rows, so private data never becomes reachable through the legacy token path.
+The down scripts destroy data. Rolling back 008 drops every stored submitted document (the investigations and reports stay). Rolling back 007 removes every saved flag, so every owned investigation becomes subject to the unsaved retention period. Rolling back 006 drops jobs, the dispatch ledger and shares. Rolling back 005 drops every stored report, which cannot be rebuilt. Rolling back 004 deletes every owned investigation, users and sessions. Owned investigations are deleted rather than converted to ownerless rows, so private data never becomes reachable through the legacy token path.
 
-The rollback scripts are exercised against the emulator (`migration-integrity.test.ts`) and, with `TEST_DATABASE_URL`, against real PostgreSQL including re-applying 004 to 007 (`postgres-integration.test.ts`).
+The rollback scripts are exercised against the emulator (`migration-integrity.test.ts`) and, with `TEST_DATABASE_URL`, against real PostgreSQL including re-applying 004 to 008 (`postgres-integration.test.ts`).
 
 ## 6. Identity and ownership (migration 004)
 
@@ -392,3 +394,23 @@ Only `SHA-256(token)` is stored. `expires_at` is required and must be after `cre
 - **Emulator (default).** `pg-mem` runs all migrations and repository, job, workspace, fidelity and authentication tests with no network. `@ghostwriter/db/testing` exports the factories. pg-mem cannot model concurrent transactions, correlated subqueries or some catalog functions, so a few behaviours are tested only against real PostgreSQL.
 - **Real PostgreSQL (acceptance).** `pnpm test:real-postgres` runs the acceptance suites against `TEST_DATABASE_URL` with `DB_ACCEPTANCE=real`: `postgres-integration`, `jobs`, `workspace` (db) and `persistence-fidelity`, `workspace-api`, `auth-session`, `api-routes`, `investigation-retrieval` (web). The runner refuses a test URL whose endpoint matches production and removes every production database variable from the child environment. Each worker uses one throwaway schema (`phase6_acc_<pid>`), migrated once and truncated before every test; tests that roll migrations back use their own fresh schema. All acceptance schemas are dropped at the end. Last full run (December 6, 2026, Neon PostgreSQL 18.7 test branch): 96 tests across 8 files; 95 passed and one lease-takeover test failed on a timing race in the test itself (a concurrent heartbeat). After making the takeover deterministic it passed on the emulator and on the test branch. See `docs/phase-6-acceptance-report.md`.
 - The legacy `createTestDatabase()` helper still uses `DATABASE_URL` when it is a PostgreSQL URL. Do not run the suite with `DATABASE_URL` pointing at a database with real data.
+
+## 11. Submitted documents (migration 008)
+
+`submitted_documents` holds one row per owned investigation that was created from a URL, PDF or image. Text submissions, including the `{ ingestion: { kind: "TEXT" } }` shape, create no row. The row is written in the same transaction as the job.
+
+| Column                                 | Content                                                                                                                                |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `investigation_id` (PK), `owner_id`    | Composite foreign key to `investigations(id, owner_id)` (cascade); `owner_id` to `auth_users` (cascade)                                |
+| `input_kind`, `schema_version`         | `TEXT`, `URL`, `PDF` or `IMAGE`; the `NormalizedDocument` schema version (1)                                                           |
+| `document` (JSONB)                     | Every block with page, box, offsets, method, OCR confidence, original and corrected text; warnings, coverage, confirmation, provenance |
+| `scope` (JSONB)                        | Selected block ids, the investigated text and the segment map from scope offsets to blocks                                             |
+| `text_sha256`, `extracted_text_sha256` | Fingerprints of the corrected and the as-extracted text                                                                                |
+| `artifact_verification`                | `SERVER_VERIFIED` (URL), `CLIENT_REPORTED` (PDF, image) or `NOT_AVAILABLE`                                                             |
+| `corrected_block_count`, `created_at`  |                                                                                                                                        |
+
+CHECK constraints restrict the kind and verification values and the hash lengths. `chk_submitted_documents_client_files` guarantees that a PDF or image row is never `SERVER_VERIFIED`, because the server never receives those files.
+
+Raw binaries are never stored: PDFs and images are parsed in the browser, and URL rows hold the extracted text and metadata, not the HTML. A stored document therefore cannot be re-extracted, and the server cannot prove which file a PDF or image document came from. Deleting the investigation or the account removes the row.
+
+`ingestion-workspace.test.ts` (web) is part of the real-PostgreSQL acceptance list. It covers submission, owner scoping, the deletion cascade and the absence of binary columns.
