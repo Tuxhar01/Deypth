@@ -28,8 +28,12 @@ export interface IngestionSubmitResult {
 }
 
 interface Props {
-  /** Sends a workspace submission body; returns whether it was queued. */
+  /** Sends a workspace submission body; returns whether it was queued (or accepted). */
   submit: (body: unknown, idempotencyKey: string) => Promise<IngestionSubmitResult>;
+  /** Element id prefix, so several panels can share a page (Compare slots). */
+  idPrefix?: string;
+  heading?: string;
+  submitLabel?: string;
 }
 
 function scopeChars(doc: NormalizedDocument, selected: Set<string>): number {
@@ -62,7 +66,26 @@ function BlockText({ block }: { block: TextBlock }) {
   return <span>{parts}</span>;
 }
 
-export function IngestionPanel({ submit }: Props) {
+export function IngestionPanel({
+  submit,
+  idPrefix = 'ingest',
+  heading = 'New investigation',
+  submitLabel = 'Queue investigation',
+}: Props) {
+  // The default prefix keeps the original element ids.
+  const legacy = idPrefix === 'ingest';
+  const ids = {
+    prefix: idPrefix,
+    heading: `${idPrefix}-heading`,
+    url: `${idPrefix}-url`,
+    file: `${idPrefix}-file`,
+    previewHeading: `${idPrefix}-preview-heading`,
+    pages: `${idPrefix}-pages`,
+    confirm: `${idPrefix}-confirm`,
+    text: legacy ? 'workspace-text' : `${idPrefix}-text`,
+    block: legacy ? 'blk-' : `${idPrefix}-blk-`,
+    edit: legacy ? 'edit-' : `${idPrefix}-edit-`,
+  };
   const [tab, setTab] = useState<Tab>('TEXT');
   const [text, setText] = useState('');
   const [url, setUrl] = useState('');
@@ -287,17 +310,17 @@ export function IngestionPanel({ submit }: Props) {
     : 0;
 
   return (
-    <section aria-labelledby="ingest-heading" onPaste={onPaste}>
-      <h2 id="ingest-heading">New investigation</h2>
+    <section aria-labelledby={ids.heading} onPaste={onPaste}>
+      <h2 id={ids.heading}>{heading}</h2>
       <div role="tablist" aria-label="Input type">
         {TABS.map((t) => (
           <button
             key={t.id}
             type="button"
             role="tab"
-            id={`ingest-tab-${t.id}`}
+            id={`${ids.prefix}-tab-${t.id}`}
             aria-selected={tab === t.id}
-            aria-controls={`ingest-panel-${t.id}`}
+            aria-controls={`${ids.prefix}-panel-${t.id}`}
             className="btn"
             onClick={() => {
               if (tab !== t.id) reset();
@@ -309,12 +332,16 @@ export function IngestionPanel({ submit }: Props) {
         ))}
       </div>
 
-      <div role="tabpanel" id={`ingest-panel-${tab}`} aria-labelledby={`ingest-tab-${tab}`}>
+      <div
+        role="tabpanel"
+        id={`${ids.prefix}-panel-${tab}`}
+        aria-labelledby={`${ids.prefix}-tab-${tab}`}
+      >
         {tab === 'TEXT' && (
           <form onSubmit={(e) => void submitText(e)}>
-            <label htmlFor="workspace-text">Statement or passage to investigate</label>
+            <label htmlFor={ids.text}>Statement or passage to investigate</label>
             <textarea
-              id="workspace-text"
+              id={ids.text}
               value={text}
               maxLength={MAX_SCOPE}
               rows={5}
@@ -329,7 +356,7 @@ export function IngestionPanel({ submit }: Props) {
               paste a screenshot here.
             </p>
             <button type="submit" className="btn" disabled={!text.trim()}>
-              Queue investigation
+              {submitLabel}
             </button>
           </form>
         )}
@@ -341,9 +368,9 @@ export function IngestionPanel({ submit }: Props) {
               void previewUrl();
             }}
           >
-            <label htmlFor="ingest-url">Public https:// address</label>
+            <label htmlFor={ids.url}>Public https:// address</label>
             <input
-              id="ingest-url"
+              id={ids.url}
               type="url"
               inputMode="url"
               value={url}
@@ -380,13 +407,13 @@ export function IngestionPanel({ submit }: Props) {
                 opacity: dragOver ? 1 : 0.85,
               }}
             >
-              <label htmlFor="ingest-file">
+              <label htmlFor={ids.file}>
                 {tab === 'PDF'
                   ? `Choose or drop a PDF (up to ${INGESTION_LIMITS.pdfMaxBytes / 1048576} MB, ${INGESTION_LIMITS.pdfMaxPages} pages per pass, OCR for up to ${INGESTION_LIMITS.ocrMaxPdfPages} scanned pages)`
                   : `Choose, drop or paste a PNG, JPEG or WebP image (up to ${INGESTION_LIMITS.imageMaxBytes / 1048576} MB and ${INGESTION_LIMITS.imageMaxDimension} pixels per side)`}
               </label>
               <input
-                id="ingest-file"
+                id={ids.file}
                 type="file"
                 accept={tab === 'PDF' ? 'application/pdf,.pdf' : 'image/png,image/jpeg,image/webp'}
                 onChange={(e) => void onFiles(e.target.files)}
@@ -440,8 +467,8 @@ export function IngestionPanel({ submit }: Props) {
       )}
 
       {doc && (
-        <section aria-labelledby="ingest-preview-heading">
-          <h3 id="ingest-preview-heading">Review the extracted text</h3>
+        <section aria-labelledby={ids.previewHeading}>
+          <h3 id={ids.previewHeading}>Review the extracted text</h3>
           <DocumentHeader doc={doc} />
           {doc.warnings.length > 0 && (
             <ul aria-label="Extraction warnings">
@@ -471,9 +498,9 @@ export function IngestionPanel({ submit }: Props) {
                 })();
               }}
             >
-              <label htmlFor="ingest-pages">Extract other pages instead (for example 41-80)</label>
+              <label htmlFor={ids.pages}>Extract other pages instead (for example 41-80)</label>
               <input
-                id="ingest-pages"
+                id={ids.pages}
                 value={pageRange}
                 onChange={(e) => setPageRange(e.target.value)}
               />
@@ -500,11 +527,11 @@ export function IngestionPanel({ submit }: Props) {
               <li key={block.id} style={{ marginBottom: '0.75rem' }}>
                 <input
                   type="checkbox"
-                  id={`blk-${block.id}`}
+                  id={`${ids.block}${block.id}`}
                   checked={selected.has(block.id)}
                   onChange={() => toggle(block.id)}
                 />{' '}
-                <label htmlFor={`blk-${block.id}`}>
+                <label htmlFor={`${ids.block}${block.id}`}>
                   {block.page ? `Page ${block.page} · ` : ''}
                   {block.kind.toLowerCase().replace('_', ' ')}
                   {block.method === 'OCR_TESSERACT' && block.ocr
@@ -514,9 +541,9 @@ export function IngestionPanel({ submit }: Props) {
                 </label>
                 {editing?.id === block.id ? (
                   <div>
-                    <label htmlFor={`edit-${block.id}`}>Corrected text</label>
+                    <label htmlFor={`${ids.edit}${block.id}`}>Corrected text</label>
                     <textarea
-                      id={`edit-${block.id}`}
+                      id={`${ids.edit}${block.id}`}
                       value={editing.value}
                       rows={4}
                       style={{ width: '100%' }}
@@ -565,11 +592,11 @@ export function IngestionPanel({ submit }: Props) {
           <p>
             <input
               type="checkbox"
-              id="ingest-confirm"
+              id={ids.confirm}
               checked={confirmed}
               onChange={(e) => setConfirmed(e.target.checked)}
             />{' '}
-            <label htmlFor="ingest-confirm">
+            <label htmlFor={ids.confirm}>
               I reviewed the selected text and it matches the original document.
             </label>
           </p>
@@ -579,7 +606,7 @@ export function IngestionPanel({ submit }: Props) {
             disabled={!confirmed || selected.size === 0 || overLimit}
             onClick={() => void submitDocument()}
           >
-            Queue investigation
+            {submitLabel}
           </button>{' '}
           <button type="button" className="btn" onClick={reset}>
             Discard

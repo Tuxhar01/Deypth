@@ -151,9 +151,10 @@ describe.skipIf(!enabled)('Real PostgreSQL integration', () => {
     expect(Number(left.rows[0]!.n)).toBe(0);
   });
 
-  it('rolls back 009 to 004 and re-applies them', async () => {
+  it('rolls back 010 to 004 and re-applies them', async () => {
     const rollbackDir = path.join(__dirname, '../src/migrations/rollback');
     for (const file of [
+      '010_narrative_compare.down.sql',
       '009_analysis_modules.down.sql',
       '008_submitted_documents.down.sql',
       '007_saved_investigations.down.sql',
@@ -165,6 +166,6 @@ describe.skipIf(!enabled)('Real PostgreSQL integration', () => {
     }
     expect(await ctx.runner.getAppliedVersions()).toEqual(new Set([1, 2, 3]));
     const again = await ctx.runner.runMigrations();
-    expect(again.applied).toHaveLength(6);
+    expect(again.applied).toHaveLength(7);
   });
 });

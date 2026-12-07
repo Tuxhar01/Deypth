@@ -21,3 +21,5 @@ export * from './analysis/contracts';
 export * from './analysis/stable-id';
 export * from './analysis/numerical-insights';
 export * from './analysis/trace';
+export * from './compare/contracts';
+export * from './compare/trace';

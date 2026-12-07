@@ -24,3 +24,14 @@ export * from './passage-selector';
 export * from './analysis/lens';
 export * from './analysis/lineage';
 export * from './analysis/challenge';
+export * from './compare/compare-stage';
+export {
+  claimFeatures,
+  classifyModality,
+  compareScopes,
+  contentTokens,
+  entities as compareEntities,
+} from './compare/features';
+export { generateCandidates, scorePair, CANDIDATE_SCORE_FLOOR } from './compare/alignment';
+export { classifyPair, compareNumbers, relativeStatement } from './compare/relationships';
+export { buildCompareLineage } from './compare/lineage';

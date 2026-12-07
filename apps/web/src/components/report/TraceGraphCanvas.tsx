@@ -22,11 +22,18 @@ const COLUMN: Record<TraceNodeType, number> = {
   PASSAGE: 2,
   SNAPSHOT: 3,
   SOURCE: 4,
+  ALIGNED_GROUP: 2,
+  NARRATIVE_OBSERVATION: 2,
+  LINKED_INVESTIGATION: 3,
 };
 
 const EDGE_COLOR: Record<string, string> = {
   SUPPORTS: '#34d399',
   CONTRADICTS: '#f87171',
+  ALIGNS_WITH: '#34d399',
+  CONFLICTS_WITH: '#f87171',
+  DIFFERS_IN_SCOPE: '#fbbf24',
+  UNRESOLVED_RELATION: '#94a3b8',
   QUALIFIES: '#fbbf24',
   PROVIDES_CONTEXT: '#fbbf24',
   POSSIBLE_SHARED_ORIGIN: '#a78bfa',

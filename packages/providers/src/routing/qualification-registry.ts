@@ -20,6 +20,14 @@ export const PROMPT_VERSIONS = {
    * provider. Hypotheses are labelled MODEL_INFERRED and never become evidence.
    */
   CHALLENGE_HYPOTHESES: 'challenge-hypotheses/v1',
+  /**
+   * Phase 9 Compare: semantic adjudication of a bounded candidate pair of claims from two
+   * submitted documents. Evidence-bearing for the comparison, unqualified, not in the incumbent
+   * baseline and not exercised by the behaviour-contract canary, so it has no fingerprint and no
+   * route may serve it. It runs only through `providerHasQualifiedRoute`, never through a direct
+   * provider. Its output is validated deterministically and labelled MODEL_INFERRED.
+   */
+  COMPARE_ADJUDICATION: 'compare-adjudication/v1',
 } as const;
 
 /**

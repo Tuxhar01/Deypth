@@ -107,10 +107,11 @@ describe('Migration integrity', () => {
     expect(applied[0]!.checksum).toBe(computeMigrationChecksum('CREATE TABLE t1 (id INT);'));
   });
 
-  it('rollback scripts undo 009 to 004 in reverse order', async () => {
+  it('rollback scripts undo 010 to 004 in reverse order', async () => {
     await ctx.runner.runMigrations();
     const rollbackDir = path.join(__dirname, '../src/migrations/rollback');
     for (const file of [
+      '010_narrative_compare.down.sql',
       '009_analysis_modules.down.sql',
       '008_submitted_documents.down.sql',
       '007_saved_investigations.down.sql',
@@ -132,6 +133,56 @@ describe('Migration integrity', () => {
     expect(names.has('investigation_reports')).toBe(false);
     // Re-applying after rollback is covered against real PostgreSQL in
     // postgres-integration.test.ts. pg-mem keeps dropped index names and cannot re-create them.
+  });
+
+  it('the 010 rollback removes comparisons, their verifications and those verifications’ Challenges', async () => {
+    await ctx.runner.runMigrations();
+    const ids = {
+      comparison: '10000000-0000-4000-8000-000000000001',
+      verification: '10000000-0000-4000-8000-000000000002',
+      challenge: '10000000-0000-4000-8000-000000000003',
+      unrelated: '10000000-0000-4000-8000-000000000004',
+    };
+    const q = (sql: string, params: unknown[] = []) => ctx.client.query(sql, params);
+    await q(`INSERT INTO auth_users (id, name, email) VALUES ('u1', 'U', 'u1@example.test');`);
+    const kinds: Array<[string, string]> = [
+      [ids.comparison, 'COMPARE'],
+      [ids.verification, 'INVESTIGATION'],
+      [ids.challenge, 'CHALLENGE'],
+      [ids.unrelated, 'INVESTIGATION'],
+    ];
+    for (const [id, kind] of kinds) {
+      await q(
+        `INSERT INTO investigations (id, target_claim_or_event, owner_id, access_mode) VALUES ($1, 'x', 'u1', 'OWNER');`,
+        [id],
+      );
+      await q(
+        `INSERT INTO investigation_jobs (investigation_id, owner_id, idempotency_key, request_fingerprint, input_text, max_attempts, deadline_at, job_kind)
+         VALUES ($1, 'u1', $1, $2, 'x', 2, NOW(), $3);`,
+        [id, 'f'.repeat(64), kind],
+      );
+    }
+    await q(
+      `INSERT INTO comparison_verifications (child_investigation_id, comparison_id, owner_id, claim_ids) VALUES ($1, $2, 'u1', '[]'::jsonb);`,
+      [ids.verification, ids.comparison],
+    );
+    await q(
+      `INSERT INTO investigation_challenges (child_investigation_id, parent_investigation_id, owner_id, target_claim_id, mode, request)
+       VALUES ($1, $2, 'u1', $3, 'COUNTEREVIDENCE', '{}'::jsonb);`,
+      [ids.challenge, ids.verification, ids.unrelated],
+    );
+    const sql = fs.readFileSync(
+      path.join(__dirname, '../src/migrations/rollback/010_narrative_compare.down.sql'),
+      'utf8',
+    );
+    await ctx.client.query(sql.replace(/^\s*(BEGIN|COMMIT);\s*$/gim, ''));
+    const left = await ctx.client.query<{ id: string }>('SELECT id FROM investigations;');
+    expect(left.rows.map((r) => r.id)).toEqual([ids.unrelated]);
+    const jobs = await ctx.client.query<{ investigation_id: string }>(
+      'SELECT investigation_id FROM investigation_jobs;',
+    );
+    expect(jobs.rows.map((r) => r.investigation_id)).toEqual([ids.unrelated]);
+    expect((await ctx.runner.getAppliedVersions()).has(10)).toBe(false);
   });
 
   it('rolls back a failing migration without recording it', async () => {

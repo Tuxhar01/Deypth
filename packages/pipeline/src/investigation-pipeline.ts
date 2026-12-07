@@ -3,6 +3,11 @@ import {
   type ChallengeExecutionInput,
   type ChallengeExecutionOutput,
 } from './analysis/challenge';
+import {
+  CompareStage,
+  type CompareExecutionInput,
+  type CompareExecutionOutput,
+} from './compare/compare-stage';
 import type {
   EvidenceCollectionMetrics,
   RetrievalCoverage,
@@ -291,6 +296,35 @@ export class InvestigationPipeline {
       signal: runOptions.signal,
       deadlineEpochMs: caps.length > 0 ? Math.min(...caps) : undefined,
       fetchTimeoutMs: this.fetchTimeoutMs,
+    });
+    const out = await stage.execute(input);
+    return { ...out, providerTelemetry: coordinator?.getTelemetry() };
+  }
+
+  /**
+   * Runs a Narrative Compare (Phase 9) with this pipeline's provider and budget coordinator.
+   * Extraction runs once per document; adjudication only through a qualified route. No search
+   * or fetch request is made.
+   */
+  async runCompare(
+    input: CompareExecutionInput,
+    runOptions: { signal?: AbortSignal; deadlineMs?: number } = {},
+  ): Promise<CompareExecutionOutput & { providerTelemetry?: ProviderBudgetTelemetry }> {
+    if (isPrioritizedProvider(this.llmProvider)) this.llmProvider.setSignal(runOptions.signal);
+    const start = Date.now();
+    const coordinator = this.budgetCoordinator;
+    if (this.ownsCoordinator && this.investigationTimeoutMs !== undefined && coordinator) {
+      coordinator.setDeadlineMs(start + this.investigationTimeoutMs);
+    }
+    const caps = [
+      runOptions.deadlineMs !== undefined ? start + runOptions.deadlineMs - 5000 : undefined,
+      coordinator?.deadlineMs,
+    ].filter((v): v is number => typeof v === 'number');
+    const stage = new CompareStage({
+      llmProvider: this.llmProvider,
+      coordinator,
+      signal: runOptions.signal,
+      deadlineEpochMs: caps.length > 0 ? Math.min(...caps) : undefined,
     });
     const out = await stage.execute(input);
     return { ...out, providerTelemetry: coordinator?.getTelemetry() };

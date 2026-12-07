@@ -166,3 +166,22 @@ Release cut: V1 Lens, Challenge and Trace, for the December 12 feature freeze. T
 | Report UI (tabs, Trace graph and list, Challenge panel)   | Implemented. Headless Chrome checked on a demo report; the workspace Challenge flow was not browser-checked  |
 | Migration 009                                             | Applied on the test branch only                                                                              |
 | Evaluation                                                | Contract evaluation, 46 cases; owner review pending                                                          |
+
+## Phase 9: Narrative Compare
+
+Release cut: V1 Compare module, for the December 12 feature freeze. This work is local only. Details: `docs/phase-9-acceptance-report.md`; decisions: `docs/phase-9-specification.md`.
+
+| Area                                                       | Status                                                                                  |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Contracts (`compare/1`) and limits                         | Implemented and tested                                                                  |
+| Mixed-format input, per-document extraction, no truncation | Implemented and tested                                                                  |
+| Deterministic candidates, scope, relationships, numbers    | Implemented and tested                                                                  |
+| Semantic adjudication (`compare-adjudication/v1`)          | Qualification-blocked                                                                   |
+| Groups, matrix, narrative observations, per-document Lens  | Implemented and tested                                                                  |
+| Lineage signals between documents                          | Implemented and tested; hyperlink lineage not implemented                               |
+| User-triggered external verification                       | Implemented and tested                                                                  |
+| Trace integration                                          | Implemented and tested                                                                  |
+| Durable jobs, API, retention, deletion                     | Implemented and tested (emulator and Neon test branch)                                  |
+| Workspace UI                                               | Implemented. Report view checked in headless Chrome on a harness; live flow not checked |
+| Migration 010                                              | Applied on the test branch only                                                         |
+| Evaluation                                                 | Synthetic contract evaluation, 38 comparisons; owner review pending                     |

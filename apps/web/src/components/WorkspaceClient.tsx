@@ -1,9 +1,13 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import type { InvestigationResponse } from '../lib/api-types';
 import { IngestionPanel, type IngestionSubmitResult } from './IngestionPanel';
 import { ReportExperience } from './report/ReportExperience';
+
+const CompareWorkspace = React.lazy(() =>
+  import('./compare/CompareWorkspace').then((m) => ({ default: m.CompareWorkspace })),
+);
 
 interface AccountState {
   workspaceEnabled: boolean;
@@ -78,6 +82,7 @@ export function WorkspaceClient() {
   const [report, setReport] = useState<InvestigationResponse | null>(null);
   const [shareLink, setShareLink] = useState<string | null>(null);
   const [details, setDetails] = useState<Record<string, JobItem>>({});
+  const [mode, setMode] = useState<'investigate' | 'compare'>('investigate');
 
   const loadAccount = useCallback(async () => {
     const res = await api<AccountState>('/api/account');
@@ -259,7 +264,35 @@ export function WorkspaceClient() {
         your text is sent to the same AI and search providers as public demo runs.
       </p>
 
-      <IngestionPanel submit={submit} />
+      <div role="tablist" aria-label="Workspace mode">
+        <button
+          type="button"
+          role="tab"
+          id="workspace-mode-investigate"
+          aria-selected={mode === 'investigate'}
+          className="btn"
+          onClick={() => setMode('investigate')}
+        >
+          Investigate a document
+        </button>{' '}
+        <button
+          type="button"
+          role="tab"
+          id="workspace-mode-compare"
+          aria-selected={mode === 'compare'}
+          className="btn"
+          onClick={() => setMode('compare')}
+        >
+          Compare documents
+        </button>
+      </div>
+      {mode === 'investigate' ? (
+        <IngestionPanel submit={submit} />
+      ) : (
+        <Suspense fallback={<p>Loading Compare…</p>}>
+          <CompareWorkspace onOpenInvestigation={(id) => void openReport(id)} />
+        </Suspense>
+      )}
       {message && <p role="status">{message}</p>}
 
       <h2>Your investigations</h2>

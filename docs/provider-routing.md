@@ -114,3 +114,11 @@ Details and the live evidence are in `docs/phase-5b-final-report.md`; configurat
   - The Challenge stage calls `providerHasQualifiedRoute` before any request.
   - Only `ProviderRouter.hasQualifiedRoute` can answer yes, using the same registry and fingerprint rules as routing. A direct provider, including Gemini, is always refused, so setting the limit to 1 cannot bypass qualification.
 - **Baseline records.** `INCUMBENT_BASELINE` is accepted only for the six pre-routing prompt versions (`INCUMBENT_PROMPT_VERSIONS`), and never from `LLM_QUALIFICATION_FILE`.
+
+## Phase 9: Compare budget
+
+- **Coordinator.** A comparison runs in its own pipeline instance per attempt, with the same routing, rolling window, retries, shared limiter and deadlines as an investigation. It makes no search or fetch request.
+- **Reservation.** The ledger reserves documents + adjudications + 1 model requests per attempt (`compareModelRequestReservation`; 11 with the defaults `COMPARE_MAX_DOCUMENTS=4` and `COMPARE_MAX_ADJUDICATIONS=6`) and settles with the observed physical attempts. With adjudication blocked, at most one request per document is made.
+- **Limits** are set by these environment variables (clamped): `COMPARE_MAX_DOCUMENTS` (4), `COMPARE_MAX_CHARS_PER_DOCUMENT` (5,000), `COMPARE_MAX_CLAIMS_PER_DOCUMENT` (12), `COMPARE_MAX_TOTAL_CLAIMS` (48), `COMPARE_MAX_CANDIDATE_PAIRS` (48), `COMPARE_MAX_ADJUDICATIONS` (6).
+- **Adjudication prompt.** `compare-adjudication/v1` (task `COMPARISON`) has no qualification record. The Compare stage calls `providerHasQualifiedRoute` before any adjudication request, and only `ProviderRouter.hasQualifiedRoute` can answer yes. A direct provider is always refused, and `INCUMBENT_BASELINE` is not accepted for it.
+- **Verification.** An external verification is a normal investigation with the normal investigation reservation and daily attempt.

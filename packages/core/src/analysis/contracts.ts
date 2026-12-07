@@ -551,6 +551,10 @@ export const TraceNodeTypeSchema = z.enum([
   'LENS_FINDING',
   'CHALLENGE',
   'COMPUTATION',
+  // Phase 9 Compare.
+  'ALIGNED_GROUP',
+  'NARRATIVE_OBSERVATION',
+  'LINKED_INVESTIGATION',
 ]);
 export type TraceNodeType = z.infer<typeof TraceNodeTypeSchema>;
 
@@ -569,6 +573,14 @@ export const TraceEdgeTypeSchema = z.enum([
   'COMPUTED_FROM',
   'CHALLENGES',
   'DERIVED_FROM',
+  // Phase 9 Compare: relationships between claims of different submitted documents.
+  'ALIGNS_WITH',
+  'CONFLICTS_WITH',
+  'DIFFERS_IN_SCOPE',
+  'UNRESOLVED_RELATION',
+  'MEMBER_OF',
+  'OBSERVED_IN',
+  'VERIFIES',
 ]);
 export type TraceEdgeType = z.infer<typeof TraceEdgeTypeSchema>;
 

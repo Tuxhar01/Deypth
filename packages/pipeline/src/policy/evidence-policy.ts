@@ -277,33 +277,75 @@ export function detectDependenceSignals(
     }
   }
 
-  if (a.snapshot && b.snapshot) {
-    const shingles = (text: string) => {
-      const hit = shingleCache?.get(text);
-      if (hit) return hit;
-      const made = toShingles(text);
-      shingleCache?.set(text, made);
-      return made;
-    };
-    const sa = shingles(a.snapshot);
-    const sb = shingles(b.snapshot);
-    const smaller = Math.min(sa.size, sb.size);
-    if (smaller >= MIN_SHARED_SHINGLES) {
-      const [small, large] = sa.size <= sb.size ? [sa, sb] : [sb, sa];
-      let shared = 0;
-      for (const s of small) {
-        if (large.has(s)) shared++;
-      }
-      if (shared >= MIN_SHARED_SHINGLES && shared / smaller >= MIN_OVERLAP_RATIO) {
-        signals.push({
-          kind: 'TEXT_OVERLAP',
-          detail: 'The two source texts share a large amount of identical wording.',
-        });
-      }
-    }
+  if (a.snapshot && b.snapshot && hasSharedWording(a.snapshot, b.snapshot, shingleCache)) {
+    signals.push({
+      kind: 'TEXT_OVERLAP',
+      detail: 'The two source texts share a large amount of identical wording.',
+    });
   }
 
   return signals;
+}
+
+/**
+ * The shared-wording rule used by `detectDependenceSignals`: at least 20 identical 8-word
+ * shingles covering at least a quarter of the shorter text. A signal of possible shared origin,
+ * never established dependence. Exported so Compare applies the same rule to submitted documents.
+ */
+export function hasSharedWording(
+  a: string,
+  b: string,
+  shingleCache?: Map<string, Set<string>>,
+): boolean {
+  const shingles = (text: string) => {
+    const hit = shingleCache?.get(text);
+    if (hit) return hit;
+    const made = toShingles(text);
+    shingleCache?.set(text, made);
+    return made;
+  };
+  const sa = shingles(a);
+  const sb = shingles(b);
+  const smaller = Math.min(sa.size, sb.size);
+  if (smaller < MIN_SHARED_SHINGLES) return false;
+  const [small, large] = sa.size <= sb.size ? [sa, sb] : [sb, sa];
+  let shared = 0;
+  for (const s of small) {
+    if (large.has(s)) shared++;
+  }
+  return shared >= MIN_SHARED_SHINGLES && shared / smaller >= MIN_OVERLAP_RATIO;
+}
+
+const SYNDICATION_TRIGGER =
+  /\b(originally\s+(?:published|appeared|posted)|reprinted|republished|syndicated|adapted\s+from|excerpted\s+from|content\s+from|courtesy\s+of)\b/i;
+
+/**
+ * Whether a text contains an attribution trigger ("originally published", "via", "according to"…)
+ * followed closely by one of the given names (declared site names or hosts of other submitted
+ * documents). Returns the kind of statement: a syndication notice or a general attribution.
+ * Uses the same triggers and window as `detectDependenceSignals`. Names shorter than four
+ * characters are ignored.
+ */
+export function findAttributionMention(
+  text: string,
+  names: string[],
+): 'SYNDICATION_NOTICE' | 'ATTRIBUTION_STATEMENT' | null {
+  const wanted = names.map((n) => n.trim().toLowerCase()).filter((n) => n.length >= 4);
+  if (wanted.length === 0) return null;
+  const scan = text.slice(0, ATTRIBUTION_SCAN_CHARS);
+  ATTRIBUTION_TRIGGER.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let found: 'SYNDICATION_NOTICE' | 'ATTRIBUTION_STATEMENT' | null = null;
+  while ((match = ATTRIBUTION_TRIGGER.exec(scan)) !== null) {
+    const window = scan
+      .slice(match.index, match.index + match[0].length + ATTRIBUTION_WINDOW_CHARS)
+      .toLowerCase();
+    if (wanted.some((n) => window.includes(n))) {
+      if (SYNDICATION_TRIGGER.test(match[0])) return 'SYNDICATION_NOTICE';
+      found = 'ATTRIBUTION_STATEMENT';
+    }
+  }
+  return found;
 }
 
 // ---------------------------------------------------------------------------

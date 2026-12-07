@@ -337,3 +337,35 @@ Report additions are optional:
 - `lens`: findings with `ESTABLISHED` or `UNRESOLVED_QUESTION` status, quantities, computations, framing summary, coverage and notice;
 - `sourceLineage`: per-source canonical declarations and links, signal pairs, and directed attributions;
 - `citations[].evidenceSpanId`.
+
+## Phase 9: Narrative Compare API
+
+All routes require a signed-in session and are owner-scoped. Responses are `Cache-Control: private, no-store`. Error bodies carry codes, slot numbers and counts, never submitted text.
+
+| Method   | Path                                            | Purpose                                                                                                                                                              |
+| -------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/api/workspace/comparisons`                    | The owner's comparisons, newest first, with labels, state and the cost policy                                                                                        |
+| `POST`   | `/api/workspace/comparisons`                    | Queue a comparison. Body `{ documents: [{ label, ingestion }] }`, 2 to 4 entries. Requires `Idempotency-Key`. Returns `202`, or `200` on replay                      |
+| `GET`    | `/api/workspace/comparisons/{id}`               | Job status, the verified report (`null` until finished), linked verifications with derived status, a validated Trace graph and the policy                            |
+| `DELETE` | `/api/workspace/comparisons/{id}`               | Delete the comparison, its documents, result, links and linked verification investigations                                                                           |
+| `POST`   | `/api/workspace/comparisons/{id}/cancel`        | Cancel a queued or running comparison                                                                                                                                |
+| `POST`   | `/api/workspace/comparisons/{id}/retry`         | Re-run an incomplete comparison as a new comparison from the stored documents (no re-upload). Requires `Idempotency-Key`. A `COMPLETED` comparison cannot be retried |
+| `POST`   | `/api/workspace/comparisons/{id}/verifications` | Queue an external verification. Body `{ claimIds }`, 1 to 4 located claims of this comparison. Requires `Idempotency-Key`. Returns `202`                             |
+
+- **`ingestion`** is either `{ kind: "TEXT", text }` or a Phase 7 document submission (URL, PDF or image), verified with the same checks as an investigation. A selection over the per-document limit (5,000 characters) is refused with `413 SCOPE_TOO_LARGE`, never truncated.
+- **Labels** are 1 to 80 characters, are rendered as text and are never interpreted.
+- **A verification** is a normal investigation of the claims' original wording (joined by blank lines). It is refused with `413 VERIFICATION_TOO_LARGE` when that wording exceeds the 5,000-character investigation limit, never truncated. It counts as one daily attempt, is not listed among investigations, and can be opened and challenged through the investigation endpoints.
+- **Comparisons are not shareable.** The investigation report, document, analysis and share endpoints return `404` or another non-200 status for a comparison id.
+
+Errors:
+
+- `400 VALIDATION_ERROR`, `400 MALFORMED_JSON`, `400 IDEMPOTENCY_KEY_REQUIRED`
+- `404 COMPARISON_NOT_FOUND`: missing, not owned, or not a comparison
+- `409 COMPARISON_NOT_AVAILABLE`, `409 RETRY_NOT_ALLOWED`, `409 IDEMPOTENCY_KEY_REUSED`
+- `413 PAYLOAD_TOO_LARGE`, `413 SCOPE_TOO_LARGE`, `413 VERIFICATION_TOO_LARGE`
+- `415 UNSUPPORTED_MEDIA_TYPE`
+- `422 INVALID_COMPARISON`, `422 TOO_MANY_DOCUMENTS`, `422 DUPLICATE_DOCUMENT`, `422 SCOPE_INVALID`, `422 CLAIM_NOT_FOUND`, and the Phase 7 ingestion codes with the document's slot number
+- `429 ACTIVE_JOB_LIMIT`, `429 DAILY_ALLOWANCE_EXHAUSTED`, `429 VERIFICATION_LIMIT` (10 per comparison)
+- `500 COMPARISON_INTEGRITY_FAILED` (digest, schema, identity, document fingerprint or span re-verification failed on read), `500 TRACE_INTEGRITY_FAILED`
+
+The report schema is `compare/1` (`CompareReportSchema` in `@ghostwriter/core`).

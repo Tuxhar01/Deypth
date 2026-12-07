@@ -107,6 +107,9 @@ const NODE_PREFIX: Record<TraceNodeType, string> = {
   LENS_FINDING: 'lens_finding',
   CHALLENGE: 'challenge',
   COMPUTATION: 'computation',
+  ALIGNED_GROUP: 'aligned_group',
+  NARRATIVE_OBSERVATION: 'narrative_observation',
+  LINKED_INVESTIGATION: 'linked_investigation',
 };
 
 export function traceNodeId(type: TraceNodeType, refId: string): string {
@@ -124,7 +127,8 @@ function normalizeUrlForMatch(url: string): string {
   }
 }
 
-class GraphBuilder {
+/** Bounded node and edge accumulator shared by the report and Compare graph builders. */
+export class GraphBuilder {
   readonly nodes = new Map<string, TraceNode>();
   readonly edges = new Map<string, TraceEdge>();
   omittedNodes = 0;

@@ -19,6 +19,7 @@ import { z } from 'zod';
 import {
   InvestigationRequestSchema,
   MAX_INGESTION_BODY_BYTES,
+  MAX_INPUT_TEXT_LENGTH,
   MAX_RAW_BODY_BYTES,
 } from '../api-types';
 import {
@@ -52,9 +53,23 @@ import {
 } from '../challenge-service';
 import {
   ChallengeRequestSchema,
+  CompareVerificationRequestSchema,
   validateTraceGraph,
   type ChallengeResult,
+  type CompareVerification,
 } from '@ghostwriter/core';
+import { PgComparisonRepository } from '@ghostwriter/db';
+import {
+  CompareRejectedError,
+  compareFingerprint,
+  compareReservation,
+  compareTrace,
+  loadVerifiedComparison,
+  prepareCompareSubmission,
+  readCompareLimits,
+  runCompareAttempt,
+  verificationStatus,
+} from '../compare-service';
 
 export interface ServiceResponse {
   status: number;
@@ -125,6 +140,7 @@ export function readJobRunnerConfig(): JobRunnerConfig {
     ),
     reservedModelRequests: budget.maxTotalBudget,
     reservedChallengeModelRequests: challengeReservation(),
+    reservedCompareModelRequests: compareReservation(),
     attemptDeadlineMs: budget.serviceDeadlineMs,
     retention: {
       unsavedRetentionDays: unsavedRetentionDays(),
@@ -198,6 +214,9 @@ export async function executeWorkspaceAttempt(
 ): ReturnType<JobRunnerDeps['executeAttempt']> {
   if (job.jobKind === 'CHALLENGE') {
     return runChallengeAttempt(client, job, ctx, options);
+  }
+  if (job.jobKind === 'COMPARE') {
+    return runCompareAttempt(client, job, ctx, options);
   }
   const stored = await new PgJobRepository(client).findSubmittedDocumentForJob(job.investigationId);
   const inputDocument = stored ? parseStoredDocument(stored) : null;
@@ -1163,5 +1182,470 @@ export async function getChallenge(input: {
     mode: link.mode,
     status: toJobStatus(job, null),
     result: verified.kind === 'OK' ? verified.result : null,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Phase 9: Narrative Compare
+// ---------------------------------------------------------------------------
+
+const MAX_VERIFICATION_BODY_BYTES = 4 * 1024;
+const MAX_VERIFICATIONS_PER_COMPARISON = 10;
+const comparisonNotFound = () => fail(404, 'COMPARISON_NOT_FOUND', 'Comparison not found.');
+
+/** What a comparison and a verification may consume, shown before the user starts either. */
+async function comparePolicy(client: IDatabaseClient, ownerId: string) {
+  const limits = readCompareLimits();
+  const workspace = readWorkspaceLimits();
+  const budget = loadValidatedBudgetConfig(process.env);
+  const usage = await new PgJobRepository(client).usageForOwner(ownerId, new Date());
+  return {
+    limits,
+    reservedModelRequests: compareReservation(limits),
+    expectedModelRequests: {
+      extraction: 'one per document',
+      adjudication:
+        'none: semantic adjudication (compare-adjudication/v1) is not qualified for any model in this build',
+    },
+    searchRequests: 0,
+    verificationReservedModelRequests: budget.maxTotalBudget,
+    attemptsPerComparison: { min: 1, max: workspace.maxAttempts },
+    dailyAttemptsUsed: usage.attempts,
+    dailyAttemptLimit: workspace.maxDailyAttemptsPerOwner,
+    note: 'A comparison counts against the same daily allowance as an investigation. It sends each document’s selected text to the same AI provider as an investigation and makes no search request. External verification is a separate investigation with its own cost.',
+  };
+}
+
+function submitOutcomeResponse(
+  outcome: Awaited<ReturnType<PgJobRepository['submit']>>,
+  client: IDatabaseClient,
+  extra: Record<string, unknown> = {},
+): ServiceResponse {
+  switch (outcome.kind) {
+    case 'IDEMPOTENCY_CONFLICT':
+      return fail(
+        409,
+        'IDEMPOTENCY_KEY_REUSED',
+        'This Idempotency-Key was already used with a different request.',
+      );
+    case 'ACTIVE_LIMIT':
+      return fail(
+        429,
+        'ACTIVE_JOB_LIMIT',
+        'You already have the maximum number of queued or running jobs.',
+        {
+          'Retry-After': '30',
+        },
+      );
+    case 'DAILY_LIMIT':
+      return fail(
+        429,
+        'DAILY_ALLOWANCE_EXHAUSTED',
+        'Your daily allowance is used up. It renews over the next 24 hours.',
+        {
+          'Retry-After': '3600',
+        },
+      );
+    case 'CREATED':
+    case 'EXISTING':
+      scheduleDrain(client);
+      return ok(
+        { ...extra, ...toJobStatus(outcome.job, null), replayed: outcome.kind === 'EXISTING' },
+        outcome.kind === 'CREATED' ? 202 : 200,
+      );
+  }
+}
+
+/** Queues a comparison of two to four verified documents. Requires an Idempotency-Key. */
+export async function submitComparison(input: {
+  method: string;
+  headers: Headers;
+  rawBody: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace(input.method, input.headers);
+  if (!guard.ok) return guard.response;
+  const { principal, client } = guard;
+  const contentType = input.headers.get('content-type');
+  if (!contentType || !contentType.toLowerCase().includes('application/json')) {
+    return fail(415, 'UNSUPPORTED_MEDIA_TYPE', 'Expected application/json.');
+  }
+  // Up to four documents, each within the single-document ingestion body limit.
+  if (Buffer.byteLength(input.rawBody, 'utf8') > MAX_INGESTION_BODY_BYTES * 2) {
+    return fail(413, 'PAYLOAD_TOO_LARGE', 'Request body is too large.');
+  }
+  const key = IdempotencyKeySchema.safeParse(input.headers.get('idempotency-key') ?? '');
+  if (!key.success) {
+    return fail(
+      400,
+      'IDEMPOTENCY_KEY_REQUIRED',
+      'An Idempotency-Key header of 8 to 128 characters [A-Za-z0-9_-:.] is required.',
+    );
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(input.rawBody);
+  } catch {
+    return fail(400, 'MALFORMED_JSON', 'Request body must be valid JSON.');
+  }
+  let documents;
+  try {
+    documents = await prepareCompareSubmission(principal.userId, parsed);
+  } catch (err) {
+    if (err instanceof CompareRejectedError) {
+      // Codes, slot numbers and counts only; never document text.
+      return {
+        status: err.status,
+        body: {
+          error: err.code,
+          message: err.message,
+          ...(err.details ? { details: err.details } : {}),
+        },
+        headers: PRIVATE_HEADERS,
+      };
+    }
+    throw err;
+  }
+  const limits = readWorkspaceLimits();
+  const now = new Date();
+  const comparisonId = crypto.randomUUID();
+  const outcome = await new PgJobRepository(client).submit({
+    ownerId: principal.userId,
+    investigationId: comparisonId,
+    idempotencyKey: key.data,
+    // The worker reads the documents from comparison_documents; only labels are kept here.
+    inputText: `Comparison: ${documents.map((d) => d.label).join(' | ')}`.slice(0, 1000),
+    maxAttempts: limits.maxAttempts,
+    deadlineAt: new Date(now.getTime() + limits.queueDeadlineMs),
+    now,
+    maxActivePerOwner: limits.maxActivePerOwner,
+    maxDailyAttemptsPerOwner: limits.maxDailyAttemptsPerOwner,
+    fingerprintExtra: `compare:${compareFingerprint(documents)}`,
+    compare: { documents },
+  });
+  return submitOutcomeResponse(outcome, client, {
+    comparisonId:
+      outcome.kind === 'CREATED' || outcome.kind === 'EXISTING'
+        ? outcome.job.investigationId
+        : undefined,
+  });
+}
+
+export async function listComparisons(input: { headers: Headers }): Promise<ServiceResponse> {
+  const guard = await requireWorkspace('GET', input.headers);
+  if (!guard.ok) return guard.response;
+  const rows = await new PgComparisonRepository(guard.client).listForOwner(
+    guard.principal.userId,
+    50,
+  );
+  scheduleDrain(guard.client);
+  return ok({
+    items: rows.map((r) => ({
+      comparisonId: r.job.investigationId,
+      ...toJobStatus(r.job, r.resultStatus, r.savedAt),
+      stages: undefined,
+      resultStatus: r.resultStatus,
+      labels: r.labels,
+    })),
+    policy: await comparePolicy(guard.client, guard.principal.userId),
+  });
+}
+
+/** One comparison: job state, the verified report, linked verifications, Trace and the policy. */
+export async function getComparison(input: {
+  headers: Headers;
+  id: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace('GET', input.headers);
+  if (!guard.ok) return guard.response;
+  if (!IdSchema.safeParse(input.id).success) return comparisonNotFound();
+  const ownerId = guard.principal.userId;
+  const job = await new PgJobRepository(guard.client).findForOwner(ownerId, input.id);
+  if (!job || job.jobKind !== 'COMPARE') return comparisonNotFound();
+  const repo = new PgComparisonRepository(guard.client);
+  const owned = await new PgWorkspaceRepository(guard.client).findOwnedInvestigation(
+    ownerId,
+    input.id,
+  );
+  const loaded = await loadVerifiedComparison(guard.client, ownerId, input.id);
+  if (loaded.kind === 'INTEGRITY_FAILED') {
+    console.error(
+      JSON.stringify({
+        level: 'ERROR',
+        event: 'COMPARISON_INTEGRITY_FAILED',
+        comparisonId: input.id,
+        reason: loaded.reason,
+      }),
+    );
+    return fail(
+      500,
+      'COMPARISON_INTEGRITY_FAILED',
+      'The stored comparison failed its integrity checks.',
+    );
+  }
+  const links = await repo.listVerificationsForOwner(ownerId, input.id);
+  const verifications: CompareVerification[] = [];
+  for (const link of links.slice(0, MAX_VERIFICATIONS_PER_COMPARISON)) {
+    verifications.push(await verificationStatus(guard.client, link));
+  }
+  const documents = await repo.findDocumentsForOwner(ownerId, input.id);
+  let trace = null;
+  if (loaded.kind === 'OK') {
+    trace = compareTrace(loaded.report, verifications);
+    const valid = validateTraceGraph(trace);
+    if (!valid.ok) {
+      console.error(
+        JSON.stringify({
+          level: 'ERROR',
+          event: 'TRACE_INTEGRITY_FAILED',
+          comparisonId: input.id,
+          issues: valid.issues.length,
+        }),
+      );
+      return fail(
+        500,
+        'TRACE_INTEGRITY_FAILED',
+        'The comparison graph failed its integrity checks.',
+      );
+    }
+  }
+  scheduleDrain(guard.client);
+  return ok({
+    comparisonId: input.id,
+    status: toJobStatus(
+      job,
+      loaded.kind === 'OK' ? loaded.report.status : null,
+      owned?.savedAt ?? null,
+    ),
+    labels: documents.map((d) => d.label),
+    report: loaded.kind === 'OK' ? loaded.report : null,
+    // Selected text of each document, for side-by-side passages. Owner-only.
+    documents:
+      loaded.kind === 'OK'
+        ? loaded.documents.map((d) => ({
+            documentId: d.document.documentId,
+            label: d.record.label,
+            kind: d.document.kind,
+            scopeText: d.scope.text,
+            selectedChars: d.scope.selectedChars,
+            totalChars: d.scope.totalChars,
+          }))
+        : [],
+    verifications,
+    trace,
+    policy: await comparePolicy(guard.client, ownerId),
+  });
+}
+
+export async function deleteComparison(input: {
+  method: string;
+  headers: Headers;
+  id: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace(input.method, input.headers);
+  if (!guard.ok) return guard.response;
+  if (!IdSchema.safeParse(input.id).success) return comparisonNotFound();
+  const job = await new PgJobRepository(guard.client).findForOwner(
+    guard.principal.userId,
+    input.id,
+  );
+  if (!job || job.jobKind !== 'COMPARE') return comparisonNotFound();
+  // Cancels a running attempt first; its lease then fails to finalize and nothing is stored.
+  await new PgJobRepository(guard.client).requestCancel({
+    ownerId: guard.principal.userId,
+    investigationId: input.id,
+    now: new Date(),
+  });
+  const deleted = await new PgWorkspaceRepository(guard.client).deleteOwnedInvestigation(
+    guard.principal.userId,
+    input.id,
+  );
+  return deleted ? ok({ deleted: true }) : comparisonNotFound();
+}
+
+export async function cancelComparison(input: {
+  method: string;
+  headers: Headers;
+  id: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace(input.method, input.headers);
+  if (!guard.ok) return guard.response;
+  if (!IdSchema.safeParse(input.id).success) return comparisonNotFound();
+  const jobs = new PgJobRepository(guard.client);
+  const job = await jobs.findForOwner(guard.principal.userId, input.id);
+  if (!job || job.jobKind !== 'COMPARE') return comparisonNotFound();
+  const res = await jobs.requestCancel({
+    ownerId: guard.principal.userId,
+    investigationId: input.id,
+    now: new Date(),
+  });
+  if (!res) return comparisonNotFound();
+  scheduleDrain(guard.client);
+  return ok(res, 202);
+}
+
+/**
+ * Re-runs a finished comparison that did not complete, as a new comparison of the same stored
+ * documents (no re-upload). The original record is kept unchanged. Requires an Idempotency-Key.
+ */
+export async function retryComparison(input: {
+  method: string;
+  headers: Headers;
+  id: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace(input.method, input.headers);
+  if (!guard.ok) return guard.response;
+  if (!IdSchema.safeParse(input.id).success) return comparisonNotFound();
+  const key = IdempotencyKeySchema.safeParse(input.headers.get('idempotency-key') ?? '');
+  if (!key.success) {
+    return fail(
+      400,
+      'IDEMPOTENCY_KEY_REQUIRED',
+      'An Idempotency-Key header of 8 to 128 characters [A-Za-z0-9_-:.] is required.',
+    );
+  }
+  const ownerId = guard.principal.userId;
+  const jobs = new PgJobRepository(guard.client);
+  const job = await jobs.findForOwner(ownerId, input.id);
+  if (!job || job.jobKind !== 'COMPARE') return comparisonNotFound();
+  if (job.state === 'QUEUED' || job.state === 'RUNNING' || job.state === 'COMPLETED') {
+    return fail(
+      409,
+      'RETRY_NOT_ALLOWED',
+      'Only a failed, cancelled, interrupted or partial comparison can be retried.',
+    );
+  }
+  const records = await new PgComparisonRepository(guard.client).findDocumentsForOwner(
+    ownerId,
+    input.id,
+  );
+  if (records.length < 2) return comparisonNotFound();
+  const documents = records.map(({ createdAt: _c, ...rest }) => {
+    void _c;
+    return rest;
+  });
+  const limits = readWorkspaceLimits();
+  const now = new Date();
+  const outcome = await jobs.submit({
+    ownerId,
+    investigationId: crypto.randomUUID(),
+    idempotencyKey: key.data,
+    inputText: `Comparison: ${documents.map((d) => d.label).join(' | ')}`.slice(0, 1000),
+    maxAttempts: limits.maxAttempts,
+    deadlineAt: new Date(now.getTime() + limits.queueDeadlineMs),
+    now,
+    maxActivePerOwner: limits.maxActivePerOwner,
+    maxDailyAttemptsPerOwner: limits.maxDailyAttemptsPerOwner,
+    fingerprintExtra: `compare-retry:${input.id}:${compareFingerprint(documents)}`,
+    compare: { documents },
+  });
+  return submitOutcomeResponse(outcome, guard.client, {
+    comparisonId:
+      outcome.kind === 'CREATED' || outcome.kind === 'EXISTING'
+        ? outcome.job.investigationId
+        : undefined,
+    retriedFrom: input.id,
+  });
+}
+
+/**
+ * Queues an external verification: a normal investigation of the original wording of one to four
+ * selected claims of an owned, verified comparison, linked to it. User-triggered only; the
+ * comparison itself is never modified. Requires an Idempotency-Key.
+ */
+export async function createComparisonVerification(input: {
+  method: string;
+  headers: Headers;
+  id: string;
+  rawBody: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace(input.method, input.headers);
+  if (!guard.ok) return guard.response;
+  if (!IdSchema.safeParse(input.id).success) return comparisonNotFound();
+  const contentType = input.headers.get('content-type');
+  if (!contentType || !contentType.toLowerCase().includes('application/json')) {
+    return fail(415, 'UNSUPPORTED_MEDIA_TYPE', 'Expected application/json.');
+  }
+  if (Buffer.byteLength(input.rawBody, 'utf8') > MAX_VERIFICATION_BODY_BYTES) {
+    return fail(413, 'PAYLOAD_TOO_LARGE', 'Request body is too large.');
+  }
+  const key = IdempotencyKeySchema.safeParse(input.headers.get('idempotency-key') ?? '');
+  if (!key.success) {
+    return fail(
+      400,
+      'IDEMPOTENCY_KEY_REQUIRED',
+      'An Idempotency-Key header of 8 to 128 characters [A-Za-z0-9_-:.] is required.',
+    );
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(input.rawBody);
+  } catch {
+    return fail(400, 'MALFORMED_JSON', 'Request body must be valid JSON.');
+  }
+  const request = CompareVerificationRequestSchema.safeParse(parsed);
+  if (!request.success)
+    return fail(400, 'VALIDATION_ERROR', 'Expected { claimIds: [1 to 4 claim ids] }.');
+  const ownerId = guard.principal.userId;
+  const job = await new PgJobRepository(guard.client).findForOwner(ownerId, input.id);
+  if (!job || job.jobKind !== 'COMPARE') return comparisonNotFound();
+  const loaded = await loadVerifiedComparison(guard.client, ownerId, input.id);
+  if (loaded.kind !== 'OK') {
+    return fail(
+      409,
+      'COMPARISON_NOT_AVAILABLE',
+      'Only a comparison with a verified report can be verified externally.',
+    );
+  }
+  const ids = [...new Set(request.data.claimIds)];
+  const claims = ids.map((id) => loaded.report.claims.find((c) => c.id === id));
+  if (claims.some((c) => !c || !c.span)) {
+    return fail(
+      422,
+      'CLAIM_NOT_FOUND',
+      'Every selected claim must be a located claim of this comparison.',
+    );
+  }
+  const existing = await new PgComparisonRepository(guard.client).listVerificationsForOwner(
+    ownerId,
+    input.id,
+  );
+  if (existing.length >= MAX_VERIFICATIONS_PER_COMPARISON) {
+    return fail(
+      429,
+      'VERIFICATION_LIMIT',
+      `At most ${MAX_VERIFICATIONS_PER_COMPARISON} verifications can be linked to one comparison.`,
+    );
+  }
+  // The original document wording of each claim, not the extractor's paraphrase. Refused, never
+  // truncated, when it exceeds the investigation input limit.
+  const text = claims.map((c) => c!.span!.quote).join('\n\n');
+  if (text.length > MAX_INPUT_TEXT_LENGTH) {
+    return fail(
+      413,
+      'VERIFICATION_TOO_LARGE',
+      `The selected claims total ${text.length} characters; an investigation accepts ${MAX_INPUT_TEXT_LENGTH}. Select fewer claims.`,
+    );
+  }
+  const limits = readWorkspaceLimits();
+  const now = new Date();
+  const outcome = await new PgJobRepository(guard.client).submit({
+    ownerId,
+    investigationId: crypto.randomUUID(),
+    idempotencyKey: key.data,
+    inputText: text,
+    maxAttempts: limits.maxAttempts,
+    deadlineAt: new Date(now.getTime() + limits.queueDeadlineMs),
+    now,
+    maxActivePerOwner: limits.maxActivePerOwner,
+    maxDailyAttemptsPerOwner: limits.maxDailyAttemptsPerOwner,
+    fingerprintExtra: `compare-verify:${input.id}:${[...ids].sort().join(',')}`,
+    comparisonVerification: { comparisonId: input.id, claimIds: ids },
+  });
+  return submitOutcomeResponse(outcome, guard.client, {
+    verificationId:
+      outcome.kind === 'CREATED' || outcome.kind === 'EXISTING'
+        ? outcome.job.investigationId
+        : undefined,
+    comparisonId: input.id,
   });
 }

@@ -486,6 +486,46 @@ export function mapScopeSpanToRegions(
   return regions;
 }
 
+/**
+ * Normalized document for pasted text, built where it was received (the server). Paragraphs
+ * (blank-line separated) become blocks, so claims can be mapped to regions like any other input.
+ * No metadata is inferred; the text is what the user typed or pasted.
+ */
+export async function textToDocument(
+  text: string,
+  documentId: string,
+  now: Date = new Date(),
+): Promise<NormalizedDocument> {
+  const paragraphs = text
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const at = now.toISOString();
+  return finalizeDocument({
+    documentId,
+    kind: 'TEXT',
+    metadata: {},
+    drafts: paragraphs.map((p) => ({
+      kind: 'PARAGRAPH' as const,
+      method: 'TEXT_INPUT' as const,
+      text: p,
+    })),
+    warnings: [],
+    coverage: { truncated: false },
+    provenance: {
+      extraction: {
+        location: 'SERVER',
+        method: 'TEXT_INPUT',
+        extractorVersion: 'text-input/1',
+        extractedAt: at,
+      },
+      metadataVerification: 'NOT_AVAILABLE',
+      history: [{ step: 'EXTRACTED', at }],
+    },
+    confirmationRequired: false,
+  });
+}
+
 /** Display-safe file name: no path, no control characters, bounded length. */
 export function sanitizeFilename(name: string): string {
   const base = name.split(/[\\/]/).pop() ?? '';

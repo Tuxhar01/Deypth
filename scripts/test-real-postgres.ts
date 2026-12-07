@@ -48,6 +48,7 @@ const suites = [
   'apps/web/tests/investigation-retrieval.test.ts',
   'apps/web/tests/ingestion-workspace.test.ts',
   'apps/web/tests/phase8-workspace.test.ts',
+  'apps/web/tests/phase9-compare.test.ts',
 ];
 // Test files given on the command line replace the default list; other arguments pass through.
 const args = process.argv.slice(2);

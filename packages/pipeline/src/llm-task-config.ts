@@ -45,6 +45,11 @@ export const LLM_TASKS = {
     promptVersion: PROMPT_VERSIONS.CHALLENGE_HYPOTHESES,
     outputSchema: z.object({ hypotheses: z.array(z.object({}).passthrough()) }).passthrough(),
   },
+  compareAdjudication: {
+    task: 'COMPARISON',
+    promptVersion: PROMPT_VERSIONS.COMPARE_ADJUDICATION,
+    outputSchema: z.object({ relationship: z.string() }).passthrough(),
+  },
   framing: {
     task: 'FRAMING',
     promptVersion: PROMPT_VERSIONS.FRAMING,

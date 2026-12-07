@@ -36,6 +36,7 @@ import {
   type InvestigationExecutionOptions,
 } from './investigation-service';
 import { loadVerifiedReport } from './report-store';
+import type { CompareAttemptResult } from './compare-service';
 
 /**
  * Phase 8 Challenge service: limits, the worker attempt, persistence of the result and its
@@ -93,7 +94,8 @@ export interface ChallengeAttemptResult {
   observedSearchRequests: number;
 }
 
-export type WorkerAttemptResult = InvestigationAttemptResult | ChallengeAttemptResult;
+export type WorkerAttemptResult =
+  InvestigationAttemptResult | ChallengeAttemptResult | CompareAttemptResult;
 
 function errorAttempt(
   status: number,

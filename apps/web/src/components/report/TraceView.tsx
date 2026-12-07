@@ -15,8 +15,16 @@ import styles from './report.module.css';
 const TraceGraphCanvas = React.lazy(() => import('./TraceGraphCanvas'));
 
 const EDGE_GROUPS: Array<{ key: string; label: string; types: TraceEdgeType[] }> = [
-  { key: 'evidence', label: 'Support and contradiction', types: ['SUPPORTS', 'CONTRADICTS'] },
-  { key: 'context', label: 'Context and qualification', types: ['QUALIFIES', 'PROVIDES_CONTEXT'] },
+  {
+    key: 'evidence',
+    label: 'Support and contradiction',
+    types: ['SUPPORTS', 'CONTRADICTS', 'ALIGNS_WITH', 'CONFLICTS_WITH'],
+  },
+  {
+    key: 'context',
+    label: 'Context, qualification and scope',
+    types: ['QUALIFIES', 'PROVIDES_CONTEXT', 'DIFFERS_IN_SCOPE', 'UNRESOLVED_RELATION'],
+  },
   {
     key: 'lineage',
     label: 'Source lineage',
@@ -25,7 +33,17 @@ const EDGE_GROUPS: Array<{ key: string; label: string; types: TraceEdgeType[] }>
   {
     key: 'structure',
     label: 'Provenance structure',
-    types: ['EXTRACTED_FROM', 'CONTAINS', 'CITES', 'DERIVED_FROM', 'COMPUTED_FROM', 'CHALLENGES'],
+    types: [
+      'EXTRACTED_FROM',
+      'CONTAINS',
+      'CITES',
+      'DERIVED_FROM',
+      'COMPUTED_FROM',
+      'CHALLENGES',
+      'MEMBER_OF',
+      'OBSERVED_IN',
+      'VERIFIES',
+    ],
   },
 ];
 
@@ -215,9 +233,12 @@ export function TraceView({ graph, focusRefId, submittedText }: Props) {
 }
 
 const LIST_SECTIONS: Array<{ type: TraceNodeType; label: string }> = [
-  { type: 'DOCUMENT', label: 'Submitted document' },
+  { type: 'DOCUMENT', label: 'Submitted documents' },
   { type: 'DOCUMENT_REGION', label: 'Document regions' },
   { type: 'CLAIM', label: 'Claims' },
+  { type: 'ALIGNED_GROUP', label: 'Aligned claim groups' },
+  { type: 'NARRATIVE_OBSERVATION', label: 'Narrative observations' },
+  { type: 'LINKED_INVESTIGATION', label: 'External verifications' },
   { type: 'LENS_FINDING', label: 'Lens findings and questions' },
   { type: 'CHALLENGE', label: 'Challenges' },
   { type: 'COMPUTATION', label: 'Computations' },

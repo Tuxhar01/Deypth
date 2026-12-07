@@ -84,3 +84,16 @@ The evaluation labels in `docs/evaluation-owner-review-v2.md` have not been revi
 
 - Evidence policy, qualification, framing eligibility and the deadline envelope are unchanged.
 - A Challenge never modifies a stored report. Lens questions and model-inferred Trace relationships never change a verdict.
+
+## 9. Phase 9 status and new items
+
+- **Compare adjudication prompt.** `compare-adjudication/v1` has no qualification record. It runs only through a router with a QUALIFIED record for the exact model, prompt version and fingerprint. No direct provider, including Gemini, can serve it, and a configuration file cannot declare it baseline. Until it is qualified, paraphrased agreement and contradiction stay `UNRESOLVED` and every affected comparison is reported incomplete. Activation needs a behaviour contract, an approved live semantic evaluation and a qualification record.
+- **Phase 9 labels** (`packages/evaluation/src/datasets/phase9.ts`) were written by the implementer and are pending owner review. One fix was informed by a held-out failure, so the held-out split is no longer independent. A fresh held-out set is needed for an unbiased estimate. There is no real-world labelled set.
+- **Live browser flow.** The Compare report view was checked in headless Chrome on a harness built from real pipeline output. Sign-in, the live job lifecycle and PDF or image upload into Compare slots were not exercised in a browser.
+- **Migration 010** is applied on the Neon test branch only. Production needs owner approval and a backup first.
+- **Hyperlink lineage** between documents is not implemented, because ingestion does not retain hyperlinks. This is disclosed in every report.
+
+## What Phase 9 does not change
+
+- Evidence policy, qualification, framing eligibility and the deadline envelope are unchanged. `hasSharedWording` and `findAttributionMention` were exported from `evidence-policy.ts` without behaviour change.
+- Agreement between submitted documents is never verification, and a comparison never says which document is correct. External verification is a separate, user-triggered investigation.

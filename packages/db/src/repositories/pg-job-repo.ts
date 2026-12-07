@@ -25,7 +25,7 @@ export interface JobStageProgress {
   completedAt?: string;
 }
 
-export type JobKind = 'INVESTIGATION' | 'CHALLENGE';
+export type JobKind = 'INVESTIGATION' | 'CHALLENGE' | 'COMPARE';
 
 export interface JobRecord {
   investigationId: string;
@@ -82,6 +82,39 @@ export interface SubmitJobInput {
   submittedDocument?: SubmittedDocumentInput;
   /** Phase 8: a Challenge of a claim of an owned parent investigation. */
   challenge?: ChallengeLinkInput;
+  /** Phase 9: a comparison of two to four verified documents (job kind COMPARE). */
+  compare?: { documents: ComparisonDocumentInput[] };
+  /** Phase 9: an external verification investigation linked to an owned comparison. */
+  comparisonVerification?: { comparisonId: string; claimIds: string[] };
+}
+
+export interface ComparisonDocumentInput {
+  position: number;
+  documentId: string;
+  label: string;
+  inputKind: 'TEXT' | 'URL' | 'PDF' | 'IMAGE';
+  schemaVersion: number;
+  document: unknown;
+  scope: unknown;
+  textSha256: string;
+  extractedTextSha256: string;
+  scopeSha256: string;
+  artifactVerification: 'SERVER_VERIFIED' | 'CLIENT_REPORTED' | 'NOT_AVAILABLE';
+  serverAttested: boolean;
+  correctedBlockCount: number;
+}
+
+export interface ComparisonDocumentRecord extends ComparisonDocumentInput {
+  createdAt: string;
+}
+
+export interface ComparisonVerificationRecord {
+  childInvestigationId: string;
+  comparisonId: string;
+  claimIds: string[];
+  createdAt: string;
+  job: JobRecord | null;
+  reportStatus: string | null;
 }
 
 export interface ChallengeLinkInput {
@@ -192,7 +225,12 @@ function parseJson<T>(value: unknown, fallback: T): T {
 export function mapJobRow(row: JobRow): JobRecord {
   return {
     investigationId: row.investigation_id,
-    jobKind: row.job_kind === 'CHALLENGE' ? 'CHALLENGE' : 'INVESTIGATION',
+    jobKind:
+      row.job_kind === 'CHALLENGE'
+        ? 'CHALLENGE'
+        : row.job_kind === 'COMPARE'
+          ? 'COMPARE'
+          : 'INVESTIGATION',
     ownerId: row.owner_id,
     idempotencyKey: row.idempotency_key,
     requestFingerprint: row.request_fingerprint,
@@ -305,9 +343,52 @@ export class PgJobRepository {
           input.maxAttempts,
           input.deadlineAt.toISOString(),
           nowIso,
-          input.challenge ? 'CHALLENGE' : 'INVESTIGATION',
+          input.challenge ? 'CHALLENGE' : input.compare ? 'COMPARE' : 'INVESTIGATION',
         ],
       );
+      if (input.compare) {
+        for (const d of input.compare.documents) {
+          await session.query(
+            `INSERT INTO comparison_documents (
+               comparison_id, position, owner_id, document_id, label, input_kind, schema_version,
+               document, scope, text_sha256, extracted_text_sha256, scope_sha256,
+               artifact_verification, server_attested, corrected_block_count, created_at
+             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16);`,
+            [
+              input.investigationId,
+              d.position,
+              input.ownerId,
+              d.documentId,
+              d.label,
+              d.inputKind,
+              d.schemaVersion,
+              JSON.stringify(d.document),
+              JSON.stringify(d.scope),
+              d.textSha256,
+              d.extractedTextSha256,
+              d.scopeSha256,
+              d.artifactVerification,
+              d.serverAttested,
+              d.correctedBlockCount,
+              nowIso,
+            ],
+          );
+        }
+      }
+      if (input.comparisonVerification) {
+        // The composite foreign key also guarantees the comparison is owned by the same user.
+        await session.query(
+          `INSERT INTO comparison_verifications (child_investigation_id, comparison_id, owner_id, claim_ids, created_at)
+           VALUES ($1, $2, $3, $4, $5);`,
+          [
+            input.investigationId,
+            input.comparisonVerification.comparisonId,
+            input.ownerId,
+            JSON.stringify(input.comparisonVerification.claimIds),
+            nowIso,
+          ],
+        );
+      }
       if (input.challenge) {
         const ch = input.challenge;
         // The composite foreign key also guarantees the parent is owned by the same user.
@@ -733,7 +814,8 @@ export class PgJobRepository {
        FROM investigation_jobs j
        LEFT JOIN investigation_reports r ON r.investigation_id = j.investigation_id
        LEFT JOIN investigations i ON i.id = j.investigation_id
-       WHERE j.owner_id = $1 AND j.job_kind = 'INVESTIGATION' ${cursorClause}
+       LEFT JOIN comparison_verifications cv ON cv.child_investigation_id = j.investigation_id
+       WHERE j.owner_id = $1 AND j.job_kind = 'INVESTIGATION' AND cv.child_investigation_id IS NULL ${cursorClause}
        ORDER BY j.created_at DESC, j.investigation_id DESC LIMIT $2;`,
       params,
     );
@@ -936,6 +1018,206 @@ export class PgJobRepository {
       ),
     };
   }
+}
+
+// ---------------------------------------------------------------------------
+// Phase 9: comparisons
+// ---------------------------------------------------------------------------
+
+interface ComparisonDocumentRow {
+  position: number | string;
+  document_id: string;
+  label: string;
+  input_kind: ComparisonDocumentInput['inputKind'];
+  schema_version: number | string;
+  document: unknown;
+  scope: unknown;
+  text_sha256: string;
+  extracted_text_sha256: string;
+  scope_sha256: string;
+  artifact_verification: ComparisonDocumentInput['artifactVerification'];
+  server_attested: boolean;
+  corrected_block_count: number | string;
+  created_at: string | Date;
+}
+
+function mapComparisonDocument(row: ComparisonDocumentRow): ComparisonDocumentRecord {
+  return {
+    position: Number(row.position),
+    documentId: row.document_id,
+    label: row.label,
+    inputKind: row.input_kind,
+    schemaVersion: Number(row.schema_version),
+    document: parseJson<unknown>(row.document, null),
+    scope: parseJson<unknown>(row.scope, null),
+    textSha256: row.text_sha256,
+    extractedTextSha256: row.extracted_text_sha256,
+    scopeSha256: row.scope_sha256,
+    artifactVerification: row.artifact_verification,
+    serverAttested: Boolean(row.server_attested),
+    correctedBlockCount: Number(row.corrected_block_count),
+    createdAt: iso(row.created_at)!,
+  };
+}
+
+const COMPARISON_DOCUMENT_COLUMNS = `position, document_id, label, input_kind, schema_version, document, scope,
+  text_sha256, extracted_text_sha256, scope_sha256, artifact_verification, server_attested,
+  corrected_block_count, created_at`;
+
+/** Owner-scoped and worker-side reads of comparisons. */
+export class PgComparisonRepository {
+  constructor(private readonly client: IDatabaseClient) {}
+
+  /** Worker-side: the documents of a claimed comparison job (the worker holds its lease). */
+  async findDocumentsForJob(comparisonId: string): Promise<ComparisonDocumentRecord[]> {
+    const res = await this.client.query<ComparisonDocumentRow>(
+      `SELECT ${COMPARISON_DOCUMENT_COLUMNS} FROM comparison_documents
+       WHERE comparison_id = $1 ORDER BY position ASC;`,
+      [comparisonId],
+    );
+    return res.rows.map(mapComparisonDocument);
+  }
+
+  async findDocumentsForOwner(
+    ownerId: string,
+    comparisonId: string,
+  ): Promise<ComparisonDocumentRecord[]> {
+    const res = await this.client.query<ComparisonDocumentRow>(
+      `SELECT ${COMPARISON_DOCUMENT_COLUMNS} FROM comparison_documents
+       WHERE comparison_id = $1 AND owner_id = $2 ORDER BY position ASC;`,
+      [comparisonId, ownerId],
+    );
+    return res.rows.map(mapComparisonDocument);
+  }
+
+  async findResultForOwner(
+    ownerId: string,
+    comparisonId: string,
+  ): Promise<{ document: unknown; digest: string; status: string; createdAt: string } | null> {
+    const res = await this.client.query<{
+      result_document: unknown;
+      result_digest: string;
+      status: string;
+      created_at: string | Date;
+    }>(
+      `SELECT result_document, result_digest, status, created_at FROM comparison_results
+       WHERE comparison_id = $1 AND owner_id = $2;`,
+      [comparisonId, ownerId],
+    );
+    const row = res.rows[0];
+    if (!row) return null;
+    return {
+      document: parseJson<unknown>(row.result_document, null),
+      digest: row.result_digest,
+      status: row.status,
+      createdAt: iso(row.created_at)!,
+    };
+  }
+
+  /** The owner's comparisons, newest first, with job state, result status, labels and saved state. */
+  async listForOwner(
+    ownerId: string,
+    limit: number,
+  ): Promise<
+    Array<{ job: JobRecord; resultStatus: string | null; savedAt: string | null; labels: string[] }>
+  > {
+    const res = await this.client.query<
+      JobRow & { result_status: string | null; saved_at: string | Date | null }
+    >(
+      `SELECT ${PREFIXED_JOB_COLUMNS}, r.status AS result_status, i.saved_at AS saved_at
+       FROM investigation_jobs j
+       LEFT JOIN comparison_results r ON r.comparison_id = j.investigation_id
+       LEFT JOIN investigations i ON i.id = j.investigation_id
+       WHERE j.owner_id = $1 AND j.job_kind = 'COMPARE'
+       ORDER BY j.created_at DESC, j.investigation_id DESC LIMIT $2;`,
+      [ownerId, Math.min(Math.max(limit, 1), 100)],
+    );
+    const out = [];
+    for (const row of res.rows) {
+      const labels = await this.client.query<{ label: string }>(
+        'SELECT label FROM comparison_documents WHERE comparison_id = $1 AND owner_id = $2 ORDER BY position ASC;',
+        [row.investigation_id, ownerId],
+      );
+      out.push({
+        job: mapJobRow(row),
+        resultStatus: row.result_status ?? null,
+        savedAt: iso(row.saved_at),
+        labels: labels.rows.map((l) => l.label),
+      });
+    }
+    return out;
+  }
+
+  /** Verification investigations linked to an owned comparison, with job state and report status. */
+  async listVerificationsForOwner(
+    ownerId: string,
+    comparisonId: string,
+  ): Promise<ComparisonVerificationRecord[]> {
+    const res = await this.client.query<
+      JobRow & {
+        child_investigation_id: string;
+        comparison_id: string;
+        claim_ids: unknown;
+        link_created_at: string | Date;
+        report_status: string | null;
+      }
+    >(
+      `SELECT v.child_investigation_id, v.comparison_id, v.claim_ids, v.created_at AS link_created_at,
+              r.report_status AS report_status, ${PREFIXED_JOB_COLUMNS}
+       FROM comparison_verifications v
+       LEFT JOIN investigation_jobs j ON j.investigation_id = v.child_investigation_id
+       LEFT JOIN investigation_reports r ON r.investigation_id = v.child_investigation_id
+       WHERE v.owner_id = $1 AND v.comparison_id = $2
+       ORDER BY v.created_at DESC LIMIT 50;`,
+      [ownerId, comparisonId],
+    );
+    return res.rows.map((row) => ({
+      childInvestigationId: row.child_investigation_id,
+      comparisonId: row.comparison_id,
+      claimIds: parseJson<string[]>(row.claim_ids, []),
+      createdAt: iso(row.link_created_at)!,
+      job: row.investigation_id ? mapJobRow(row) : null,
+      reportStatus: row.report_status ?? null,
+    }));
+  }
+
+  /** The comparison an investigation verifies, when it is a linked verification. */
+  async findVerificationParent(childInvestigationId: string): Promise<string | null> {
+    const res = await this.client.query<{ comparison_id: string }>(
+      'SELECT comparison_id FROM comparison_verifications WHERE child_investigation_id = $1;',
+      [childInvestigationId],
+    );
+    return res.rows[0]?.comparison_id ?? null;
+  }
+}
+
+/** Stores a comparison report in the caller's transaction (with the fenced job completion). */
+export async function saveComparisonResult(
+  session: IDatabaseSession,
+  input: {
+    comparisonId: string;
+    ownerId: string;
+    status: 'COMPLETED' | 'PARTIAL' | 'FAILED';
+    analysisVersion: string;
+    document: unknown;
+    digest: string;
+    now: Date;
+  },
+): Promise<void> {
+  await session.query(
+    `INSERT INTO comparison_results (
+       comparison_id, owner_id, status, analysis_version, result_document, result_digest, created_at
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7);`,
+    [
+      input.comparisonId,
+      input.ownerId,
+      input.status,
+      input.analysisVersion,
+      JSON.stringify(input.document),
+      input.digest,
+      input.now.toISOString(),
+    ],
+  );
 }
 
 /** Stores a Challenge result in the caller's transaction (with the fenced job completion). */
