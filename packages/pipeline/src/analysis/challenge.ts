@@ -25,6 +25,7 @@ import type {
 import {
   classifyProviderFailure,
   isPrioritizedProvider,
+  providerHasQualifiedRoute,
   validateUrlForSsrf,
 } from '@ghostwriter/providers';
 import { computeSha256, DeterministicSpanVerifier } from '@ghostwriter/verification';
@@ -270,6 +271,15 @@ export class ChallengeStage {
   ): Promise<{ hypotheses: Hypothesis[]; note?: string }> {
     if (max <= 0)
       return { hypotheses: [], note: 'Hypothesis generation is disabled by the Challenge limits.' };
+    // Qualification gate, independent of configuration: the hypothesis prompt runs only when the
+    // serving provider can show a qualified route for this exact task and prompt version. A direct
+    // provider has no qualification registry and is always refused (fail closed).
+    const { task, promptVersion } = LLM_TASKS.challengeHypotheses;
+    if (!providerHasQualifiedRoute(this.deps.llmProvider, task, promptVersion))
+      return {
+        hypotheses: [],
+        note: `Alternative-explanation hypotheses were not generated: the prompt ${promptVersion} is not qualified for any configured model.`,
+      };
     if (this.stopReason())
       return { hypotheses: [], note: 'No time or request budget remained for hypotheses.' };
     if (isPrioritizedProvider(this.deps.llmProvider))

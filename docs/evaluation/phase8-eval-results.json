@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T05:55:54.272Z",
+  "generatedAt": "2026-12-07T08:55:56.615Z",
   "datasetVersion": "2026-12-07.1",
   "heldOutDigest": "53c094b09a6b11f68a807f82bc2afb15252f4471ada439d5b1a9c497fe9a25e6",
   "nature": "Contract evaluation with deterministic stages and label-following mock providers. Not a measure of real-world semantic accuracy. Labels authored by the implementer; owner review pending.",
@@ -210,7 +210,7 @@
             "searchRequests": 4,
             "fetches": 1,
             "reservedModelRequests": 7,
-            "durationMs": 37
+            "durationMs": 41
           },
           "coverage": {
             "queriesRun": 4,
@@ -232,7 +232,7 @@
             "searchRequests": 2,
             "fetches": 1,
             "reservedModelRequests": 7,
-            "durationMs": 6
+            "durationMs": 15
           },
           "coverage": {
             "queriesRun": 2,
@@ -254,7 +254,7 @@
             "searchRequests": 2,
             "fetches": 1,
             "reservedModelRequests": 7,
-            "durationMs": 5
+            "durationMs": 6
           },
           "coverage": {
             "queriesRun": 2,
@@ -302,7 +302,7 @@
             "searchRequests": 2,
             "fetches": 1,
             "reservedModelRequests": 7,
-            "durationMs": 2
+            "durationMs": 3
           },
           "coverage": {
             "queriesRun": 2,
@@ -368,7 +368,7 @@
             "searchRequests": 4,
             "fetches": 1,
             "reservedModelRequests": 7,
-            "durationMs": 2
+            "durationMs": 3
           },
           "coverage": {
             "queriesRun": 4,
@@ -621,7 +621,7 @@
             "searchRequests": 4,
             "fetches": 1,
             "reservedModelRequests": 7,
-            "durationMs": 5
+            "durationMs": 4
           },
           "coverage": {
             "queriesRun": 4,
@@ -688,15 +688,15 @@
     }
   },
   "performance": {
-    "lensMsPerCall": 0.152,
+    "lensMsPerCall": 0.32,
     "lineage": {
       "sources": 20,
       "snapshotChars": 30000,
-      "ms": 145.62,
+      "ms": 167.58,
       "pairsWithSignals": 190
     },
     "trace": {
-      "ms": 8.85,
+      "ms": 11.42,
       "nodes": 400,
       "edges": 828,
       "truncated": true,
@@ -704,6 +704,6 @@
       "serializedBytes": 535886,
       "valid": true
     },
-    "rssIncreaseMb": 20
+    "rssIncreaseMb": 20.2
   }
 }

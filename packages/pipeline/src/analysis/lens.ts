@@ -1,7 +1,9 @@
 import {
   ANALYSIS_VERSIONS,
+  LENS_CATEGORY_SUPPORT,
   LensAnalysisSchema,
   analyzeStatementNumbers,
+  lensCapabilities,
   stableHash,
   type EvidenceReference,
   type LensAnalysis,
@@ -284,9 +286,19 @@ export function buildLensAnalysis(input: LensInput): LensAnalysis {
     });
   }
 
+  // Capability guard (fail closed): nothing is reported in a category without a detector, and a
+  // question-only category never becomes an established finding.
+  const supported = findings.filter((f) => {
+    const support = LENS_CATEGORY_SUPPORT[f.category];
+    if (support === 'NOT_ANALYZED') return false;
+    if (support === 'QUESTION_ONLY' && f.status === 'ESTABLISHED') return false;
+    return true;
+  });
+  const capabilities = lensCapabilities();
+
   // De-duplicate by id, keep order: established first.
   const seen = new Set<string>();
-  const unique = findings
+  const unique = supported
     .filter((f) => (seen.has(f.id) ? false : (seen.add(f.id), true)))
     .sort((a, b) => (a.status === b.status ? 0 : a.status === 'ESTABLISHED' ? -1 : 1))
     .slice(0, 60);
@@ -321,6 +333,7 @@ export function buildLensAnalysis(input: LensInput): LensAnalysis {
       limitations: limitations.slice(0, 12),
     },
     notice,
+    capabilities,
   });
 }
 

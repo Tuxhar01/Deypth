@@ -1,10 +1,12 @@
-import type {
-  ChallengeResult,
-  CounterevidenceRelation,
-  EpistemicClass,
-  LensAnalysis,
-  LensFinding,
-  SourceLineageAnalysis,
+import {
+  lensCapabilities,
+  type ChallengeResult,
+  type CounterevidenceRelation,
+  type EpistemicClass,
+  type LensAnalysis,
+  type LensCapabilities,
+  type LensFinding,
+  type SourceLineageAnalysis,
 } from '@ghostwriter/core';
 
 /** Labels shared by the UI and the clipboard text, so they cannot disagree. */
@@ -58,8 +60,40 @@ export const RELATION_LABEL: Record<CounterevidenceRelation, string> = {
   NOT_COMPARED: 'Not compared (limit)',
 };
 
+/**
+ * Category support groups, shared by the UI and the clipboard. Uses the support stored with the
+ * Lens, or the current support for a Lens built before it was recorded.
+ */
+export function lensCapabilityGroups(
+  lens: LensAnalysis,
+): Array<{ key: keyof LensCapabilities; heading: string; categories: string[] }> {
+  const caps = lens.capabilities ?? lensCapabilities();
+  return [
+    {
+      key: 'establishable',
+      heading: 'Can be established (verified framing evidence or computation)',
+      categories: caps.establishable.map((c) => LENS_CATEGORY_LABEL[c]),
+    },
+    {
+      key: 'questionOnly',
+      heading: 'Raised only as unresolved questions, never as findings',
+      categories: caps.questionOnly.map((c) => LENS_CATEGORY_LABEL[c]),
+    },
+    {
+      key: 'notAnalyzed',
+      heading:
+        'Not analyzed in this version (no detector; the absence of a finding says nothing about these)',
+      categories: caps.notAnalyzed.map((c) => LENS_CATEGORY_LABEL[c]),
+    },
+  ];
+}
+
 export function lensLines(lens: LensAnalysis): string[] {
   const lines = [`Lens: ${lens.notice}`];
+  for (const g of lensCapabilityGroups(lens)) {
+    if (g.categories.length > 0)
+      lines.push(`Lens Categories, ${g.heading}: ${g.categories.join('; ')}`);
+  }
   for (const f of lens.findings) {
     const kind = f.status === 'ESTABLISHED' ? 'Finding' : 'Question (not a finding)';
     lines.push(

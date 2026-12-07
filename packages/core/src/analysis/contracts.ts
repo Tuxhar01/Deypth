@@ -98,6 +98,54 @@ export const LensCategorySchema = z.enum([
 ]);
 export type LensCategory = z.infer<typeof LensCategorySchema>;
 
+/**
+ * What Lens can actually do for each category in this version. Shared by the builder (which drops
+ * anything outside it), the API (stored with each Lens), the UI and the clipboard text.
+ *
+ * - ESTABLISHABLE: an ESTABLISHED finding is possible (verified framing over eligible established
+ *   sources, or deterministic computation). Questions may also appear.
+ * - QUESTION_ONLY: a deterministic text pattern may raise an unresolved question; never a finding.
+ * - NOT_ANALYZED: defined in the taxonomy but no detector exists. No finding or question is ever
+ *   produced, so the absence of one says nothing about the statement.
+ */
+export const LensCategorySupportSchema = z.enum(['ESTABLISHABLE', 'QUESTION_ONLY', 'NOT_ANALYZED']);
+export type LensCategorySupport = z.infer<typeof LensCategorySupportSchema>;
+
+export const LENS_CATEGORY_SUPPORT: Readonly<Record<LensCategory, LensCategorySupport>> = {
+  MISSING_DENOMINATOR: 'ESTABLISHABLE',
+  MISSING_BASELINE: 'ESTABLISHABLE',
+  SELECTIVE_TIMEFRAME: 'ESTABLISHABLE',
+  OMITTED_QUALIFICATION: 'ESTABLISHABLE',
+  MISLEADING_QUOTATION_CONTEXT: 'ESTABLISHABLE',
+  PERCENTAGE_POINT_CONFUSION: 'ESTABLISHABLE',
+  ABSOLUTE_VS_RELATIVE: 'QUESTION_ONLY',
+  NOMINAL_VS_REAL: 'QUESTION_ONLY',
+  CORRELATION_AS_CAUSATION: 'QUESTION_ONLY',
+  SCOPE_MISMATCH: 'NOT_ANALYZED',
+  SELECTIVE_EVIDENCE: 'NOT_ANALYZED',
+  UNSUPPORTED_GENERALIZATION: 'NOT_ANALYZED',
+  UNREPRESENTATIVE_EXAMPLE: 'NOT_ANALYZED',
+  AMBIGUOUS_DEFINITION: 'NOT_ANALYZED',
+};
+
+export const LensCapabilitiesSchema = z.object({
+  establishable: z.array(LensCategorySchema).max(14),
+  questionOnly: z.array(LensCategorySchema).max(14),
+  notAnalyzed: z.array(LensCategorySchema).max(14),
+});
+export type LensCapabilities = z.infer<typeof LensCapabilitiesSchema>;
+
+/** Categories grouped by support level, in taxonomy order. */
+export function lensCapabilities(): LensCapabilities {
+  const of = (s: LensCategorySupport) =>
+    LensCategorySchema.options.filter((c) => LENS_CATEGORY_SUPPORT[c] === s);
+  return {
+    establishable: of('ESTABLISHABLE'),
+    questionOnly: of('QUESTION_ONLY'),
+    notAnalyzed: of('NOT_ANALYZED'),
+  };
+}
+
 export const LensFindingStatusSchema = z.enum([
   /** Grounded by verified eligible evidence or a deterministic computation. */
   'ESTABLISHED',
@@ -220,6 +268,11 @@ export const LensAnalysisSchema = z.object({
   }),
   /** Plain-language summary. Never says that nothing was omitted. */
   notice: z.string().max(800),
+  /**
+   * Category support at build time (additive; absent on Lens built before the acceptance fix,
+   * where readers fall back to `lensCapabilities()`).
+   */
+  capabilities: LensCapabilitiesSchema.optional(),
 });
 export type LensAnalysis = z.infer<typeof LensAnalysisSchema>;
 
@@ -301,7 +354,9 @@ export const DEFAULT_CHALLENGE_LIMITS: ChallengeLimits = {
   maxCandidateUrls: 12,
   maxNewSnapshots: 6,
   maxComparisons: 6,
-  maxHypothesisRequests: 1,
+  // Off by default: `challenge-hypotheses/v1` has no qualification record. Even when enabled, the
+  // Challenge stage runs it only through a provider with a qualified route for that prompt.
+  maxHypothesisRequests: 0,
 };
 
 /**

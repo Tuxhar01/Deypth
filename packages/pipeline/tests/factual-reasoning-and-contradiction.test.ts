@@ -27,6 +27,7 @@ import {
   isAuthoritativeTrustTier,
 } from '../src/stages/source-quality-analysis';
 import { SourceDiscoveryStage } from '../src/stages/source-discovery';
+import { hasInternalNumericalContradiction } from '../src/deterministic-framing';
 
 function computeSha256(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex');
@@ -714,6 +715,43 @@ describe('Phase 4B.7: Factual Reasoning, Contradiction Detection, and Evidence A
     expect(claim.framingStatus).toBe('UNDETERMINED');
     expect(claim.contextNotes).toContain('Internal numerical contradiction');
     expect(output.citations).toHaveLength(0);
+  });
+
+  // Phase 8 acceptance fix: incompatible or ambiguous quantities never become a factual verdict.
+  it('Adversarial 8b: never derives an internal contradiction across incompatible or ambiguous quantities', async () => {
+    const texts = [
+      'The span grew from 300 metres to 5 people.',
+      'The span grew from 300 metres to 5.',
+      'Unemployment fell from 5% to 7 percentage points.',
+      'Turnout fell from 60% of voters to 70% of members.',
+      'Deaths fell from 40 deaths per year to 45 deaths per month.',
+      'Imports fell from 900 to 1.2 million tonnes.',
+    ];
+    const stage = new DeterministicVerificationStage();
+    for (const text of texts) {
+      expect(hasInternalNumericalContradiction(text), text).toBe(false);
+      const claim: AtomicClaim = {
+        id: crypto.randomUUID(),
+        documentId: crypto.randomUUID(),
+        claimText: text,
+        factualStatus: 'UNVERIFIABLE',
+        framingStatus: 'UNDETERMINED',
+        origin: 'USER_INPUT',
+      };
+      await stage.executeExtendedStage({
+        claims: [claim],
+        sources: [],
+        spans: [],
+        comparisons: [],
+        snapshotsBySourceId: {},
+      });
+      expect(claim.factualStatus, text).not.toBe('FACTUALLY_INACCURATE');
+      expect(claim.contextNotes ?? '', text).not.toContain('Internal numerical contradiction');
+    }
+    // A valid contradiction with converted units is still decided deterministically.
+    expect(hasInternalNumericalContradiction('Distance increased from 2 km to 1,500 m.')).toBe(
+      true,
+    );
   });
 
   // Adversarial 9: Full pipeline investigation where atomic extraction separates numerical premises and directional conclusions

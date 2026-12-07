@@ -2,14 +2,27 @@ import { describe, expect, it } from 'vitest';
 import {
   ChallengeResultSchema,
   DEFAULT_CHALLENGE_LIMITS,
+  challengeModelRequestReservation,
   type ChallengeLimits,
   type EvidenceSource,
 } from '@ghostwriter/core';
 import {
+  CircuitBreaker,
+  GeminiLLMProvider,
   MockContentFetchProvider,
   MockLLMProvider,
   MockSearchProvider,
   GeminiProviderError,
+  PROMPT_VERSIONS,
+  ProviderQuotaLimiter,
+  ProviderRouter,
+  QualificationRegistry,
+  createEndpoint,
+  providerHasQualifiedRoute,
+  type ILLMProvider,
+  type LlmTaskClass,
+  type ProviderBudgetCoordinator,
+  type ProviderModelConfig,
 } from '@ghostwriter/providers';
 import { computeSha256 } from '@ghostwriter/verification';
 import { InvestigationPipeline } from '../src/investigation-pipeline';
@@ -95,39 +108,75 @@ interface Scenario {
   behaviour: Record<string, Behaviour>;
   hypotheses?: unknown;
   maxTotalBudget?: number;
+  /** Serve model calls through a provider router with this registry (otherwise direct). */
+  routing?: {
+    registry: QualificationRegistry;
+    contractFingerprint?: (task: LlmTaskClass, promptVersion: string) => string | undefined;
+  };
+  /** Use this direct provider instead of the default mock. */
+  directProvider?: ILLMProvider;
+}
+
+function scenarioHandler(s: Scenario) {
+  return async (prompt: string): Promise<unknown> => {
+    if (prompt.includes('alternative explanations')) return s.hypotheses ?? { hypotheses: [] };
+    if (prompt.includes('forensic evidence comparison agent')) {
+      const url = prompt.match(/Source: [^(\n]+ \((https:\/\/[^)]+)\)/)?.[1] ?? '';
+      const quote = s.bodies[url]?.includes(CONTRA_QUOTE)
+        ? CONTRA_QUOTE
+        : s.bodies[url]?.includes(SUPPORT_QUOTE)
+          ? SUPPORT_QUOTE
+          : 'nothing';
+      return comparisonFor(s.behaviour[url] ?? 'INSUFFICIENT', quote);
+    }
+    return {};
+  };
 }
 
 function harness(s: Scenario) {
   const urlMap: Record<string, { body: string }> = {};
   for (const [url, body] of Object.entries(s.bodies)) urlMap[url] = { body };
-  const llm = new MockLLMProvider({
-    structuredHandler: async (prompt: string) => {
-      if (prompt.includes('alternative explanations')) return s.hypotheses ?? { hypotheses: [] };
-      if (prompt.includes('forensic evidence comparison agent')) {
-        const url = prompt.match(/Source: [^(\n]+ \((https:\/\/[^)]+)\)/)?.[1] ?? '';
-        const quote = s.bodies[url]?.includes(CONTRA_QUOTE)
-          ? CONTRA_QUOTE
-          : s.bodies[url]?.includes(SUPPORT_QUOTE)
-            ? SUPPORT_QUOTE
-            : 'nothing';
-        return comparisonFor(s.behaviour[url] ?? 'INSUFFICIENT', quote);
-      }
-      return {};
-    },
-  });
+  const llm = new MockLLMProvider({ structuredHandler: scenarioHandler(s) });
   const search = new MockSearchProvider({
     searchHandler: async () =>
       s.results.map((url, i) => ({ title: `Result ${i}`, url, snippet: 'snippet' })),
   });
   const fetch = new MockContentFetchProvider({ urlMap });
+  const routing = s.routing;
   const pipeline = new InvestigationPipeline({
-    llmProvider: llm,
+    ...(routing
+      ? {
+          llmProviderFactory: (coordinator: ProviderBudgetCoordinator) =>
+            new ProviderRouter({
+              coordinator,
+              registry: routing.registry,
+              contractFingerprint: routing.contractFingerprint,
+              endpoints: [
+                createEndpoint({
+                  providerId: 'gemini',
+                  modelId: 'm1',
+                  adapter: llm,
+                  tasks: ['CLAIM_EXTRACTION', 'QUERY_GENERATION', 'COMPARISON', 'FRAMING'],
+                  limiter: new ProviderQuotaLimiter({ minIntervalMs: 0 }),
+                  breaker: new CircuitBreaker(),
+                  isConfigured: () => true,
+                }),
+              ],
+            }),
+          requestPacingMs: 0,
+          maxRetries: 0,
+        }
+      : { llmProvider: s.directProvider ?? llm }),
     searchProvider: search,
     fetchProvider: fetch,
+    ...(s.directProvider ? { requestPacingMs: 0, maxRetries: 0 } : {}),
     ...(s.maxTotalBudget !== undefined ? { maxTotalBudget: s.maxTotalBudget } : {}),
   });
   return { pipeline, llm, search, fetch };
 }
+
+const hypothesisCalls = <T extends { prompt: string }>(calls: T[]): T[] =>
+  calls.filter((c) => c.prompt.includes('alternative explanations'));
 
 async function parentSource(url: string, body: string): Promise<EvidenceSource> {
   const s = {
@@ -360,31 +409,141 @@ describe('Phase 8 Challenge: bounded counterevidence with the unchanged evidence
     await h2.pipeline.runChallenge(await input(), { signal: live.signal });
     expect(h2.search.recordedQueries[0]?.options?.signal).toBe(live.signal);
   });
+});
 
-  it('alternative explanations are model-inferred hypotheses with sanitized queries', async () => {
-    const { pipeline, search } = harness({
-      results: [PAGES.reuters],
-      bodies: { [PAGES.reuters]: page('R', CONTRA_QUOTE) },
-      behaviour: { [PAGES.reuters]: 'CONTRADICTS' },
-      hypotheses: {
-        hypotheses: [
-          {
-            explanation: 'The steel structure was replaced during a renovation.',
-            searchQuery: 'Lindqvist Bridge renovation site:evil.example.com',
-          },
-        ],
+describe('Phase 8 acceptance fix: unqualified Challenge inference never executes', () => {
+  const FP = 'a'.repeat(64);
+  const HYPOTHESES = {
+    hypotheses: [
+      {
+        explanation: 'The steel structure was replaced during a renovation.',
+        // Adversarial: an injected search operator. The deterministic sanitizer removes it.
+        searchQuery: 'Lindqvist Bridge renovation site:evil.example.com',
       },
-    });
-    const base = await input(
+    ],
+  };
+  const scenario = (extra: Partial<Scenario> = {}): Scenario => ({
+    results: [PAGES.reuters],
+    bodies: { [PAGES.reuters]: page('R', CONTRA_QUOTE) },
+    behaviour: { [PAGES.reuters]: 'CONTRADICTS' },
+    hypotheses: HYPOTHESES,
+    ...extra,
+  });
+  const altInput = (limits: ChallengeLimits) =>
+    input(
       { request: { claimId: CLAIM_ID, mode: 'ALTERNATIVE_EXPLANATION', target: 'CLAIM' } },
-      DEFAULT_CHALLENGE_LIMITS,
+      limits,
     );
-    const r = (await pipeline.runChallenge(base)).result;
+  const enabled: ChallengeLimits = { ...DEFAULT_CHALLENGE_LIMITS, maxHypothesisRequests: 1 };
+  const qualifiedRegistry = () => {
+    const registry = QualificationRegistry.withIncumbentBaseline('m1');
+    registry.add({
+      providerId: 'gemini',
+      modelId: 'm1',
+      task: 'QUERY_GENERATION',
+      promptVersion: PROMPT_VERSIONS.CHALLENGE_HYPOTHESES,
+      status: 'QUALIFIED',
+      datasetVersion: 'test-fixture',
+      evaluatedOn: '2026-12-06',
+      behaviorFingerprint: FP,
+      stagesPassed: 3,
+    });
+    return registry;
+  };
+
+  it('hypothesis requests default to zero, and the reservation excludes them', () => {
+    expect(DEFAULT_CHALLENGE_LIMITS.maxHypothesisRequests).toBe(0);
+    expect(challengeModelRequestReservation(DEFAULT_CHALLENGE_LIMITS)).toBe(
+      DEFAULT_CHALLENGE_LIMITS.maxComparisons + 1,
+    );
+  });
+
+  it('with default limits, no hypothesis call is made; deterministic strategies still run', async () => {
+    const { pipeline, llm, search } = harness(scenario());
+    const r = (await pipeline.runChallenge(await altInput(DEFAULT_CHALLENGE_LIMITS))).result;
+    expect(hypothesisCalls(llm.recordedCalls)).toHaveLength(0);
+    expect(r.alternativeExplanations).toHaveLength(0);
+    expect(search.recordedQueries.length).toBeGreaterThan(0);
+    expect(r.strategies.some((s) => s.kind !== 'REUSE_EXISTING_SNAPSHOTS')).toBe(true);
+  });
+
+  it('direct provider: enabling the limit cannot bypass qualification', async () => {
+    const { pipeline, llm } = harness(scenario());
+    const r = (await pipeline.runChallenge(await altInput(enabled))).result;
+    expect(hypothesisCalls(llm.recordedCalls)).toHaveLength(0);
+    expect(r.alternativeExplanations).toHaveLength(0);
+    expect(r.coverage.limitations.join(' ')).toContain(PROMPT_VERSIONS.CHALLENGE_HYPOTHESES);
+  });
+
+  it('direct Gemini provider: refused before any request', async () => {
+    class RecordingGemini extends GeminiLLMProvider {
+      prompts: string[] = [];
+      private handler = scenarioHandler(scenario());
+      override async generateStructured<T>(
+        prompt: string,
+        _schema: string,
+        _config?: ProviderModelConfig,
+      ): Promise<T> {
+        this.prompts.push(prompt);
+        return (await this.handler(prompt)) as T;
+      }
+    }
+    const gemini = new RecordingGemini({ apiKey: 'test-key-not-used', model: 'm1' });
+    expect(
+      providerHasQualifiedRoute(gemini, 'QUERY_GENERATION', PROMPT_VERSIONS.CHALLENGE_HYPOTHESES),
+    ).toBe(false);
+    const { pipeline } = harness(scenario({ directProvider: gemini }));
+    const r = (await pipeline.runChallenge(await altInput(enabled))).result;
+    expect(gemini.prompts.filter((p) => p.includes('alternative explanations'))).toHaveLength(0);
+    expect(r.alternativeExplanations).toHaveLength(0);
+  });
+
+  it('routed provider with only the incumbent baseline: refused before any request', async () => {
+    const { pipeline, llm } = harness(
+      scenario({ routing: { registry: QualificationRegistry.withIncumbentBaseline('m1') } }),
+    );
+    const out = await pipeline.runChallenge(await altInput(enabled));
+    expect(hypothesisCalls(llm.recordedCalls)).toHaveLength(0);
+    expect(out.result.alternativeExplanations).toHaveLength(0);
+    // The comparison prompt (incumbent) still runs through the same router.
+    expect(llm.recordedCalls.some((c) => c.prompt.includes('forensic evidence'))).toBe(true);
+  });
+
+  it('routed provider with a QUALIFIED record whose fingerprint no longer matches: refused', async () => {
+    const { pipeline, llm } = harness(
+      scenario({
+        routing: { registry: qualifiedRegistry(), contractFingerprint: () => 'b'.repeat(64) },
+      }),
+    );
+    await pipeline.runChallenge(await altInput(enabled));
+    expect(hypothesisCalls(llm.recordedCalls)).toHaveLength(0);
+  });
+
+  it('configuration cannot declare the hypothesis prompt baseline-qualified', () => {
+    const record = {
+      providerId: 'gemini',
+      modelId: 'm1',
+      task: 'QUERY_GENERATION' as const,
+      promptVersion: PROMPT_VERSIONS.CHALLENGE_HYPOTHESES,
+      status: 'INCUMBENT_BASELINE' as const,
+    };
+    expect(() => QualificationRegistry.fromJSON({ schemaVersion: 1, records: [record] })).toThrow(
+      /INCUMBENT_BASELINE/,
+    );
+    expect(() => new QualificationRegistry().add(record)).toThrow(/INCUMBENT_BASELINE/);
+  });
+
+  it('positive control: a qualified routed model may propose hypotheses, labelled MODEL_INFERRED, with sanitized queries', async () => {
+    const { pipeline, llm, search } = harness(
+      scenario({ routing: { registry: qualifiedRegistry(), contractFingerprint: () => FP } }),
+    );
+    const r = (await pipeline.runChallenge(await altInput(enabled))).result;
+    expect(hypothesisCalls(llm.recordedCalls)).toHaveLength(1);
+    expect(hypothesisCalls(llm.recordedCalls)[0]!.config?.promptVersion).toBe(
+      PROMPT_VERSIONS.CHALLENGE_HYPOTHESES,
+    );
     expect(r.alternativeExplanations).toHaveLength(1);
     expect(r.alternativeExplanations[0]!.epistemic).toBe('MODEL_INFERRED');
-    expect(['RELATED_EVIDENCE_FOUND', 'NO_ELIGIBLE_EVIDENCE_FOUND', 'UNTESTED']).toContain(
-      r.alternativeExplanations[0]!.status,
-    );
     for (const q of search.recordedQueries) expect(q.query).not.toMatch(/site:/i);
     expect(sanitizeQuery('a site:x.com "b" https://evil.test/x')).toBe('a b');
   });

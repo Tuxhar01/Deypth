@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import {
   buildTraceGraph,
   DEFAULT_CHALLENGE_LIMITS,
+  LENS_CATEGORY_SUPPORT,
+  lensCapabilities,
   type ChallengeResult,
   type LensAnalysis,
 } from '@ghostwriter/core';
@@ -13,7 +15,7 @@ import { ChallengePanel, ChallengeResultView } from '../src/components/report/Ch
 import { LensPanel } from '../src/components/report/LensPanel';
 import { ReportExperience } from '../src/components/report/ReportExperience';
 import { TraceView } from '../src/components/report/TraceView';
-import { challengeLines, lensLines } from '../src/lib/analysis-format';
+import { challengeLines, lensCapabilityGroups, lensLines } from '../src/lib/analysis-format';
 import { DEMO_INVESTIGATIONS } from '../src/lib/demo-gallery';
 import type { InvestigationResponse } from '../src/lib/api-types';
 
@@ -63,6 +65,95 @@ describe('Phase 8 report experience', () => {
       renderToString(React.createElement(LensPanel, { lens: null, sourceTitle: () => 'x' })),
     );
     expect(none).toContain('Lens is not available for this report');
+  });
+
+  it('discloses unsupported categories as not analyzed, in the UI and the clipboard alike', () => {
+    const lens = lensFor('Unemployment rose 2 percent, from 4% to 6%, because of the new policy.');
+    expect(lens.capabilities).toEqual(lensCapabilities());
+    const html = text(
+      renderToString(React.createElement(LensPanel, { lens, sourceTitle: () => 'Source' })),
+    );
+    const caps = html.slice(html.indexOf('data-testid="lens-capabilities"'));
+    const groups = lensCapabilityGroups(lens);
+    const notAnalyzed = groups.find((g) => g.key === 'notAnalyzed')!;
+    const questionOnly = groups.find((g) => g.key === 'questionOnly')!;
+    const establishable = groups.find((g) => g.key === 'establishable')!;
+    expect(notAnalyzed.categories).toEqual([
+      'Population or geographic scope mismatch',
+      'Selective presentation of evidence',
+      'Unsupported generalization',
+      'Unrepresentative example',
+      'Ambiguous definition or measurement',
+    ]);
+    expect(questionOnly.categories).toEqual([
+      'Absolute versus relative change',
+      'Nominal versus inflation-adjusted values',
+      'Correlation presented as causation',
+    ]);
+    for (const g of groups) {
+      expect(caps).toContain(g.heading);
+      expect(caps).toContain(g.categories.join('; '));
+    }
+    // Every category appears in exactly one group.
+    const all = groups.flatMap((g) => g.categories);
+    expect(new Set(all).size).toBe(14);
+    expect(establishable.categories).not.toContain('Ambiguous definition or measurement');
+
+    const clip = formatInvestigationSummaryText({ ...demo, lens });
+    expect(clip).toContain(
+      `Lens Categories, ${notAnalyzed.heading}: ${notAnalyzed.categories.join('; ')}`,
+    );
+    for (const line of lensLines(lens)) expect(clip).toContain(line);
+
+    // A Lens stored before capabilities were recorded falls back to the same groups.
+    const legacy = { ...lens } as LensAnalysis;
+    delete legacy.capabilities;
+    expect(lensCapabilityGroups(legacy)).toEqual(groups);
+  });
+
+  it('the Lens builder never reports a finding or question in an unsupported category', () => {
+    const statements = [
+      'Unemployment rose 2 percent, from 4% to 6%, because of the new policy.',
+      'Teacher pay rose from $40,000 in 2000 to $60,000 in 2024.',
+      'Burglaries rose 40% last year.',
+      demo.submittedText,
+    ];
+    for (const s of statements) {
+      const lens = buildLensAnalysis({
+        statement: s,
+        claims: demo.claims,
+        sources: demo.sources,
+        ...(demo.statementFraming ? { statementFraming: demo.statementFraming } : {}),
+        proposedGaps: (
+          [
+            'MISSING_QUALIFIERS',
+            'OMITTED_TIME_PERIODS',
+            'CHANGED_DENOMINATORS',
+            'SELECTIVE_CROPPING',
+            'MISSING_SURROUNDING_TEXT',
+            'AMBIGUOUS_DEFINITION',
+          ] as const
+        ).map((category, i) => ({
+          claimId: demo.claims[0]!.id,
+          category,
+          description: 'Proposed gap.',
+          passage: {
+            sourceId: demo.sources[0]!.id,
+            spanId: `span-${i}`,
+            exactText: 'Some verified text.',
+            startOffset: 0,
+            endOffset: 19,
+            containmentVerified: true,
+          },
+        })),
+      });
+      for (const f of lens.findings) {
+        expect(LENS_CATEGORY_SUPPORT[f.category], `${s} ${f.category}`).not.toBe('NOT_ANALYZED');
+        if (f.status === 'ESTABLISHED') {
+          expect(LENS_CATEGORY_SUPPORT[f.category], `${s} ${f.category}`).toBe('ESTABLISHABLE');
+        }
+      }
+    }
   });
 
   it('Trace list view is keyboard-navigable and shows epistemic labels', () => {

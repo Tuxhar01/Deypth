@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import {
+  assessChangeComparability,
+  findStatedChanges,
+  type StatedChange,
+} from './change-compatibility';
 
 /**
  * Normalized representation of an empirical or statistical quantity.
@@ -37,6 +42,8 @@ export const DirectionalAssertionSchema = z.object({
   inconsistencyExplanation: z.string().optional(),
   isNegated: z.boolean().optional(),
   incompatibleUnits: z.boolean().optional(),
+  /** Reason code from the shared change-compatibility policy (`change-compatibility.ts`). */
+  comparabilityReason: z.string().optional(),
 });
 
 export type DirectionalAssertion = z.infer<typeof DirectionalAssertionSchema>;
@@ -269,19 +276,32 @@ export function extractQuantities(text: string): NormalizedQuantity[] {
 
 /**
  * Analyzes directional assertions (e.g. "$X decreased from $A to $B" or "$X increased from $A to $B").
- * Handles negations ("did not decrease"), unit compatibility, approximation uncertainty, and negative numbers.
+ *
+ * The two figures are read and compared by the shared policy in `change-compatibility.ts`: units
+ * are converted within a dimension, a unit written only on the start figure is never carried to
+ * the end figure, and incompatible or ambiguous figures (different dimensions, currencies, counted
+ * nouns, populations, rate bases, percent vs percentage points, overlapping approximations) give
+ * no direction, so they can never produce a contradiction. Handles negations ("did not decrease")
+ * and negative numbers. The direction verb is read from the sentence that states the change.
  */
 export function analyzeDirectionalAssertion(text: string): DirectionalAssertion | null {
   if (!text || text.trim().length === 0) return null;
 
-  const hasIncrease = INCREASE_REGEX.test(text);
-  const hasDecrease = DECREASE_REGEX.test(text);
+  const changes = findStatedChanges(text);
+  const sentenceOf = (c: StatedChange) => text.slice(c.sentenceStart, c.sentenceEnd);
+  const change =
+    changes.find((c) => INCREASE_REGEX.test(sentenceOf(c)) || DECREASE_REGEX.test(sentenceOf(c))) ??
+    null;
+  const scopeText = change ? sentenceOf(change) : text;
+
+  const hasIncrease = INCREASE_REGEX.test(scopeText);
+  const hasDecrease = DECREASE_REGEX.test(scopeText);
 
   if (!hasIncrease && !hasDecrease) {
     return null;
   }
 
-  const isNegated = NEGATION_REGEX.test(text);
+  const isNegated = NEGATION_REGEX.test(scopeText);
 
   const rawAssertedDirection: DirectionalType =
     hasDecrease && !hasIncrease
@@ -300,194 +320,94 @@ export function analyzeDirectionalAssertion(text: string): DirectionalAssertion 
     };
   }
 
-  // Look for patterns like "from [quantity] to [quantity]"
-  const fromToRegex =
-    /\bfrom\s+(?:(approximately|approx\.?|about|around|roughly|nearly|estimated|close to|~)\s+)?([$€£¥])?\s*([-−–])?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(trillions?|billions?|millions?|thousands?|hundreds?|%|[BMK]\b|b\b|m\b|k\b)?(?:\s+([a-zA-Z]+))?(?:\s+(?:in|during|of|by)?\s+\d{4})?\s+to\s+(?:(approximately|approx\.?|about|around|roughly|nearly|estimated|close to|~)\s+)?([$€£¥])?\s*([-−–])?\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(trillions?|billions?|millions?|thousands?|hundreds?|%|[BMK]\b|b\b|m\b|k\b)?(?:\s+([a-zA-Z]+))?/i;
+  if (!change) return null;
 
-  const match = text.match(fromToRegex);
-  if (!match) {
-    return null;
-  }
+  const comparability = assessChangeComparability(change);
+  const toQuantity = (
+    ep: StatedChange['from'],
+    canonicalValue: number | undefined,
+    unit: string | undefined,
+  ): NormalizedQuantity => {
+    const sign = ep.negative ? -1 : 1;
+    const raw = text.slice(ep.start, ep.end) + (ep.unitWord ? ` ${ep.unitWord}` : '');
+    return {
+      rawValue: (ep.negative ? '-' : '') + raw,
+      numericValue: sign * (ep.quantity.value / ep.quantity.scale / ep.quantity.unitFactor),
+      scaleMultiplier: ep.quantity.scale,
+      canonicalValue: canonicalValue ?? sign * ep.quantity.value,
+      unit,
+      isApproximate: ep.quantity.approximate,
+    };
+  };
 
-  const approx1 = Boolean(match[1]) || APPROX_REGEX.test(match[0]);
-  const curr1 = match[2];
-  const sign1 = match[3] ? -1 : 1;
-  const rawNum1 = match[4]!.replace(/,/g, '');
-  let scaleStr1 = match[5]?.toLowerCase();
-  let unit1 = match[6]?.trim().toLowerCase();
+  const unitOf = (q: StatedChange['from']['quantity']) =>
+    q.dimension === 'count'
+      ? q.noun
+      : q.dimension.startsWith('currency:')
+        ? q.dimension.slice('currency:'.length)
+        : q.dimension;
 
-  const approx2 = Boolean(match[7]) || APPROX_REGEX.test(match[0]);
-  const curr2 = match[8];
-  const sign2 = match[9] ? -1 : 1;
-  const rawNum2 = match[10]!.replace(/,/g, '');
-  let scaleStr2 = match[11]?.toLowerCase() || (curr1 && !match[11] ? scaleStr1 : undefined);
-  let unit2 = match[12]?.trim().toLowerCase() || unit1;
-
-  // Single-letter scale safety: lowercase 'm' or 'k' preceded by whitespace without currency is unit, not multiplier!
-  if (!curr1 && scaleStr1 === 'm') {
-    scaleStr1 = undefined;
-    if (!unit1) unit1 = 'meters';
-  }
-  if (!curr1 && scaleStr1 === 'k') {
-    scaleStr1 = undefined;
-    if (!unit1) unit1 = 'kelvin';
-  }
-  if (!curr2 && scaleStr2 === 'm') {
-    scaleStr2 = undefined;
-    if (!unit2) unit2 = 'meters';
-  }
-  if (!curr2 && scaleStr2 === 'k') {
-    scaleStr2 = undefined;
-    if (!unit2) unit2 = 'kelvin';
-  }
-
-  const baseNum1 = parseFloat(rawNum1) * sign1;
-  const baseNum2 = parseFloat(rawNum2) * sign2;
-  if (isNaN(baseNum1) || isNaN(baseNum2)) return null;
-
-  // Calendar year check: ONLY if neither is approximate, neither has comma, and both are 4-digit years with no units
-  if (
-    !approx1 &&
-    !approx2 &&
-    !match[4]!.includes(',') &&
-    !match[10]!.includes(',') &&
-    !curr1 &&
-    !curr2 &&
-    !scaleStr1 &&
-    !scaleStr2 &&
-    !unit1 &&
-    !unit2
-  ) {
-    if (baseNum1 >= 1000 && baseNum1 <= 2100 && baseNum2 >= 1000 && baseNum2 <= 2100) {
-      // Date range like "from 2011 to 2023", not a quantity transition!
-      return null;
-    }
-  }
-
-  // Currency compatibility check:
-  if (curr1 && curr2 && curr1 !== curr2) {
+  if (!comparability.comparable) {
     return {
       hasDirectionalAssertion: true,
       assertedDirection: rawAssertedDirection,
       actualDirection: 'AMBIGUOUS',
+      isNegated,
+      startQuantity: toQuantity(change.from, undefined, unitOf(change.from.quantity)),
+      endQuantity: toQuantity(change.to, undefined, unitOf(change.to.quantity)),
       isConsistent: true,
       incompatibleUnits: true,
-      inconsistencyExplanation: `Cannot compare across incompatible currencies (${curr1} vs ${curr2}).`,
+      comparabilityReason: comparability.reason,
+      inconsistencyExplanation: comparability.message,
     };
   }
 
-  // Unit compatibility check:
-  if (unit1 && unit2 && unit1 !== unit2) {
-    const isBothDistance =
-      /^(meters?|metres?|m)$/.test(unit1) && /^(meters?|metres?|m)$/.test(unit2);
-    if (!isBothDistance) {
-      return {
-        hasDirectionalAssertion: true,
-        assertedDirection: rawAssertedDirection,
-        actualDirection: 'AMBIGUOUS',
-        isConsistent: true,
-        incompatibleUnits: true,
-        inconsistencyExplanation: `Cannot compare across incompatible units (${unit1} vs ${unit2}).`,
-      };
-    }
-  }
-
-  const resolveScale = (scale?: string, curr?: string, unit?: string) => {
-    if (!scale) return 1;
-    if (scale === '%') return 0.01;
-    if (WORD_SCALE_MULTIPLIERS[scale]) return WORD_SCALE_MULTIPLIERS[scale]!;
-    if (scale === 'b') return 1e9;
-    if (scale === 'm') {
-      if (!curr && (unit === 'meters' || unit === 'm' || unit === 'metres')) return 1;
-      return 1e6;
-    }
-    if (scale === 'k') {
-      if (!curr && (unit === 'kelvin' || unit === 'k')) return 1;
-      return 1e3;
-    }
-    return 1;
-  };
-
-  const scale1 = resolveScale(scaleStr1, curr1, unit1);
-  const scale2 = resolveScale(scaleStr2, curr2, unit2);
-
-  const num1 = baseNum1 * scale1;
-  const num2 = baseNum2 * scale2;
-
+  const num1 = comparability.startValue!;
+  const num2 = comparability.endValue!;
   const diff = num2 - num1;
-
-  // Approximate tolerance check:
-  const isBothApprox = approx1 && approx2;
-  const isSmallDiff = num1 !== 0 && Math.abs(diff / num1) <= 0.02;
-
-  let actualDirection: DirectionalType;
-  if (isBothApprox && isSmallDiff) {
-    actualDirection = 'AMBIGUOUS';
-  } else {
-    actualDirection = diff > 0 ? 'INCREASE' : diff < 0 ? 'DECREASE' : 'UNCHANGED';
-  }
+  const actualDirection: DirectionalType =
+    comparability.direction === 'INDETERMINATE' ? 'AMBIGUOUS' : comparability.direction;
 
   let isConsistent: boolean;
   let explanation: string | undefined;
 
-  if (isNegated) {
+  if (actualDirection === 'AMBIGUOUS') {
+    isConsistent = true;
+    explanation = comparability.message;
+  } else if (isNegated) {
     if (rawAssertedDirection === 'DECREASE') {
-      isConsistent =
-        actualDirection === 'INCREASE' ||
-        actualDirection === 'UNCHANGED' ||
-        actualDirection === 'AMBIGUOUS';
+      isConsistent = actualDirection !== 'DECREASE';
       if (!isConsistent) {
         explanation = `Asserted non-decrease contradicts calculated DECREASE: Statement asserts quantity did not decrease, but values fell from ${formatNumber(num1)} to ${formatNumber(num2)}.`;
       }
-    } else if (rawAssertedDirection === 'INCREASE') {
-      isConsistent =
-        actualDirection === 'DECREASE' ||
-        actualDirection === 'UNCHANGED' ||
-        actualDirection === 'AMBIGUOUS';
+    } else {
+      isConsistent = actualDirection !== 'INCREASE';
       if (!isConsistent) {
         explanation = `Asserted non-increase contradicts calculated INCREASE: Statement asserts quantity did not increase, but values rose from ${formatNumber(num1)} to ${formatNumber(num2)}.`;
       }
-    } else {
-      isConsistent = true;
     }
   } else {
-    if (actualDirection === 'AMBIGUOUS') {
-      isConsistent = true;
-    } else {
-      isConsistent = rawAssertedDirection === actualDirection;
-      if (!isConsistent) {
-        const pctChange = num1 !== 0 ? (diff / Math.abs(num1)) * 100 : undefined;
-        explanation = `Asserted ${rawAssertedDirection} contradicts calculated ${actualDirection}: Statement asserts a ${rawAssertedDirection.toLowerCase()}, but numbers change from ${formatNumber(num1)} to ${formatNumber(num2)}, representing an actual ${actualDirection.toLowerCase()} of ${formatNumber(Math.abs(diff))}${pctChange !== undefined ? ` (${pctChange > 0 ? '+' : ''}${pctChange.toFixed(2)}%)` : ''}.`;
-      }
+    isConsistent = rawAssertedDirection === actualDirection;
+    if (!isConsistent) {
+      const pctChange = num1 !== 0 ? (diff / Math.abs(num1)) * 100 : undefined;
+      explanation = `Asserted ${rawAssertedDirection} contradicts calculated ${actualDirection}: Statement asserts a ${rawAssertedDirection.toLowerCase()}, but numbers change from ${formatNumber(num1)} to ${formatNumber(num2)}, representing an actual ${actualDirection.toLowerCase()} of ${formatNumber(Math.abs(diff))}${pctChange !== undefined ? ` (${pctChange > 0 ? '+' : ''}${pctChange.toFixed(2)}%)` : ''}.`;
     }
   }
 
   const pctChange = num1 !== 0 ? (diff / Math.abs(num1)) * 100 : undefined;
+  const sharedUnit = comparability.unitLabel;
 
   return {
     hasDirectionalAssertion: true,
     assertedDirection: rawAssertedDirection,
     actualDirection,
     isNegated,
-    startQuantity: {
-      rawValue: match[4]! + (scaleStr1 ? ' ' + scaleStr1 : '') + (unit1 ? ' ' + unit1 : ''),
-      numericValue: baseNum1,
-      scaleMultiplier: scale1,
-      canonicalValue: num1,
-      unit: unit1 || (curr1 ? (curr1 === '$' ? 'USD' : curr1) : undefined),
-      isApproximate: approx1,
-    },
-    endQuantity: {
-      rawValue: match[10]! + (scaleStr2 ? ' ' + scaleStr2 : '') + (unit2 ? ' ' + unit2 : ''),
-      numericValue: baseNum2,
-      scaleMultiplier: scale2,
-      canonicalValue: num2,
-      unit: unit2 || (curr2 ? (curr2 === '$' ? 'USD' : curr2) : undefined),
-      isApproximate: approx2,
-    },
+    startQuantity: toQuantity(change.from, num1, sharedUnit),
+    endQuantity: toQuantity(change.to, num2, sharedUnit),
     absoluteDifference: diff,
     percentageChange: pctChange,
     isConsistent,
+    comparabilityReason: comparability.reason,
     inconsistencyExplanation: explanation,
   };
 }

@@ -2,7 +2,11 @@
 
 import React from 'react';
 import type { LensAnalysis } from '@ghostwriter/core';
-import { EPISTEMIC_LABEL, LENS_CATEGORY_LABEL } from '../../lib/analysis-format';
+import {
+  EPISTEMIC_LABEL,
+  LENS_CATEGORY_LABEL,
+  lensCapabilityGroups,
+} from '../../lib/analysis-format';
 import styles from './report.module.css';
 
 interface Props {
@@ -105,6 +109,20 @@ export function LensPanel({ lens, lensSource, sourceTitle, onOpenInTrace }: Prop
           </li>
         ))}
       </ul>
+
+      <h3 className="section-title">What Lens checks</h3>
+      <dl aria-label="Lens category support" data-testid="lens-capabilities">
+        {lensCapabilityGroups(lens).map((g) =>
+          g.categories.length === 0 ? null : (
+            <React.Fragment key={g.key}>
+              <dt>{g.heading}</dt>
+              <dd className={g.key === 'establishable' ? undefined : styles.muted}>
+                {g.categories.join('; ')}
+              </dd>
+            </React.Fragment>
+          ),
+        )}
+      </dl>
 
       <h3 className="section-title">Numerical reading</h3>
       {lens.computations.length === 0 && lens.quantities.length === 0 && (

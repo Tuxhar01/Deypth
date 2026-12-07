@@ -1,4 +1,5 @@
 import { extractStatedQuantities } from '../domain/numeric-compatibility';
+import { assessChangeComparability, findStatedChanges } from '../domain/change-compatibility';
 import { checkStatementNumericalIntegrity } from '../domain/numerical';
 import type { LensCategory, NumericalComputation, NumericalQuantity } from './contracts';
 import { stableHash } from './stable-id';
@@ -84,6 +85,15 @@ export function analyzeStatementNumbers(text: string): NumericalAnalysis {
   const items: NumericalLensItem[] = [];
   const quantityAt = (index: number) =>
     quantities.find((q) => q.start <= index && index < Math.max(q.end, q.start + 1));
+  const changes = findStatedChanges(text);
+  const comparableChangeAt = (aIndex: number, bIndex: number) => {
+    const change = changes.find(
+      (c) => c.from.quantity.index === aIndex && c.to.quantity.index === bIndex,
+    );
+    if (!change) return null;
+    const result = assessChangeComparability(change);
+    return result.comparable ? result : null;
+  };
 
   // 1. Changes between two percentages: "from 4% to 6%".
   const pctChange = new RegExp(
@@ -99,6 +109,8 @@ export function analyzeStatementNumbers(text: string): NumericalAnalysis {
     const rel = (pp / a) * 100;
     const aIndex = m.index + m[0].indexOf(m[1]!);
     const bIndex = m.index + m[0].lastIndexOf(m[2]!);
+    // Shared policy: both percentages must describe the same population, scope and basis.
+    if (!comparableChangeAt(aIndex, bIndex)) continue;
     const qa = quantityAt(aIndex);
     const qb = quantityAt(bIndex);
     const inputs = [
@@ -187,20 +199,40 @@ export function analyzeStatementNumbers(text: string): NumericalAnalysis {
     const bIndex = m.index + m[0].lastIndexOf(m[2]!);
     const qa = quantityAt(aIndex);
     const qb = quantityAt(bIndex);
-    if (!qa || !qb || qa.dimension !== qb.dimension || qa.dimension === 'percent') continue;
-    if (!(qa.value > 0)) continue;
-    const diff = qb.value - qa.value;
-    const rel = (diff / qa.value) * 100;
-    const unit = qa.dimension === 'count' ? (qa.noun ?? '') : qa.dimension;
+    if (!qa || !qb || qa.dimension === 'percent' || qb.dimension === 'percent') continue;
+    // Shared policy (also used by the factual pathway): never compute across incompatible or
+    // ambiguous quantities, and use converted canonical values.
+    const comparability = comparableChangeAt(aIndex, bIndex);
+    if (!comparability) continue;
+    const startValue = comparability.startValue!;
+    const endValue = comparability.endValue!;
+    if (!(startValue > 0)) continue;
+    const diff = endValue - startValue;
+    const rel = (diff / startValue) * 100;
+    const unit = comparability.unitLabel ?? '';
     const inputs = [
-      { quantityId: qa.id, text: qa.text, value: qa.value, provenance: 'SUBMITTED_TEXT' as const },
-      { quantityId: qb.id, text: qb.text, value: qb.value, provenance: 'SUBMITTED_TEXT' as const },
+      {
+        quantityId: qa.id,
+        text: qa.text,
+        value: startValue,
+        provenance: 'SUBMITTED_TEXT' as const,
+      },
+      { quantityId: qb.id, text: qb.text, value: endValue, provenance: 'SUBMITTED_TEXT' as const },
     ];
     const assumptions = ['Both figures describe the same quantity and scope.'];
     if (qa.precisionUnstated || qb.precisionUnstated) {
       assumptions.push(
         'At least one figure is a round count whose precision the text does not state.',
       );
+    }
+    if (comparability.reason === 'SHARED_UNIT_ON_END_FIGURE') {
+      assumptions.push('The unit written on the end figure is read as applying to both figures.');
+    }
+    if (comparability.reason === 'CONVERTED_UNITS') {
+      assumptions.push('The figures were converted to a common unit before comparison.');
+    }
+    if (comparability.direction === 'INDETERMINATE') {
+      assumptions.push('The figures are approximate or ranges; the direction is not established.');
     }
     computations.push(
       {
@@ -231,27 +263,9 @@ export function analyzeStatementNumbers(text: string): NumericalAnalysis {
   // 3. Internal consistency (the existing deterministic pathway; factual, not framing).
   const integrity = checkStatementNumericalIntegrity(text);
   const d = integrity.directionalAssertion;
-  // Reported only when the precision-aware extractor also reads both figures as the same kind of
-  // quantity; Lens never computes across incompatible quantities.
-  const sameKind = (() => {
-    if (!d?.startQuantity || !d.endQuantity) return false;
-    const find = (v: number) =>
-      quantities.find(
-        (q) =>
-          Math.abs(q.value - v) < 1e-9 || Math.abs(q.value - v) / Math.max(1, Math.abs(v)) < 1e-9,
-      );
-    const a = find(d.startQuantity.canonicalValue);
-    const b = find(d.endQuantity.canonicalValue);
-    return Boolean(a && b && a.dimension === b.dimension && (a.noun ?? '') === (b.noun ?? ''));
-  })();
-  if (
-    d &&
-    d.startQuantity &&
-    d.endQuantity &&
-    !d.isConsistent &&
-    !d.incompatibleUnits &&
-    sameKind
-  ) {
+  // The factual pathway now applies the same shared compatibility policy, so an inconsistency is
+  // only reported for figures that measure the same kind of quantity.
+  if (d && d.startQuantity && d.endQuantity && !d.isConsistent && !d.incompatibleUnits) {
     computations.push({
       id: `nc-${stableHash(['ic', d.startQuantity.rawValue, d.endQuantity.rawValue], 12)}`,
       method: 'INTERNAL_CONSISTENCY',

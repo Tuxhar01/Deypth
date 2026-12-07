@@ -73,8 +73,10 @@ The evaluation labels in `docs/evaluation-owner-review-v2.md` have not been revi
 
 - **Blocker 1 (numerical precision) is partially addressed.**
   - Quantities now carry an explicit precision class (`EXACT_STATED`, `APPROXIMATE_STATED`, `DECIMAL_STATED`, `INTEGER_STATED`, `ROUND_UNSPECIFIED`, `SCALED`, `RANGE` or `BOUND`). A round count with no marker no longer agrees with a nearby figure through assumed rounding, and measurements keep conventional rounding.
-  - It stays open for two reasons: there are no labelled real-world fixtures, and the internal-contradiction pathway (`numerical.ts`) can carry a unit across different quantities (`from 300 metres to 5 people`). Lens refuses that computation, but the factual pathway was not changed.
-- **Challenge hypotheses prompt.** `challenge-hypotheses/v1` has no qualification record. Under routing it is refused. The direct Gemini path serves it as search prompts only. It needs owner review, or `CHALLENGE_MAX_HYPOTHESIS_REQUESTS=0`.
+  - The unit-carrying defect in the internal-contradiction pathway (`from 300 metres to 5 people`) is fixed. The factual pathway and Lens now share one compatibility policy (`packages/core/src/domain/change-compatibility.ts`), and incompatible or ambiguous quantities never produce a contradiction.
+  - It stays open because there are no labelled real-world fixtures. Semantic accuracy on real text is unmeasured.
+- **Challenge hypotheses prompt.** `challenge-hypotheses/v1` has no qualification record. It is off by default (`CHALLENGE_MAX_HYPOTHESIS_REQUESTS=0`). Even when enabled, it runs only through a router with a QUALIFIED record for the exact model, prompt version and fingerprint. No direct provider, including Gemini, can serve it. A configuration file cannot declare it baseline. Activating it needs a behaviour contract and a passed semantic evaluation.
+- **Lens coverage.** Five taxonomy categories have no detector: scope mismatch, selective evidence, unsupported generalization, unrepresentative example and ambiguous definition. They are disclosed as not analyzed in the API, UI and clipboard, and no finding or question is ever produced for them.
 - **No live evaluation** of Lens or Challenge. Phase 8 metrics come from label-following mocks.
 - **Phase 8 labels** were written by the implementer and are pending owner review.
 

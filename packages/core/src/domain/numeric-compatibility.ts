@@ -62,6 +62,10 @@ export interface StatedQuantity {
    * figure may be the one being refuted, so it is neither compared nor counted as agreement.
    */
   disputed: boolean;
+  /** Scale written with the figure ("million" = 1e6). 1 when none is written. */
+  scale: number;
+  /** Factor from the written unit to the canonical unit of its dimension (km = 1000). */
+  unitFactor: number;
 }
 
 export interface NumericPairFinding {
@@ -134,7 +138,7 @@ const NOUN_GROUPS: Array<[RegExp, string]> = [
   [/^(cases?|incidents?)$/, 'cases'],
 ];
 
-const SCOPE_QUALIFIERS: Array<[RegExp, string]> = [
+export const SCOPE_QUALIFIERS: Array<[RegExp, string]> = [
   [/\b(metropolitan|metro area|greater)\b/i, 'metro'],
   [/\bcity proper\b/i, 'city-proper'],
   [/\b(urban area|urban agglomeration)\b/i, 'urban'],
@@ -264,9 +268,22 @@ export function extractStatedQuantities(text: string): StatedQuantity[] {
     let [whole, , , , , , sep, cur2, int2, dec2, scale2, pct2] = m;
     // "and" joins a range only after "between"; "from X to Y" is a change, not a range.
     const beforeMatch = text.slice(Math.max(0, m.index - 12), m.index);
+    // A year never opens a range with a non-year figure ("in 2011 to 1.4 billion"), and a rate
+    // denominator never opens one ("per 100,000 to 45"): the "to" there starts a change.
+    const firstIsYear =
+      int2 !== undefined &&
+      isYearLike(text, m.index + m[0].indexOf(int1!), int1!, Boolean(scale1), Boolean(cur1));
+    const secondIsYear =
+      int2 !== undefined && !dec2 && !scale2 && !cur2 && /^(1[5-9]\d\d|2[01]\d\d)$/.test(int2);
     const isRange =
       int2 !== undefined &&
-      (sep === 'and' ? /\bbetween\s*$/i.test(beforeMatch) : !/\bfrom\s*$/i.test(beforeMatch));
+      !(firstIsYear && !secondIsYear) &&
+      !/\bper\s*$/i.test(beforeMatch) &&
+      (sep === 'and'
+        ? /\bbetween\s*$/i.test(beforeMatch)
+        : !/\bfrom\s+(?:[A-Za-z]+\.?\s+){0,3}?~?\s*[-−–]?\s*$|\bfrom\s*[-−–]?\s*$/i.test(
+            text.slice(Math.max(0, m.index - 50), m.index + m[0].search(/[$€£¥\d]/)),
+          ));
     if (int2 !== undefined && !isRange) {
       // Keep only the first figure; the second is read on the next iteration.
       const firstLen = Math.max(
@@ -487,6 +504,8 @@ export function extractStatedQuantities(text: string): StatedQuantity[] {
       year: nearest?.year,
       scope,
       disputed,
+      scale: s1,
+      unitFactor: factor,
     });
   }
   return out;

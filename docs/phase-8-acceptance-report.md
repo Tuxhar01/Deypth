@@ -64,7 +64,15 @@ The 14 categories are:
 - unrepresentative example;
 - ambiguous definition.
 
-The last four are defined in the contract but have no detector in this phase.
+Support differs by category. This list was corrected in the acceptance fixes (§14). The original text said "the last four" had no detector, which named one category that is detected and missed one that is not.
+
+| Support                                              | Categories                                                                                                                                  |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Can be established (verified framing or computation) | missing denominator, missing baseline, selective timeframe, omitted qualification, misleading quotation context, percentage-point confusion |
+| Raised only as unresolved questions                  | absolute versus relative change, nominal versus real values, correlation as causation                                                       |
+| Not analyzed (defined in the contract, no detector)  | scope mismatch, selective evidence, unsupported generalization, unrepresentative example, ambiguous definition                              |
+
+The single source of truth is `LENS_CATEGORY_SUPPORT` in `packages/core/src/analysis/contracts.ts`.
 
 ### Eligibility rules (`packages/pipeline/src/analysis/lens.ts`)
 
@@ -103,7 +111,7 @@ The last four are defined in the contract but have no detector in this phase.
   - display rounding;
   - assumptions.
 - Computations across incompatible quantities are refused.
-- **What remains:** release blocker 1 stays open until labelled real-world fixtures exist. In addition, the pre-existing internal-contradiction pathway (`numerical.ts`) carries a unit across "from 300 metres to 5 people". Lens refuses that computation, but the factual pathway was not changed (§12).
+- **What remains:** release blocker 1 stays open until labelled real-world fixtures exist. The unit-carrying defect in the internal-contradiction pathway ("from 300 metres to 5 people") was fixed in the acceptance fixes, with one shared compatibility policy for the factual pathway and Lens (§14).
 
 ## 4. Challenge and resource accounting (implemented and tested)
 
@@ -122,7 +130,7 @@ The last four are defined in the contract but have no detector in this phase.
 2. Run deterministic query templates. No model writes the queries. Search operators and URLs are stripped from any text used in a query.
    - Counterevidence mode: neutral verification, primary records, corrections, fact checks.
    - Scope mode: neutral, scope and definitions, qualifying evidence, primary records.
-   - Alternative-explanation mode: neutral, two model-proposed hypotheses (used only as searches), primary records.
+   - Alternative-explanation mode: neutral, primary records and, only when enabled and served by a qualified route, up to two model-proposed hypotheses used as searches. Hypotheses are off by default (§14).
 3. Run a second round only when the first round found no eligible stance-bearing evidence.
 4. Use the same SSRF-safe fetch, source-quality classification, comparison stage with its deterministic stance gate, span re-verification and evidence policy.
 
@@ -143,8 +151,8 @@ These are upper bounds, read from the environment and clamped:
 | Candidate URLs            | 12                   |
 | New snapshots             | 6                    |
 | Comparisons               | 6                    |
-| Hypothesis requests       | 1                    |
-| Model-request reservation | 8 (6 + 1 + 1 margin) |
+| Hypothesis requests       | 0 (was 1; see §14)   |
+| Model-request reservation | 7 (6 + 0 + 1 margin) |
 
 - Against the production envelope (19 requests and 110 s per investigation) one Challenge reserves fewer requests than one investigation.
 - The Challenge coordinator has no framing reserve, and its deadline is the service deadline.
@@ -265,7 +273,7 @@ Mutation checks failed the targeted test for each of these:
 - the Lens eligibility rule;
 - deletion of a parent's Challenges.
 
-Removing the redundant passage re-verification did not fail any test. It is defence in depth that the normal path cannot reach.
+At `bb0f8fc`, removing the passage re-verification did not fail any test, because the normal path cannot reach it. The acceptance fixes added an adversarial test that stores a result with a valid recomputed digest and an invalid passage. Removing the re-verification now fails it (§14).
 
 Confidential processing remains disabled. A Challenge sends the claim text and derived queries to the same providers as an investigation, and the cost disclosure says so.
 
@@ -348,12 +356,10 @@ Server cost:
 
 ## 12. Remaining release blockers
 
-- **All Phase 5B blockers stand.** For blocker 1, precision is partially addressed (§3). It remains open pending labelled real-world fixtures and a review of the unit-carrying defect in the internal-contradiction pathway.
+- **All Phase 5B blockers stand.** For blocker 1, precision is partially addressed (§3) and the unit-carrying defect is fixed (§14). It remains open pending labelled real-world fixtures.
 - **Lens grounding** depends on the framing stage: materiality is model-judged, and narrative grounding is lexical (blocker 3).
-- **Challenge hypotheses** use a new prompt version (`challenge-hypotheses/v1`) that is not in the qualification registry.
-  - Under routing they are refused.
-  - On the direct Gemini path the incumbent model serves them, as search prompts only.
-  - The owner should review this, or set `CHALLENGE_MAX_HYPOTHESIS_REQUESTS=0`.
+- **Lens coverage:** five taxonomy categories have no detector and are disclosed as not analyzed (§3, §14).
+- **Challenge hypotheses** (`challenge-hypotheses/v1`) are unqualified. Since the acceptance fixes they are off by default and cannot run through any direct provider, including Gemini. They would run only after a QUALIFIED registry record from a completed semantic evaluation (§14).
 - **No live evaluation** of Challenge or Lens has been run.
 - **Browser compatibility** beyond headless Chrome is unverified.
 - **Migration 009 in production** requires approval.
@@ -372,6 +378,81 @@ Server cost:
    - the result view;
    - that the original report is unchanged.
 
-2. Review `challenge-hypotheses/v1`, or disable hypotheses.
+2. Decide whether `challenge-hypotheses/v1` should ever be qualified. Until then it stays disabled (§14).
 3. Review the Phase 8 labels.
 4. When deployment is approved, apply migration 009 to production before deploying this build.
+
+## 14. Acceptance fixes (from `bb0f8fc`)
+
+Phase 8 was conditionally accepted at `bb0f8fc`. These fixes resolve the four acceptance issues. Nothing was pushed or deployed, production was not migrated, and no live AI or search call was made.
+
+### 14.1 Numerical correctness (implemented and tested)
+
+- **Root cause.** `analyzeDirectionalAssertion` read the two figures of "from X to Y" with its own regex. A greedy `\s*` before the optional scale group consumed the space after the second number, so the end unit (`\s+([a-zA-Z]+)`) never matched. The code then fell back to `unit2 = … || unit1`, so "300 metres to 5 people" compared 300 metres with 5 metres. The same pathway had no unit conversion ("2 km to 1,500 m" compared 2 with 1,500). It also treated percent and percentage points as comparable, read "in" as a unit, and checked direction verbs anywhere in the text.
+- **Fix.** `packages/core/src/domain/change-compatibility.ts` is one shared policy (`findStatedChanges`, `assessChangeComparability`). It reads both figures with `extractStatedQuantities`, the reader already used for claim-versus-evidence comparison. The factual pathway (`analyzeDirectionalAssertion`, so `checkStatementNumericalIntegrity`, deterministic verification and framing) and the Lens computations both use it. Rules:
+  - Figures are compared only within one dimension, after unit conversion. Currencies must match, and percent is never compared with percentage points.
+  - Two counts that both name a noun must name the same noun ("120 patients to 150 beds" is refused).
+  - A unit written only on the end figure is read as shared ("from 2 to 3 km"). A unit written only on the start figure is never carried to a bare end figure.
+  - Rate bases must match ("per year" against "per month" is refused). Population or place qualifiers must not conflict ("of voters" against "of members", "in Europe" against "in Asia"). Two different scope qualifiers in one sentence give no direction.
+  - When a scale may be elided ("from 900 to 1.2 million"), every reading is computed. A direction is reported only if all readings agree.
+  - Figures are compared as stated. Only an explicit approximation marker, a range or a bound widens a figure into an interval, and overlapping intervals give no direction. No rounding is assumed from trailing zeros.
+  - The direction verb is read from the sentence that states the change.
+  - Incompatible or ambiguous figures return `actualDirection: AMBIGUOUS` with a `comparabilityReason`, so they can never produce a contradiction.
+- **Extractor fix.** `extractStatedQuantities` no longer opens a range at a year ("in 2011 to 1.43 billion") or at a rate denominator ("per 100,000 to 45"). It now recognises "from approximately X to Y" as a change. Before the fix, these inputs were read as ranges.
+- **Preserved.** India population, revenue and budget contradictions, negation, negative values and the Phase 5B evaluation cases all still resolve as before.
+
+### 14.2 Unqualified Challenge inference (implemented and tested)
+
+- **Root cause.** `DEFAULT_CHALLENGE_LIMITS.maxHypothesisRequests` was 1. Only the router checked qualification. On the direct Gemini path the coordinator-wrapped adapter served any prompt, so the unqualified prompt ran. Separately, `QualificationRegistry.fromJSON` accepted `INCUMBENT_BASELINE` records, so a configuration file could declare any prompt baseline-qualified.
+- **Fix.**
+  - The default is now 0, so `CHALLENGE_MAX_HYPOTHESIS_REQUESTS=0` is the safe default. The reservation becomes 7.
+  - The Challenge stage checks `providerHasQualifiedRoute` before any request. Only `ProviderRouter.hasQualifiedRoute` can answer yes, using the same registry and fingerprint rules as routing. A direct provider has no registry and is always refused (fail closed), so setting the limit to 1 cannot bypass qualification.
+  - A qualification file may no longer declare `INCUMBENT_BASELINE`. Baseline records are accepted only for the six prompt versions the incumbent served before routing (`INCUMBENT_PROMPT_VERSIONS`).
+  - Deterministic counterevidence strategies are unchanged.
+
+### 14.3 Challenge integrity (tested)
+
+`apps/web/tests/phase8-workspace.test.ts` stores tampered results whose digest is recomputed, so the digest check passes, and confirms read-time verification rejects each one with `PASSAGE`. The tamperings are:
+
+- a forged quotation with a self-consistent span hash;
+- shifted offsets;
+- a wrong span hash;
+- a source outside the Challenge and its parent.
+
+Each tampered result is rejected with `500 CHALLENGE_INTEGRITY_FAILED`. The forged text is not echoed, and the result is excluded from Trace. Controls: the untampered result verifies, and an unrecomputed digest fails with `DIGEST`.
+
+### 14.4 Capability disclosure (implemented and tested)
+
+- `LENS_CATEGORY_SUPPORT` and `lensCapabilities()` define support per category (table in §3).
+- `buildLensAnalysis` drops any finding in a not-analyzed category and any established finding in a question-only category, failing closed. It stores `capabilities` with the Lens as an additive optional field.
+- The Lens panel has a "What Lens checks" section listing established-capable, question-only and not-analyzed categories. The clipboard has matching lines, and both come from `lensCapabilityGroups`. A Lens stored before this fix falls back to the same groups.
+- The landing-page differentiation copy claimed "definitions" detection. It now names the five context-gap types the comparison stage actually flags, and states that only verified framing evidence or computation establishes a finding.
+- The independent evaluation requirement and every release blocker are unchanged.
+
+### 14.5 Regression and mutation results
+
+New and changed tests:
+
+- `core/change-compatibility` (25): incompatible units and dimensions, conversions, exact counts, explicit approximations, ambiguous scope, percent versus points, populations and measurement periods, and preserved contradictions.
+- `pipeline/factual-reasoning` (+1): deterministic verification never marks incompatible quantities `FACTUALLY_INACCURATE`.
+- `pipeline/challenge`: a block of 8 tests on unqualified inference. It covers the default, direct mock, direct Gemini, routed baseline-only, stale fingerprint and baseline-by-configuration cases, plus a qualified positive control.
+- `web/phase8-workspace` (+2): the tampered-result test above, and the end-to-end check that the limit set to 1 cannot run hypotheses on a direct provider.
+- `web/phase8-ui` (+2): disclosure in the UI and clipboard, and the builder guard.
+
+Mutation checks:
+
+| Defect reintroduced                                 | Result                                                                    |
+| --------------------------------------------------- | ------------------------------------------------------------------------- |
+| Pre-fix `numerical.ts`                              | 15 of 25 `change-compatibility` tests fail, including the reported defect |
+| Qualification gate and baseline-file checks removed | 3 tests fail (direct mock, direct Gemini, configuration baseline)         |
+| Passage re-verification removed (M5)                | The tampered-result test fails                                            |
+
+Gates: `pnpm test` (1,240 passed, 10 skipped, 97 files), `pnpm typecheck`, `pnpm lint`, `pnpm format:check` and the web build pass. `scripts/phase8-eval.ts` was re-run, and every metric in §9 is unchanged; only timings moved. Real PostgreSQL tests were not re-run for these fixes. The tampered-result test runs on the in-process test database.
+
+### 14.6 Remaining limitations
+
+- Release blocker 1 stays open: there are no labelled real-world numerical fixtures. The compatibility rules are deterministic text rules. Unusual phrasing may be read as ambiguous and give no direction. That loses a detection but never produces a false contradiction.
+- A unit written only on the start figure ("fell from 300 people to 500") now abstains, though a human would read it unambiguously.
+- Population and place qualifiers are read from a few prepositions (`of`, `in`, `among`, `for`). Subtler population differences are not detected.
+- Five Lens categories have no detector.
+- `challenge-hypotheses/v1` remains unqualified. The behaviour-contract canary (`packages/pipeline/src/behavior-contract.ts`) never exercises it, so the router has no fingerprint for it. A QUALIFIED record would therefore not activate it until the contract covers it and an evaluation passes.

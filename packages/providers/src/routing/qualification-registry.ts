@@ -14,12 +14,27 @@ export const PROMPT_VERSIONS = {
   COMPARISON: 'comparison/v1',
   FRAMING: 'framing/v1',
   /**
-   * Phase 8 Challenge: alternative-explanation hypotheses used only as search prompts. Not an
-   * evidence-bearing task and not in the incumbent baseline, so a router never serves it from an
-   * unqualified record; the hypotheses are labelled MODEL_INFERRED and never become evidence.
+   * Phase 8 Challenge: alternative-explanation hypotheses used only as search prompts. Not in the
+   * incumbent baseline and unqualified. Disabled by default; even when enabled it runs only through
+   * a provider with a QUALIFIED route (`providerHasQualifiedRoute`), never through a direct
+   * provider. Hypotheses are labelled MODEL_INFERRED and never become evidence.
    */
   CHALLENGE_HYPOTHESES: 'challenge-hypotheses/v1',
 } as const;
+
+/**
+ * Prompt versions the incumbent model served before routing existed. Only these may carry an
+ * INCUMBENT_BASELINE record. Any newer prompt (for example CHALLENGE_HYPOTHESES) needs a QUALIFIED
+ * record from a completed evaluation; configuration cannot declare it baseline.
+ */
+export const INCUMBENT_PROMPT_VERSIONS: ReadonlySet<string> = new Set([
+  PROMPT_VERSIONS.CLAIM_EXTRACTION,
+  PROMPT_VERSIONS.CLAIM_RELATIONSHIPS,
+  PROMPT_VERSIONS.QUERY_GENERATION,
+  PROMPT_VERSIONS.CONTEXTUAL_QUERY_GENERATION,
+  PROMPT_VERSIONS.COMPARISON,
+  PROMPT_VERSIONS.FRAMING,
+]);
 
 export const QualificationRecordStatusSchema = z.enum([
   /** The model that production used before the router existed. Not a semantic qualification. */
@@ -84,6 +99,14 @@ export class QualificationRegistry {
         'A QUALIFIED record requires datasetVersion, evaluatedOn, behaviorFingerprint and at least stage 3 passed.',
       );
     }
+    if (
+      parsed.status === 'INCUMBENT_BASELINE' &&
+      !INCUMBENT_PROMPT_VERSIONS.has(parsed.promptVersion)
+    ) {
+      throw new Error(
+        'An INCUMBENT_BASELINE record is only valid for a prompt version the incumbent served before routing.',
+      );
+    }
     this.records.set(
       keyOf(parsed.providerId, parsed.modelId, parsed.task, parsed.promptVersion),
       parsed,
@@ -136,6 +159,11 @@ export class QualificationRegistry {
   /** Loads records from a validated JSON document. Invalid input throws and loads nothing. */
   static fromJSON(json: unknown, base?: QualificationRegistry): QualificationRegistry {
     const file = QualificationFileSchema.parse(json);
+    // The incumbent baseline is constructed in code (`withIncumbentBaseline`). A file may add
+    // QUALIFIED or REJECTED records only, so configuration cannot grant baseline status.
+    if (file.records.some((r) => r.status === 'INCUMBENT_BASELINE')) {
+      throw new Error('A qualification file may not declare INCUMBENT_BASELINE records.');
+    }
     const registry = base ?? new QualificationRegistry();
     for (const record of file.records) registry.add(record);
     return registry;

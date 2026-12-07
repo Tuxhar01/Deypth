@@ -87,6 +87,29 @@ export function isPrioritizedProvider(value: unknown): value is PrioritizedProvi
   );
 }
 
+/**
+ * Fail-closed qualification probe for any provider. Only a provider that exposes qualification
+ * (the router, backed by the qualification registry) can answer yes. A direct provider (for
+ * example the coordinator-wrapped Gemini adapter) has no registry, so the answer is always no:
+ * a prompt outside the incumbent baseline can never execute through it.
+ */
+export function providerHasQualifiedRoute(
+  provider: unknown,
+  task: LlmTaskClass,
+  promptVersion: string,
+): boolean {
+  const probe = (provider as { hasQualifiedRoute?: unknown } | null)?.hasQualifiedRoute;
+  if (typeof probe !== 'function') return false;
+  try {
+    return (
+      (probe as (t: LlmTaskClass, p: string) => unknown).call(provider, task, promptVersion) ===
+      true
+    );
+  } catch {
+    return false;
+  }
+}
+
 function schemaPaths(error: unknown): string[] {
   const issues = (error as { issues?: Array<{ path?: Array<string | number> }> } | undefined)
     ?.issues;
@@ -179,6 +202,26 @@ export class ProviderRouter implements PrioritizedProvider {
       ),
       breakerStates,
     };
+  }
+
+  /**
+   * Whether at least one configured endpoint is qualified for this exact task and prompt version
+   * (same qualification and fingerprint rules as `resolveChain`). Side-effect free: no request,
+   * no telemetry. Used by optional model steps to decide before attempting a call.
+   */
+  hasQualifiedRoute(task: LlmTaskClass, promptVersion: string): boolean {
+    return this.endpoints.some(
+      (e) =>
+        e.isConfigured() &&
+        e.tasks.includes(task) &&
+        this.registry.isQualified(
+          e.providerId,
+          e.modelId,
+          task,
+          promptVersion,
+          this.contractFingerprint?.(task, promptVersion),
+        ),
+    );
   }
 
   /** Endpoints eligible for a task. Exposed so callers and tests can inspect routing decisions. */

@@ -38,7 +38,7 @@ const COMPARISON_ROWS: MatrixRow[] = [
     traditional:
       'Evaluates statements in isolation without systematically flagging omitted baselines or time horizons.',
     deypth:
-      'Isolates 5 structural context-gap categories (denominators, temporal baselines, selective subsets, definitions, missing conditions).',
+      'Flags 5 context-gap types during comparison (missing qualifiers, omitted time periods, changed denominators, selective cropping, missing surrounding text). Only verified framing evidence or computation establishes a finding.',
     impactBadge: 'Structural Gap Analysis',
   },
   {

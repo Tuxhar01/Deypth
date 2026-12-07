@@ -16,7 +16,13 @@ import {
 } from '@ghostwriter/providers';
 import { setSessionResolverForTesting, type AuthenticatedPrincipal } from '../src/lib/auth/session';
 import { setDatabaseClientForTesting } from '../src/lib/db-client';
-import { lensForReport } from '../src/lib/challenge-service';
+import {
+  challengeDigest,
+  lensForReport,
+  loadVerifiedChallenge,
+  readChallengeLimits,
+} from '../src/lib/challenge-service';
+import { computeSha256 } from '@ghostwriter/verification';
 import { DEMO_INVESTIGATIONS } from '../src/lib/demo-gallery';
 import { resetConcurrencyForTesting } from '../src/lib/investigation-service';
 import { JobRunner, type JobRunnerConfig } from '../src/lib/jobs/job-runner';
@@ -80,11 +86,16 @@ const REUTERS_BODY = `Webb report\n\n${CONTRA_QUOTE}\n\nUnrelated paragraph abou
 function challengePipeline(
   behaviour: 'CONTRADICTS' | 'NONE' = 'CONTRADICTS',
   onSearch?: (q: string) => void,
+  onPrompt?: (prompt: string) => void,
 ) {
   return new InvestigationPipeline({
     llmProvider: new MockLLMProvider({
       structuredHandler: async (prompt: string) => {
-        if (prompt.includes('alternative explanations')) return { hypotheses: [] };
+        onPrompt?.(prompt);
+        if (prompt.includes('alternative explanations'))
+          return {
+            hypotheses: [{ explanation: 'An alternative.', searchQuery: 'alternative query' }],
+          };
         if (prompt.includes('forensic evidence comparison agent')) {
           const url = prompt.match(/Source: [^(\n]+ \((https:\/\/[^)]+)\)/)?.[1] ?? '';
           if (url === REUTERS_URL && behaviour === 'CONTRADICTS') {
@@ -243,7 +254,8 @@ describe('Phase 8: Lens, Challenge and Trace in the workspace', () => {
     expect(claimNode.refId).toBe(report.claims[0]!.id);
     expect(a.trace.edges.some((e) => e.type === 'SUPPORTS' && e.to === claimNode.id)).toBe(true);
     expect(a.challenges).toHaveLength(0);
-    expect(a.challengePolicy.reservedModelRequests).toBe(8);
+    // 6 comparisons + 1 margin. Hypothesis requests are off by default (acceptance fix).
+    expect(a.challengePolicy.reservedModelRequests).toBe(7);
     expect(a.challengePolicy.limits.maxQueries).toBe(4);
     expect(a.challengePolicy.note).toMatch(/same daily allowance/);
   });
@@ -312,6 +324,127 @@ describe('Phase 8: Lens, Challenge and Trace in the workspace', () => {
     expect(a.trace.edges.some((e) => e.type === 'CHALLENGES')).toBe(true);
     expect(a.trace.edges.some((e) => e.type === 'CONTRADICTS')).toBe(true);
     expect(validateTraceGraph(a.trace).ok).toBe(true);
+  });
+
+  it('rejects a stored Challenge whose digest is valid but whose passage does not match its snapshot', async () => {
+    const { id, report } = await runParent();
+    const created = await startChallenge(id, report.claims[0]!.id, 'p8-tamper-01');
+    const challengeId = body<{ challengeId: string }>(created).challengeId;
+    await drained();
+
+    const row = await db.client.query<{ result_document: unknown; result_digest: string }>(
+      'SELECT result_document, result_digest FROM challenge_results WHERE investigation_id = $1;',
+      [challengeId],
+    );
+    const raw = row.rows[0]!.result_document;
+    const original = (typeof raw === 'string' ? JSON.parse(raw) : raw) as ChallengeResult;
+    expect(original.passages.length).toBeGreaterThan(0);
+    // Untampered control: the stored result verifies.
+    expect((await loadVerifiedChallenge(db.client, 'alice', challengeId)).kind).toBe('OK');
+
+    const store = async (doc: ChallengeResult, digest = challengeDigest(doc)) => {
+      await db.client.query(
+        'UPDATE challenge_results SET result_document = $1, result_digest = $2 WHERE investigation_id = $3;',
+        [JSON.stringify(doc), digest, challengeId],
+      );
+    };
+    const target = original.passages[0]!;
+    const forged = 'The telescope launched in 2019 according to the agency log, inspectors said.';
+    const tamperings: Array<[string, (p: ChallengeResult['passages'][number]) => void]> = [
+      // A forged quotation with a self-consistent span hash; offsets unchanged.
+      [
+        'forged quotation',
+        (p) => {
+          p.quotation = forged;
+          p.spanHashSha256 = computeSha256(forged);
+        },
+      ],
+      // The true quotation at shifted offsets.
+      [
+        'shifted offsets',
+        (p) => {
+          p.startOffset += 1;
+          p.endOffset += 1;
+        },
+      ],
+      // Correct quotation and offsets, but a span hash that does not match the quotation.
+      ['wrong span hash', (p) => (p.spanHashSha256 = computeSha256(`${p.quotation} `))],
+      // A source that is in neither the Challenge nor its parent.
+      ['foreign source', (p) => (p.sourceId = '99999999-9999-4999-8999-999999999999')],
+    ];
+    for (const [label, mutate] of tamperings) {
+      const doc = structuredClone(original);
+      const passage = doc.passages.find((p) => p.id === target.id)!;
+      mutate(passage);
+      // Schema-valid, and the digest is recomputed so it matches the stored document.
+      expect(ChallengeResultSchema.safeParse(doc).success, label).toBe(true);
+      await store(doc);
+      const loaded = await loadVerifiedChallenge(db.client, 'alice', challengeId);
+      expect(loaded, label).toEqual({ kind: 'INTEGRITY_FAILED', reason: 'PASSAGE' });
+      const got = await getChallenge({ headers: headersFor('valid-alice'), id: challengeId });
+      expect(got.status, label).toBe(500);
+      expect(body<{ error: string }>(got).error, label).toBe('CHALLENGE_INTEGRITY_FAILED');
+      expect(JSON.stringify(got.body), label).not.toContain(forged);
+      // The parent's analysis lists the failure and excludes the result from Trace.
+      const a = body<{
+        challenges: Array<{ challengeId: string; integrityFailure?: string }>;
+        trace: TraceGraph;
+      }>(await getInvestigationAnalysis({ headers: headersFor('valid-alice'), id }));
+      expect(a.challenges.find((c) => c.challengeId === challengeId)?.integrityFailure, label).toBe(
+        'PASSAGE',
+      );
+      expect(
+        a.trace.edges.some((e) => e.type === 'CHALLENGES'),
+        label,
+      ).toBe(false);
+    }
+
+    // Tampering without recomputing the digest is caught earlier, by the digest.
+    const unsigned = structuredClone(original);
+    unsigned.passages[0]!.quotation = forged;
+    await store(unsigned, row.rows[0]!.result_digest);
+    expect(await loadVerifiedChallenge(db.client, 'alice', challengeId)).toEqual({
+      kind: 'INTEGRITY_FAILED',
+      reason: 'DIGEST',
+    });
+
+    // Restoring the original document restores verification.
+    await store(original, row.rows[0]!.result_digest);
+    expect((await loadVerifiedChallenge(db.client, 'alice', challengeId)).kind).toBe('OK');
+  });
+
+  it('hypothesis inference is off by default and configuration cannot enable it on a direct provider', async () => {
+    expect(readChallengeLimits().maxHypothesisRequests).toBe(0);
+    const prompts: string[] = [];
+    challengeFactory = () => challengePipeline('CONTRADICTS', undefined, (p) => prompts.push(p));
+    const previous = process.env['CHALLENGE_MAX_HYPOTHESIS_REQUESTS'];
+    process.env['CHALLENGE_MAX_HYPOTHESIS_REQUESTS'] = '1';
+    try {
+      expect(readChallengeLimits().maxHypothesisRequests).toBe(1);
+      const { id, report } = await runParent();
+      const created = await startChallenge(
+        id,
+        report.claims[0]!.id,
+        'p8-alt-0001',
+        'valid-alice',
+        'ALTERNATIVE_EXPLANATION',
+      );
+      expect(created.status).toBe(202);
+      const challengeId = body<{ challengeId: string }>(created).challengeId;
+      await drained();
+      const g = body<{ status: { state: string }; result: ChallengeResult }>(
+        await getChallenge({ headers: headersFor('valid-alice'), id: challengeId }),
+      );
+      expect(g.status.state).toBe('COMPLETED');
+      // The direct provider received comparison prompts but never the hypothesis prompt.
+      expect(prompts.some((p) => p.includes('forensic evidence comparison agent'))).toBe(true);
+      expect(prompts.filter((p) => p.includes('alternative explanations'))).toHaveLength(0);
+      expect(g.result.alternativeExplanations).toHaveLength(0);
+      expect(g.result.coverage.limitations.join(' ')).toContain('challenge-hypotheses/v1');
+    } finally {
+      if (previous === undefined) delete process.env['CHALLENGE_MAX_HYPOTHESIS_REQUESTS'];
+      else process.env['CHALLENGE_MAX_HYPOTHESIS_REQUESTS'] = previous;
+    }
   });
 
   it('isolates tenants and refuses Challenges of Challenges, unknown claims and bad requests', async () => {

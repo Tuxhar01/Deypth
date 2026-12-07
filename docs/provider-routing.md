@@ -106,8 +106,11 @@ Details and the live evidence are in `docs/phase-5b-final-report.md`; configurat
 
 ## Phase 8: Challenge budget
 
-- **Coordinator.** A Challenge runs in its own pipeline instance with `maxTotalBudget` = comparisons + hypotheses + 1 (8 by default). It has no framing reservation, no framing time reserve and no reserved framing window slot.
+- **Coordinator.** A Challenge runs in its own pipeline instance with `maxTotalBudget` = comparisons + hypotheses + 1 (7 by default). It has no framing reservation, no framing time reserve and no reserved framing window slot.
 - **Shared controls.** Routing, the rolling window, retries, the shared limiter and deadlines are the same as for an investigation.
-- **Ledger.** The ledger reserves 8 requests per attempt and settles with the observed physical attempts.
-- **Limits** are set by these environment variables (clamped): `CHALLENGE_MAX_QUERIES` (4), `CHALLENGE_MAX_ROUNDS` (2), `CHALLENGE_MAX_CANDIDATE_URLS` (12), `CHALLENGE_MAX_NEW_SNAPSHOTS` (6), `CHALLENGE_MAX_COMPARISONS` (6), `CHALLENGE_MAX_HYPOTHESIS_REQUESTS` (1).
-- **Hypothesis prompt.** `challenge-hypotheses/v1` (task `QUERY_GENERATION`) has no qualification record, so a router refuses it.
+- **Ledger.** The ledger reserves 7 requests per attempt by default and settles with the observed physical attempts.
+- **Limits** are set by these environment variables (clamped): `CHALLENGE_MAX_QUERIES` (4), `CHALLENGE_MAX_ROUNDS` (2), `CHALLENGE_MAX_CANDIDATE_URLS` (12), `CHALLENGE_MAX_NEW_SNAPSHOTS` (6), `CHALLENGE_MAX_COMPARISONS` (6), `CHALLENGE_MAX_HYPOTHESIS_REQUESTS` (0).
+- **Hypothesis prompt.** `challenge-hypotheses/v1` (task `QUERY_GENERATION`) has no qualification record.
+  - The Challenge stage calls `providerHasQualifiedRoute` before any request.
+  - Only `ProviderRouter.hasQualifiedRoute` can answer yes, using the same registry and fingerprint rules as routing. A direct provider, including Gemini, is always refused, so setting the limit to 1 cannot bypass qualification.
+- **Baseline records.** `INCUMBENT_BASELINE` is accepted only for the six pre-routing prompt versions (`INCUMBENT_PROMPT_VERSIONS`), and never from `LLM_QUALIFICATION_FILE`.
