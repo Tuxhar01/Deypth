@@ -218,4 +218,4 @@ Owner actions:
 3. Approve migration 010 for production, and back up first.
 4. Exercise the Compare workspace flow once in a browser after deployment.
 
-The commit is local only: COMMIT_LINE
+Phase 9 is committed locally on top of `3fa0adb` (`git log --oneline 3fa0adb..`). Nothing was pushed or deployed.
