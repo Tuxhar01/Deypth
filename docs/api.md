@@ -210,6 +210,7 @@ These endpoints require a Better Auth session cookie (set by `/api/auth/*` after
 | `GET`    | `/api/workspace/investigations/{id}`                      | Job state and persisted stage progress                                                                                               |
 | `POST`   | `/api/workspace/investigations/{id}/cancel`               | Cancel: immediate when queued, flagged when running                                                                                  |
 | `GET`    | `/api/workspace/investigations/{id}/report`               | Stored report (same contract as the live response, no `accessToken`)                                                                 |
+| `POST`   | `/api/workspace/investigations/{id}/save`                 | Save: keep until deleted. `DELETE` on the same path unsaves (expires 7 days after creation)                                          |
 | `DELETE` | `/api/workspace/investigations/{id}`                      | Delete the investigation with evidence, report, job and shares (`204`)                                                               |
 | `GET`    | `/api/workspace/investigations/{id}/shares`               | The investigation's shares                                                                                                           |
 | `POST`   | `/api/workspace/investigations/{id}/shares`               | Create a share. Body `{ "lifetimeDays": 1..30 }` (default 7). Token returned once                                                    |
@@ -238,7 +239,10 @@ These endpoints require a Better Auth session cookie (set by `/api/auth/*` after
   "cancelRequested": false,
   "errorCode": null,
   "reportAvailable": false,
-  "reportStatus": null
+  "reportStatus": null,
+  "saved": false,
+  "savedAt": null,
+  "expiresAt": "…"
 }
 ```
 

@@ -74,6 +74,11 @@ export function readWorkspaceLimits(): WorkspaceLimits {
   };
 }
 
+/** Unsaved investigations expire this many days after creation (default 7). */
+export function unsavedRetentionDays(): number {
+  return intEnv('UNSAVED_RETENTION_DAYS', 7, 1, 365);
+}
+
 export function readJobRunnerConfig(): JobRunnerConfig {
   const budget = loadValidatedBudgetConfig(process.env);
   return {
@@ -89,8 +94,8 @@ export function readJobRunnerConfig(): JobRunnerConfig {
     reservedModelRequests: budget.maxTotalBudget,
     attemptDeadlineMs: budget.serviceDeadlineMs,
     retention: {
-      privateRetentionDays: intEnv('PRIVATE_RETENTION_DAYS', 90, 1, 3650),
-      legacyRetentionDays: intEnv('LEGACY_REPORT_RETENTION_DAYS', 30, 1, 3650),
+      unsavedRetentionDays: unsavedRetentionDays(),
+      legacyRetentionDays: intEnv('LEGACY_REPORT_RETENTION_DAYS', 7, 1, 3650),
       ledgerRetentionDays: intEnv('DISPATCH_LEDGER_RETENTION_DAYS', 35, 2, 3650),
       shareRetentionDays: intEnv('SHARE_RECORD_RETENTION_DAYS', 30, 1, 3650),
     },
@@ -222,7 +227,16 @@ const IdSchema = z.string().uuid();
 const IdempotencyKeySchema = z.string().regex(/^[A-Za-z0-9_\-:.]{8,128}$/);
 
 /** Job status as served to its owner. Never includes the input text or lease internals. */
-export function toJobStatus(job: JobRecord, reportStatus: string | null) {
+export function toJobStatus(
+  job: JobRecord,
+  reportStatus: string | null,
+  savedAt: string | null = null,
+) {
+  const expiresAt = savedAt
+    ? null
+    : new Date(
+        new Date(job.createdAt).getTime() + unsavedRetentionDays() * 86_400_000,
+      ).toISOString();
   return {
     investigationId: job.investigationId,
     state: job.state,
@@ -238,6 +252,10 @@ export function toJobStatus(job: JobRecord, reportStatus: string | null) {
     errorCode: job.errorCode,
     reportAvailable: reportStatus !== null,
     reportStatus,
+    saved: savedAt !== null,
+    savedAt,
+    /** When an unsaved investigation will be deleted; null when saved. */
+    expiresAt,
   };
 }
 
@@ -345,7 +363,7 @@ export async function listInvestigations(input: {
   scheduleDrain(guard.client);
   return ok({
     items: rows.map((row) => ({
-      ...toJobStatus(row, row.reportStatus),
+      ...toJobStatus(row, row.reportStatus, row.savedAt),
       stages: undefined,
       inputPreview: row.inputPreview,
     })),
@@ -364,8 +382,12 @@ export async function getInvestigationStatus(input: {
   const job = await jobs.findForOwner(guard.principal.userId, input.id);
   if (!job) return notFound();
   const reportStatus = await jobs.reportStatusForOwner(guard.principal.userId, input.id);
+  const owned = await new PgWorkspaceRepository(guard.client).findOwnedInvestigation(
+    guard.principal.userId,
+    input.id,
+  );
   scheduleDrain(guard.client);
-  return ok(toJobStatus(job, reportStatus));
+  return ok(toJobStatus(job, reportStatus, owned?.savedAt ?? null));
 }
 
 export async function cancelInvestigation(input: {
@@ -595,4 +617,36 @@ export async function signOutEverywhere(input: {
     guard.principal.userId,
   );
   return ok({ revokedSessions: revoked });
+}
+
+/**
+ * Saves (kept until deletion) or unsaves (expires after the unsaved retention period counted
+ * from creation) one of the caller's investigations.
+ */
+export async function setInvestigationSaved(input: {
+  method: string;
+  headers: Headers;
+  id: string;
+  saved: boolean;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace(input.method, input.headers);
+  if (!guard.ok) return guard.response;
+  if (!IdSchema.safeParse(input.id).success) return notFound();
+  const result = await new PgWorkspaceRepository(guard.client).setSaved({
+    ownerId: guard.principal.userId,
+    investigationId: input.id,
+    saved: input.saved,
+    now: new Date(),
+  });
+  if (!result) return notFound();
+  return ok({
+    investigationId: input.id,
+    saved: result.savedAt !== null,
+    savedAt: result.savedAt,
+    expiresAt: result.savedAt
+      ? null
+      : new Date(
+          new Date(result.createdAt).getTime() + unsavedRetentionDays() * 86_400_000,
+        ).toISOString(),
+  });
 }

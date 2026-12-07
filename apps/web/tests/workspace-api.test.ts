@@ -22,6 +22,7 @@ import {
   listShares,
   revokeShare,
   setBackgroundSchedulerForTesting,
+  setInvestigationSaved,
   setJobRunnerForTesting,
   submitInvestigation,
   type ServiceResponse,
@@ -92,8 +93,8 @@ describe('Authenticated workspace API, ownership and durable jobs', () => {
     reservedModelRequests: 14,
     attemptDeadlineMs: 60_000,
     retention: {
-      privateRetentionDays: 90,
-      legacyRetentionDays: 30,
+      unsavedRetentionDays: 7,
+      legacyRetentionDays: 7,
       ledgerRetentionDays: 35,
       shareRetentionDays: 30,
     },
@@ -558,6 +559,99 @@ describe('Authenticated workspace API, ownership and durable jobs', () => {
     expect(account.usage).toMatchObject({ attemptsLast24h: 2, uncertainAttemptsLast24h: 1 });
   });
 
+  it('repeated process restarts cannot repeat inference beyond maxAttempts or reset usage', async () => {
+    const restore = applyEnv({
+      JOB_MAX_ATTEMPTS: '2',
+      WORKSPACE_DAILY_ATTEMPTS_PER_USER: '2',
+      WORKSPACE_MAX_ACTIVE_JOBS_PER_USER: '5',
+    });
+    try {
+      setBackgroundSchedulerForTesting(() => undefined);
+      const id = body<{ investigationId: string }>(
+        await submit('valid-alice', 'restart-key'),
+      ).investigationId;
+      let executions = 0;
+      // Each "process" starts work and is then killed: the attempt never completes.
+      const killedProcess = (offsetMs: number) =>
+        makeRunner({
+          clock: () => new Date(Date.now() + offsetMs),
+          executeAttempt: (_job, ctx) => {
+            executions++;
+            return new Promise((resolve) =>
+              ctx.signal.addEventListener(
+                'abort',
+                () =>
+                  resolve({
+                    kind: 'ERROR',
+                    status: 499,
+                    errorCode: 'KILLED',
+                    body: { error: 'KILLED', message: 'killed', requestId: 'k' },
+                  }),
+                { once: true },
+              ),
+            );
+          },
+        });
+      const running: Promise<void>[] = [];
+      const zombies: JobRunner[] = [];
+      const jobRow = async () =>
+        (
+          await db.client.query<{ state: string; lease_token: string }>(
+            'SELECT state, lease_token FROM investigation_jobs WHERE investigation_id = $1;',
+            [id],
+          )
+        ).rows[0]!;
+      try {
+        for (let restart = 0; restart < 5; restart++) {
+          // A fresh runner (new process) with a clock past every previous lease.
+          const runner = killedProcess(restart * 60_000);
+          zombies.push(runner);
+          const before = await jobRow();
+          // The previous process is never told anything: it is a zombie whose next heartbeat
+          // finds its lease gone and stops, writing nothing.
+          running.push(runner.drain());
+          // Wait until this process has either claimed the job or found nothing to run.
+          for (let i = 0; i < 100; i++) {
+            const now = await jobRow();
+            if (
+              now.lease_token !== before.lease_token ||
+              !['QUEUED', 'RUNNING'].includes(now.state)
+            ) {
+              break;
+            }
+            if (runner.runningCount === 0 && i > 20) break;
+            await new Promise((r) => setTimeout(r, 100));
+          }
+        }
+        // One more drain after the last lease expired.
+        await makeRunner({ clock: () => new Date(Date.now() + 10 * 60_000) }).drain();
+      } finally {
+        for (const z of zombies) z.abortAll('TEST_END');
+        await Promise.allSettled(running);
+      }
+
+      expect(executions).toBe(2);
+      const s = body<{ state: string; attemptCount: number }>(
+        await getInvestigationStatus({ headers: headersFor('valid-alice'), id }),
+      );
+      expect(s.attemptCount).toBe(2);
+      expect(['INTERRUPTED', 'FAILED']).toContain(s.state);
+      const ledger = await db.client.query<{ n: string }>(
+        'SELECT COUNT(*) AS n FROM provider_dispatch_ledger WHERE investigation_id = $1;',
+        [id],
+      );
+      expect(Number(ledger.rows[0]!.n)).toBe(2);
+      // Usage survives every restart and blocks further submissions.
+      const usage = body<{ usage: { attemptsLast24h: number } }>(
+        await getAccount({ headers: headersFor('valid-alice') }),
+      );
+      expect(usage.usage.attemptsLast24h).toBe(2);
+      expect((await submit('valid-alice', 'restart-key-2')).status).toBe(429);
+    } finally {
+      restore();
+    }
+  });
+
   it('discards the results of a worker that lost its lease', async () => {
     setBackgroundSchedulerForTesting(() => undefined);
     const id = body<{ investigationId: string }>(
@@ -566,15 +660,14 @@ describe('Authenticated workspace API, ownership and durable jobs', () => {
     const jobs = new PgJobRepository(db.client);
     const staleRunner = makeRunner({
       executeAttempt: async (job, ctx) => {
-        // While this worker is busy, its lease is taken over by another worker.
-        await db.client.query(
-          `UPDATE investigation_jobs SET lease_expires_at = $2 WHERE investigation_id = $1;`,
-          [job.investigationId, new Date(Date.now() - 1000).toISOString()],
-        );
-        await jobs.recoverStale(new Date());
+        // While this worker is busy, its lease is taken over by another worker whose clock is
+        // past the lease (as after a stall). A heartbeat racing with this cannot restore the
+        // lease beyond that clock, so the takeover is deterministic.
+        const later = new Date(Date.now() + 10 * 60_000);
+        await jobs.recoverStale(later);
         await jobs.claimNext({
           workerId: 'other-worker',
-          now: new Date(),
+          now: later,
           leaseMs: 60_000,
           maxRunning: 5,
           globalDailyAttemptLimit: 100,
@@ -633,6 +726,103 @@ describe('Authenticated workspace API, ownership and durable jobs', () => {
     } finally {
       restore();
     }
+  });
+
+  it('saves and unsaves only the caller’s investigations and reports their expiry', async () => {
+    const id = body<{ investigationId: string; saved: boolean; expiresAt: string }>(
+      await submit('valid-alice', 'save-key-01'),
+    );
+    expect(id.saved).toBe(false);
+    expect(new Date(id.expiresAt).getTime()).toBeGreaterThan(Date.now() + 6.9 * 86_400_000);
+    await drained();
+    const foreign = await setInvestigationSaved({
+      method: 'POST',
+      headers: headersFor('valid-bob'),
+      id: id.investigationId,
+      saved: true,
+    });
+    expect(foreign.status).toBe(404);
+    const saved = await setInvestigationSaved({
+      method: 'POST',
+      headers: headersFor('valid-alice'),
+      id: id.investigationId,
+      saved: true,
+    });
+    expect(body<{ saved: boolean; expiresAt: string | null }>(saved)).toMatchObject({
+      saved: true,
+      expiresAt: null,
+    });
+    const status = body<{ saved: boolean; expiresAt: string | null }>(
+      await getInvestigationStatus({ headers: headersFor('valid-alice'), id: id.investigationId }),
+    );
+    expect(status).toMatchObject({ saved: true, expiresAt: null });
+    const listed = body<{ items: Array<{ saved: boolean }> }>(
+      await listInvestigations({ headers: headersFor('valid-alice') }),
+    );
+    expect(listed.items[0]!.saved).toBe(true);
+    const cross = await setInvestigationSaved({
+      method: 'POST',
+      headers: headersFor('valid-alice', { origin: 'https://evil.example' }),
+      id: id.investigationId,
+      saved: false,
+    });
+    expect(cross.status).toBe(403);
+  });
+
+  it('stops an attempt whose lease can no longer be confirmed (no double inference)', async () => {
+    setBackgroundSchedulerForTesting(() => undefined);
+    const id = body<{ investigationId: string }>(
+      await submit('valid-alice', 'hb-fail-key'),
+    ).investigationId;
+    let failHeartbeats = false;
+    const flakyClient = {
+      ...db.client,
+      query: (sql: string, params?: unknown[]) => {
+        if (failHeartbeats && sql.includes('SET heartbeat_at')) {
+          return Promise.reject(new Error('connection lost'));
+        }
+        return db.client.query(sql, params);
+      },
+      transaction: db.client.transaction.bind(db.client),
+      isConnected: db.client.isConnected.bind(db.client),
+      close: db.client.close.bind(db.client),
+    } as typeof db.client;
+    let aborted: unknown = null;
+    const flaky = makeRunner({
+      client: flakyClient,
+      executeAttempt: async (_job, ctx) => {
+        failHeartbeats = true;
+        await new Promise<void>((resolve) => {
+          ctx.signal.addEventListener('abort', () => resolve(), { once: true });
+          setTimeout(resolve, 5_000);
+        });
+        aborted = ctx.signal.reason;
+        return {
+          kind: 'ERROR',
+          status: 504,
+          errorCode: 'DEADLINE_EXCEEDED',
+          body: { error: 'DEADLINE_EXCEEDED', message: 'aborted', requestId: 'x' },
+        };
+      },
+    });
+    const claim = await new PgJobRepository(db.client).claimNext({
+      workerId: 'test-worker',
+      now: new Date(),
+      leaseMs: config.leaseMs,
+      maxRunning: 1,
+      globalDailyAttemptLimit: 100,
+      reservedModelRequests: 14,
+    });
+    if (claim.kind !== 'CLAIMED') throw new Error('expected claim');
+    const disposition = await flaky.runClaimed(claim.job);
+    expect(aborted).toBe('LEASE_UNCONFIRMED');
+    expect(disposition.kind).toBe('LEASE_LOST');
+    // The attempt stays accounted at its full reservation until recovery marks it uncertain.
+    const ledger = await db.client.query<{ outcome: string; accounted_model_requests: number }>(
+      'SELECT outcome, accounted_model_requests FROM provider_dispatch_ledger WHERE investigation_id = $1;',
+      [id],
+    );
+    expect(ledger.rows[0]).toEqual({ outcome: 'DISPATCHED', accounted_model_requests: 14 });
   });
 
   it('marks every workspace response private and uncacheable', async () => {

@@ -34,7 +34,7 @@ Configuration (`apps/web/src/lib/auth/server.ts`):
 
 ## 3. CSRF and request integrity
 
-- Better Auth validates the origin on its own endpoints.
+- Better Auth validates the origin on its own endpoints only when cookies are present. Acceptance testing showed that a cookieless sign-in started from a foreign origin was accepted (200). Every `POST /api/auth/*` now also passes `checkSameOrigin`, so sign-in and sign-out started from another site, or without an `Origin` header, are refused (403). OAuth callbacks are GET redirects from the provider and rely on the server-side OAuth state instead.
 - Workspace mutations (submit, cancel, delete, share, revoke, account deletion, sign out everywhere) also require an `Origin` header equal to the configured app origin. Without an `Origin` header they require `Sec-Fetch-Site: same-origin`. Everything else is refused with `403 CSRF_REJECTED`.
 - The session cookie is `SameSite=Lax`, so cross-site subrequests do not carry it.
 - Account deletion requires the header `X-Confirm-Delete: DELETE MY ACCOUNT` and a session created within the last 24 hours.
@@ -71,7 +71,7 @@ TLS always verifies the certificate chain and host name (`rejectUnauthorized: tr
 
 - **Private by default.** Workspace investigations are visible only to their owner unless shared.
 - **Deletion.** Deleting an investigation removes its evidence rows, snapshots, report, job and shares. Deleting an account removes all of the user's data. Ledger rows outlive a deleted investigation (without its id) until account deletion or ledger retention, so deletion cannot be used to reset quota. They hold no content.
-- **Retention.** See `docs/database.md` §9. Defaults: 90 days for private investigations, 30 days for anonymous demo records, 35 days for ledger rows.
+- **Retention.** Saved investigations are kept until the owner deletes them. Unsaved investigations expire 7 days after creation (`UNSAVED_RETENTION_DAYS`). Anonymous demo records expire after 7 days. Share links expire independently (1 to 30 days) and are revocable; they end when their investigation is deleted or expires. Ledger rows are kept 35 days. Purges never touch an investigation with a queued or running job, and re-check the saved flag under a row lock. See `docs/database.md` §9.
 - **No cross-user evidence reuse.** Sources, snapshots and spans belong to one investigation (composite keys from 001). Nothing is shared or cached across users.
 - **Backups.** Deleted data can remain in provider backups until they expire. On the Neon free plan, instant restore history covers 6 hours (capped at 1 GB of changes), and there is 1 manual snapshot ([Neon free plan](https://neon.com/faqs/free-plan-limits-and-quotas)). A manual snapshot taken before a deletion keeps the data until that snapshot is deleted. Render's free web service keeps no application data: its filesystem is ephemeral.
 

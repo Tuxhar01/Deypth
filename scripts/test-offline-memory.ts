@@ -91,7 +91,7 @@ async function runMemoryProfile() {
   });
 
   const mockSearch = new MockSearchProvider({
-    searchResults: [
+    defaultResults: [
       { title: 'Source 1', url: 'https://example.com/source1', snippet: 'Webb launch' },
       { title: 'Source 2', url: 'https://example.com/source2', snippet: 'Ariane 5' },
       { title: 'Source 3', url: 'https://example.com/source3', snippet: 'French Guiana' },
@@ -104,21 +104,17 @@ async function runMemoryProfile() {
     llmProvider: mockLLM,
     searchProvider: mockSearch,
     fetchProvider: mockFetch,
-    budgetConfig: {
-      maxTotalBudget: 19,
-      protectedComparisonBudget: 8,
-      reservedForFraming: 3,
-      maxRequestsPerWindow: 12,
-      rollingWindowMs: 60000,
-      maxConcurrency: 1,
-      maxRetries: 2,
-      baseDelayMs: 10,
-      maxDelayMs: 100,
-      minIntervalMs: 10,
-      investigationTimeoutMs: 30000,
-      serviceDeadlineMs: 35000,
-      maxComparisonsPerClaim: 4,
-    },
+    // Production-like budget (the pipeline takes these as individual options).
+    maxTotalBudget: 19,
+    protectedComparisonBudget: 8,
+    reservedForFraming: 3,
+    maxRequestsPerWindow: 12,
+    rollingWindowMs: 60000,
+    comparisonConcurrency: 1,
+    maxRetries: 2,
+    requestPacingMs: 10,
+    investigationTimeoutMs: 30000,
+    maxComparisonsPerClaim: 4,
   });
 
   let peakRss = startupMem.rss;

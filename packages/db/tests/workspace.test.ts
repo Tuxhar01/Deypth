@@ -7,7 +7,7 @@ import {
   PgWorkspaceRepository,
   MAX_SHARE_LIFETIME_DAYS,
 } from '../src/repositories/pg-workspace-repo';
-import { createMemoryDatabase, insertTestUser, type TestDatabaseContext } from './test-utils';
+import { createAcceptanceDatabase, insertTestUser, type TestDatabaseContext } from './test-utils';
 
 const T0 = new Date('2026-12-06T10:00:00.000Z');
 const DAY = 24 * 60 * 60 * 1000;
@@ -19,7 +19,7 @@ describe('Workspace ownership, sharing, deletion and retention (pg-mem)', () => 
   let jobs: PgJobRepository;
 
   beforeEach(async () => {
-    ctx = await createMemoryDatabase();
+    ctx = await createAcceptanceDatabase();
     await ctx.runner.runMigrations();
     await insertTestUser(ctx.client, 'alice');
     await insertTestUser(ctx.client, 'bob');
@@ -239,17 +239,77 @@ describe('Workspace ownership, sharing, deletion and retention (pg-mem)', () => 
     expect(usage.accountedModelRequests).toBe(9);
   });
 
-  it('purges data past retention and never purges active jobs', async () => {
-    const old = await ownedInvestigationWithReport('alice', at(-100 * DAY));
-    const fresh = await ownedInvestigationWithReport('alice');
+  const POLICY = {
+    unsavedRetentionDays: 7,
+    legacyRetentionDays: 7,
+    ledgerRetentionDays: 35,
+    shareRetentionDays: 30,
+  };
+
+  async function finish(id: string, when: Date) {
     await ctx.client.query(
       `UPDATE investigation_jobs SET state = 'COMPLETED', finished_at = $2 WHERE investigation_id = $1;`,
-      [old, at(-100 * DAY).toISOString()],
+      [id, when.toISOString()],
     );
-    const activeOld = crypto.randomUUID();
+  }
+
+  it('expires unsaved investigations after seven days and keeps saved ones until deletion', async () => {
+    const oldUnsaved = await ownedInvestigationWithReport('alice', at(-8 * DAY));
+    const oldSaved = await ownedInvestigationWithReport('alice', at(-400 * DAY));
+    const recentUnsaved = await ownedInvestigationWithReport('alice', at(-6 * DAY));
+    const bobOldUnsaved = await ownedInvestigationWithReport('bob', at(-8 * DAY));
+    for (const id of [oldUnsaved, oldSaved, recentUnsaved, bobOldUnsaved])
+      await finish(id, at(-6 * DAY));
+    const saved = await workspace.setSaved({
+      ownerId: 'alice',
+      investigationId: oldSaved,
+      saved: true,
+      now: at(-399 * DAY),
+    });
+    expect(saved?.savedAt).not.toBeNull();
+    // Saving is owner-scoped.
+    expect(
+      await workspace.setSaved({
+        ownerId: 'bob',
+        investigationId: recentUnsaved,
+        saved: true,
+        now: T0,
+      }),
+    ).toBeNull();
+
+    const share = await workspace.createShare({
+      ownerId: 'alice',
+      investigationId: oldSaved,
+      lifetimeDays: 1,
+      now: at(-2 * DAY),
+    });
+
+    const result = await workspace.purgeExpired(T0, POLICY);
+    expect(result.unsavedInvestigations).toBe(2);
+    expect(await workspace.findOwnedInvestigation('alice', oldUnsaved)).toBeNull();
+    expect(await workspace.findOwnedInvestigation('bob', bobOldUnsaved)).toBeNull();
+    expect(await workspace.findOwnedInvestigation('alice', recentUnsaved)).not.toBeNull();
+    expect((await workspace.findOwnedInvestigation('alice', oldSaved))?.savedAt).not.toBeNull();
+    // The share on the saved investigation expires on its own schedule.
+    expect(await workspace.resolveShare(share!.token, T0)).toBeNull();
+    expect(await workspace.findOwnedInvestigation('alice', oldSaved)).not.toBeNull();
+
+    // Unsaving brings an old investigation under the unsaved period again.
+    await workspace.setSaved({
+      ownerId: 'alice',
+      investigationId: oldSaved,
+      saved: false,
+      now: T0,
+    });
+    await workspace.purgeExpired(T0, POLICY);
+    expect(await workspace.findOwnedInvestigation('alice', oldSaved)).toBeNull();
+  });
+
+  it('never purges investigations with a queued or running job', async () => {
+    const queued = crypto.randomUUID();
     await jobs.submit({
       ownerId: 'bob',
-      investigationId: activeOld,
+      investigationId: queued,
       idempotencyKey: 'active-old',
       inputText: 'x',
       maxAttempts: 1,
@@ -258,31 +318,35 @@ describe('Workspace ownership, sharing, deletion and retention (pg-mem)', () => 
       maxActivePerOwner: 50,
       maxDailyAttemptsPerOwner: 50,
     });
+    const running = await ownedInvestigationWithReport('alice', at(-30 * DAY));
+    await ctx.client.query(
+      `UPDATE investigation_jobs SET state = 'RUNNING', lease_owner = 'w', lease_expires_at = $2 WHERE investigation_id = $1;`,
+      [running, at(60_000).toISOString()],
+    );
+    const result = await workspace.purgeExpired(T0, POLICY);
+    expect(result.unsavedInvestigations).toBe(0);
+    expect(await workspace.findOwnedInvestigation('bob', queued)).not.toBeNull();
+    expect(await workspace.findOwnedInvestigation('alice', running)).not.toBeNull();
+  });
+
+  it('expires anonymous demo records and stale sessions; demo records cannot be saved', async () => {
     const legacyId = crypto.randomUUID();
     await ctx.client.query(
       `INSERT INTO investigations (id, target_claim_or_event, status, created_at, updated_at)
        VALUES ($1, 'legacy', 'COMPLETED', $2, $2);`,
-      [legacyId, at(-10 * DAY).toISOString()],
+      [legacyId, at(-8 * DAY).toISOString()],
     );
+    await expect(
+      ctx.client.query(`UPDATE investigations SET saved_at = NOW() WHERE id = $1;`, [legacyId]),
+    ).rejects.toThrow();
     await ctx.client.query(
       `INSERT INTO auth_sessions (id, user_id, token, expires_at) VALUES ('old', 'bob', 'old-tok', $1);`,
       [at(-1).toISOString()],
     );
-
-    const result = await workspace.purgeExpired(T0, {
-      privateRetentionDays: 90,
-      legacyRetentionDays: 7,
-      ledgerRetentionDays: 35,
-      shareRetentionDays: 30,
-    });
-    expect(result.privateInvestigations).toBe(1);
+    const result = await workspace.purgeExpired(T0, POLICY);
     expect(result.legacyInvestigations).toBe(1);
     expect(result.expiredSessions).toBe(1);
-    expect(await workspace.findOwnedInvestigation('alice', old)).toBeNull();
-    expect(await workspace.findOwnedInvestigation('alice', fresh)).not.toBeNull();
-    expect(await workspace.findOwnedInvestigation('bob', activeOld)).not.toBeNull();
   });
-
   it('detects a stored report that no longer matches its digest', async () => {
     const id = await ownedInvestigationWithReport('alice');
     const reports = new PgReportRepository(ctx.client);

@@ -306,26 +306,28 @@ Migrations are plain SQL files in `packages/db/src/migrations/` named `<version>
 ### 5.2 Running migrations
 
 ```powershell
-$env:MIGRATION_DATABASE_URL = '<direct connection string>'   # Neon: the host without "-pooler"
-pnpm migrate --verify    # read-only
-pnpm migrate             # apply pending migrations
+pnpm migrate --target=test --verify                # read-only, TEST_DATABASE_URL
+pnpm migrate --target=test                         # apply to the test branch first
+pnpm migrate --target=production --verify          # read-only, DATABASE_URL_UNPOOLED (direct)
+pnpm migrate --target=production                   # apply to production
+pnpm migrate --target=production-pooled --verify   # read-only check through the app's pooled URL
 ```
 
-`pnpm migrate` uses `MIGRATION_DATABASE_URL` when set, otherwise `DATABASE_URL`, with the same TLS policy as the application. It prints versions and error codes, never the connection string. Neon recommends direct connections for schema changes; the application itself uses the pooled string.
+With `--target`, URLs come from the process environment or `apps/web/.env.local` (loaded exactly as Next.js loads it). Production always uses `DATABASE_URL_UNPOOLED`. `--target=test` refuses a URL whose endpoint matches production. Without `--target`, `pnpm migrate` uses `MIGRATION_DATABASE_URL`, then `DATABASE_URL_UNPOOLED`, then `DATABASE_URL`, and refuses a pooled (`-pooler`) URL unless `--allow-pooled` is given. It retries the first connection three times, because a scaled-to-zero Neon compute can refuse it while waking. TLS follows the application policy. It prints versions and error codes, never the connection string. Neon recommends direct connections for schema changes; the application itself uses the pooled string.
 
 Migrations are not run on application start. Render's free tier has no pre-deploy step, and running DDL from every cold start would race. Apply migrations from a trusted machine before deploying a build that needs them.
 
 ### 5.3 Rollback
 
-Forward fixes are the normal path. For emergencies, `packages/db/src/migrations/rollback/` holds down scripts for 004, 005 and 006. The runner never executes them.
+Forward fixes are the normal path. For emergencies, `packages/db/src/migrations/rollback/` holds down scripts for 004 to 007. The runner never executes them.
 
 1. Take a backup first: a Neon branch or manual snapshot, or `pg_dump` over the direct connection.
-2. Run the scripts in reverse order (006, then 005, then 004) with `psql` over the direct connection.
+2. Run the scripts in reverse order (007, 006, 005, then 004) with `psql` over the direct connection.
 3. Deploy a build whose migration set matches what remains, or the runner will refuse with `UNKNOWN_APPLIED_VERSION`.
 
-The down scripts destroy data. Rolling back 006 drops jobs, the dispatch ledger and shares. Rolling back 005 drops every stored report, which cannot be rebuilt. Rolling back 004 deletes every owned investigation, users and sessions. Owned investigations are deleted rather than converted to ownerless rows, so private data never becomes reachable through the legacy token path.
+The down scripts destroy data. Rolling back 007 removes every saved flag, so every owned investigation becomes subject to the unsaved retention period. Rolling back 006 drops jobs, the dispatch ledger and shares. Rolling back 005 drops every stored report, which cannot be rebuilt. Rolling back 004 deletes every owned investigation, users and sessions. Owned investigations are deleted rather than converted to ownerless rows, so private data never becomes reachable through the legacy token path.
 
-The rollback scripts are exercised against the emulator (`migration-integrity.test.ts`) and, with `TEST_DATABASE_URL`, against real PostgreSQL including re-applying 004 to 006 (`postgres-integration.test.ts`).
+The rollback scripts are exercised against the emulator (`migration-integrity.test.ts`) and, with `TEST_DATABASE_URL`, against real PostgreSQL including re-applying 004 to 007 (`postgres-integration.test.ts`).
 
 ## 6. Identity and ownership (migration 004)
 
@@ -379,11 +381,14 @@ Only `SHA-256(token)` is stored. `expires_at` is required and must be after `cre
 
 - `deleteInvestigationTree` deletes citations, context gaps, comparisons, verification records and relationships explicitly, then the investigation (which cascades the rest). Some 001 composite foreign keys use `ON DELETE SET NULL` across several columns, which would try to null `NOT NULL` columns if reached through a cascade first; explicit ordering avoids that.
 - Account deletion removes the user's investigations (as above), shares, ledger rows, sessions, linked accounts and the user row in one transaction.
-- `purgeExpired` applies retention: owned investigations after `PRIVATE_RETENTION_DAYS` (default 90; active jobs are skipped), anonymous demo-mode records after `LEGACY_REPORT_RETENTION_DAYS` (30), ledger rows after `DISPATCH_LEDGER_RETENTION_DAYS` (35), revoked or expired share rows after `SHARE_RECORD_RETENTION_DAYS` (30), and expired sessions and verification rows. The job worker runs it at most once an hour.
+- **Saved investigations** (`saved_at` set by the owner through `POST /api/workspace/investigations/{id}/save`) are kept until the owner deletes them or the account. Only owned investigations can be saved (CHECK constraint).
+- **Unsaved investigations** expire `UNSAVED_RETENTION_DAYS` (default 7) after creation. Unsaving an old investigation makes it eligible at the next purge.
+- **Share links** expire on their own schedule (1 to 30 days) and can be revoked at any time. A share cannot outlive its investigation: deleting or expiring the investigation removes its shares.
+- `purgeExpired` applies the policy: unsaved owned investigations past the period (re-checked under a row lock inside the deleting transaction, so a save or a newly queued job wins; investigations with a queued or running job are never purged), anonymous demo-mode records after `LEGACY_REPORT_RETENTION_DAYS` (7), ledger rows after `DISPATCH_LEDGER_RETENTION_DAYS` (35), revoked or expired share rows after `SHARE_RECORD_RETENTION_DAYS` (30), and expired sessions and verification rows. The job worker runs it at most once an hour.
 - Deleted rows can persist in provider backups and point-in-time history until those expire. On the Neon free plan that is the 6-hour restore window; see `docs/security.md`.
 
 ## 10. Testing
 
 - **Emulator (default).** `pg-mem` runs all migrations and repository, job, workspace, fidelity and authentication tests with no network. `@ghostwriter/db/testing` exports the factories. pg-mem cannot model concurrent transactions, correlated subqueries or some catalog functions, so a few behaviours are tested only against real PostgreSQL.
-- **Real PostgreSQL (opt-in).** `packages/db/tests/postgres-integration.test.ts` runs when `TEST_DATABASE_URL` is set (`pnpm test:real-postgres`). Each test creates and drops its own schema. It covers checksums, concurrent duplicate submission, truly concurrent claiming, account deletion through every cascade, and rollback followed by re-application. It never reads `DATABASE_URL`.
+- **Real PostgreSQL (acceptance).** `pnpm test:real-postgres` runs the acceptance suites against `TEST_DATABASE_URL` with `DB_ACCEPTANCE=real`: `postgres-integration`, `jobs`, `workspace` (db) and `persistence-fidelity`, `workspace-api`, `auth-session`, `api-routes`, `investigation-retrieval` (web). The runner refuses a test URL whose endpoint matches production and removes every production database variable from the child environment. Each worker uses one throwaway schema (`phase6_acc_<pid>`), migrated once and truncated before every test; tests that roll migrations back use their own fresh schema. All acceptance schemas are dropped at the end. Last full run (December 6, 2026, Neon PostgreSQL 18.7 test branch): 96 tests across 8 files; 95 passed and one lease-takeover test failed on a timing race in the test itself (a concurrent heartbeat). After making the takeover deterministic it passed on the emulator and on the test branch. See `docs/phase-6-acceptance-report.md`.
 - The legacy `createTestDatabase()` helper still uses `DATABASE_URL` when it is a PostgreSQL URL. Do not run the suite with `DATABASE_URL` pointing at a database with real data.

@@ -12,7 +12,7 @@ TypeScript pnpm monorepo. Zod validates at runtime boundaries. Next.js 15 and Re
 - `@ghostwriter/verification`: deterministic span, hash and citation verification.
 - `@ghostwriter/providers`: LLM (Gemini), search adapters, SSRF-safe fetch, budget coordinator, failure classification, Phase 5B routing contracts.
 - `@ghostwriter/pipeline`: stages, evidence policy, deadline plan, telemetry, status derivation.
-- `@ghostwriter/db`: repositories, checksummed migrations (001 to 006), report records, job queue, workspace (ownership, shares, deletion, retention). `@ghostwriter/db/testing` holds test-only factories.
+- `@ghostwriter/db`: repositories, checksummed migrations (001 to 007), report records, job queue, workspace (ownership, shares, deletion, retention). `@ghostwriter/db/testing` holds test-only factories.
 - `@ghostwriter/evaluation`: versioned datasets (36 end-to-end, 16 comparison, 8 framing, dev and held-out), scorers, qualification stages and budget estimator. Runner and CLIs are in `scripts/`. Labels are a DRAFT pending owner review.
 - `apps/web`: API routes, investigation service, UI.
 
@@ -67,3 +67,6 @@ The coordinator admits every physical attempt, including retries, with one synch
 - **Jobs.** Claims are compare-and-set on `state`; every worker write is fenced by `lease_token`. Dispatch intent (ledger row) commits with the claim, before provider calls. Unknown usage stays accounted at the full reservation. Never claim exactly-once execution. No always-on worker and no keepalive pings on the free tier: drains are request-driven.
 - **Ownership.** The owner id comes from the server-side session only. Every workspace query is owner-scoped, and a foreign id must look exactly like a missing one. Owned records never go through the legacy token path.
 - **Privacy.** Private storage is access control, not confidential AI processing. Confidential routing stays off.
+- **Retention.** Saved investigations are kept until the owner deletes them; unsaved ones expire after `UNSAVED_RETENTION_DAYS` (7). Purges never touch active jobs and re-check the saved flag under a lock.
+- **Claims are serialized.** `claimNext` holds an advisory lock for the capacity and allowance checks. Do not move those checks out of the claim transaction.
+- **Migrations 001 to 007 are applied to the Neon production branch.** Never edit them; add 008+.

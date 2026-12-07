@@ -16,6 +16,9 @@
     "test:postgres": "pnpm --filter @ghostwriter/db test",
     "test:real-postgres": "tsx scripts/test-real-postgres.ts",
     "migrate": "tsx scripts/migrate.ts",
+    "env:check": "tsx scripts/env-check.ts",
+    "db:identity": "tsx scripts/db-identity.ts",
+    "dev:testdb": "tsx scripts/dev-test-db.ts",
     "investigate": "tsx scripts/investigate.ts",
     "smoke:live": "tsx scripts/smoke-live.ts",
     "smoke:deployment": "tsx scripts/smoke-deployment.ts"

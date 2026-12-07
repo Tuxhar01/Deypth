@@ -38,3 +38,26 @@ services:
         value: '3'
       - key: INVESTIGATION_DEADLINE_MS
         value: '110000'
+      # Phase 6 workspace (prepared, not active until values are entered in the dashboard).
+      # DATABASE_URL: Neon production pooled URL. Leave unset for transient mode.
+      # Never set DATABASE_URL_UNPOOLED or TEST_DATABASE_URL here; migrations run off-platform.
+      - key: DATABASE_URL
+        sync: false
+      - key: BETTER_AUTH_URL
+        sync: false
+      - key: BETTER_AUTH_SECRET
+        sync: false
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
+      - key: WORKSPACE_ALLOWED_EMAILS
+        sync: false
+      - key: UNSAVED_RETENTION_DAYS
+        value: '7'
+      - key: WORKSPACE_DAILY_ATTEMPTS_PER_USER
+        value: '5'
+      - key: WORKSPACE_DAILY_ATTEMPTS_GLOBAL
+        value: '25'
+      - key: JOB_MAX_ATTEMPTS
+        value: '2'

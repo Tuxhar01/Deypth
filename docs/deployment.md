@@ -264,7 +264,10 @@ Design consequences:
 - **Queued work waits for traffic.** If the process stops, a queued job waits until the next request reaches a running instance. The browser polls every 4 seconds while it has active jobs, which keeps that delay short while someone is watching. A job nobody returns to fails with `QUEUE_DEADLINE_EXCEEDED` once its 15-minute deadline passes, at the next drain.
 - **Interrupted attempts.** If the process stops mid-attempt (restart, redeploy, suspension), the 30-second lease expires. The next drain requeues the job if attempts remain (`JOB_MAX_ATTEMPTS=2`) and the deadline has not passed, and otherwise marks it `INTERRUPTED`. The lost attempt's provider usage stays accounted at its full reservation.
 - **Durable allowances.** Per-user and all-user allowances live in the database, so they survive restarts, unlike the in-memory process allowance.
-- **Single instance.** Per-IP throttling stays in memory and per instance. The all-user allowance check before a claim is not serialized across instances; with one free instance there is no second instance.
+- **Serialized claims.** The capacity check, the all-user allowance check and the claim run in one transaction under a PostgreSQL advisory lock, so concurrent workers or overlapping processes (for example the old and new instance during a redeploy) cannot overshoot `MAX_CONCURRENT_INVESTIGATIONS` or the allowance. Acceptance testing on real PostgreSQL showed 6 claims against a limit of 2 without the lock and exactly 2 with it.
+- **Unconfirmed leases stop work.** If heartbeats fail (database unreachable) for 80% of the lease, the worker aborts its attempt, because the lease may already have been reclaimed. Two workers therefore do not keep spending provider quota on one job.
+- **Bounded repetition.** Each job runs at most `JOB_MAX_ATTEMPTS` attempts (default 2, maximum 5), however many times the process restarts. Every attempt stays in the durable ledger, and restarts do not reset per-user or all-user usage. Acceptance testing simulated five consecutive process deaths: two executions, two ledger rows, job `INTERRUPTED`, further submissions refused by the daily allowance.
+- **Single instance.** Per-IP throttling and the process allowance stay in memory and reset on restart. The durable allowances above do not.
 
 Guarantees:
 
@@ -280,31 +283,56 @@ Guarantees:
 | A queued job runs without further traffic after a restart          | **No.** It waits for the next request.                                                                                                   |
 | Resume from a checkpoint                                           | **No.** Checkpoints record progress for status and accounting. A retry restarts the pipeline, because stage outputs are held in memory.  |
 
-### P6.3 Owner setup (when ready to enable persistence)
+### P6.3 Current state (December 6, 2026)
 
-All steps use free resources. None is done by the repository.
+- Neon project with a production branch and an isolated test branch (same project, distinct branches, PostgreSQL 18.7, verified TLS on both). `pnpm db:identity` reports this with hashed fingerprints.
+- Migrations 001 to 007 applied to the test branch and then to production through the direct endpoint; `pnpm migrate --target=production --verify` and `--target=production-pooled --verify` both report all checksums matching. Production holds schema only, no data.
+- GitHub OAuth app, Better Auth secret and allowlist are configured locally in `apps/web/.env.local` (gitignored). `pnpm env:check` verifies them without printing values.
+- Nothing is configured on Render yet, and nothing has been deployed.
 
-1. **Neon.** Create a free project (region near Render's, for example AWS us-east-2 for Render Ohio). Copy both the pooled and the direct connection strings from Connect.
-2. **Migrate from a trusted machine:**
-   ```powershell
-   $env:MIGRATION_DATABASE_URL = '<direct connection string>'
-   pnpm migrate --verify
-   pnpm migrate
-   pnpm migrate --verify
-   ```
-3. **GitHub OAuth app.** GitHub → Settings → Developer settings → OAuth Apps → New:
-   - Homepage URL: `https://<your-service>.onrender.com`
-   - Authorization callback URL: `https://<your-service>.onrender.com/api/auth/callback/github`
-     Copy the client id and generate a client secret. Google works the same way with the callback `/api/auth/callback/google`.
-4. **Render environment** (dashboard, all "secret"; never commit them):
-   - `DATABASE_URL`: the pooled string
-   - `BETTER_AUTH_SECRET`: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`
-   - `BETTER_AUTH_URL`: `https://<your-service>.onrender.com`
-   - `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`
-   - `WORKSPACE_ALLOWED_EMAILS`: the owner's GitHub primary email (comma-separated for more)
-   - optional: `WORKSPACE_DAILY_ATTEMPTS_PER_USER` (5), `WORKSPACE_DAILY_ATTEMPTS_GLOBAL` (25), `PRIVATE_RETENTION_DAYS` (90)
-5. **Deploy**, then check `/api/health` reports `"database": "connected"` and the deployed commit.
-6. **Smoke test** in a browser: open `/workspace`, sign in with GitHub, submit one statement, watch the stages, open the report, create and open a share link, revoke it, delete the investigation. This makes live AI and search calls; run it only when you intend to.
-7. **Optional real-PostgreSQL tests** against a disposable database or Neon branch, never production: `$env:TEST_DATABASE_URL='<branch connection string>'; pnpm test:real-postgres`.
+### P6.4 Local acceptance
 
-To turn persistence off again, unset `DATABASE_URL`. The service returns to transient mode and stored data stays in Neon until deleted.
+- `pnpm env:check`: presence, URL shapes (pooled vs direct, TLS mode, endpoint fingerprints), auth URL vs port, allowlist format, provider keys. Root scripts and Vitest do not load `.env` files; scripts load `apps/web/.env.local` through `@next/env`, exactly as Next.js does.
+- `pnpm test:real-postgres`: the acceptance suites against the test branch (see `docs/database.md` §10).
+- `pnpm dev:testdb`: `next dev` on `PORT` with `DATABASE_URL` replaced by `TEST_DATABASE_URL`, so local sign-in never touches production.
+- `pnpm exec tsx scripts/auth-acceptance.ts`: automated checks against the running local server, up to the GitHub redirect.
+
+### P6.5 Render configuration (prepared, not applied)
+
+`render.yaml` lists every variable name. Variables marked `sync: false` must be entered in the Render dashboard; values are never committed. For an existing service, Render does not copy `sync: false` values from the blueprint, so enter them manually under Environment.
+
+| Variable                                                               | Value                                                              | Notes                                                              |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| `DATABASE_URL`                                                         | Neon production **pooled** URL (`-pooler` host, `sslmode=require`) | Unset = transient mode                                             |
+| `BETTER_AUTH_URL`                                                      | `https://<service>.onrender.com`                                   | Must match the GitHub OAuth app's production callback origin       |
+| `BETTER_AUTH_SECRET`                                                   | 32+ random characters                                              | Use a different secret from local development                      |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`                             | From the GitHub OAuth app                                          | Callback `https://<service>.onrender.com/api/auth/callback/github` |
+| `WORKSPACE_ALLOWED_EMAILS`                                             | Owner email(s), comma-separated                                    | Required in production (or `WORKSPACE_OPEN_SIGNUP=true`)           |
+| `NEXT_PUBLIC_APP_URL`                                                  | Same origin as `BETTER_AUTH_URL`                                   |                                                                    |
+| `UNSAVED_RETENTION_DAYS`                                               | `7`                                                                | Saved investigations never expire                                  |
+| `WORKSPACE_DAILY_ATTEMPTS_PER_USER`, `WORKSPACE_DAILY_ATTEMPTS_GLOBAL` | `5`, `25`                                                          | Durable allowances                                                 |
+| `JOB_MAX_ATTEMPTS`                                                     | `2`                                                                |                                                                    |
+| `CONFIDENTIAL_ROUTING_ENABLED`                                         | unset                                                              | Must stay off                                                      |
+
+Do not set `DATABASE_URL_UNPOOLED` or `TEST_DATABASE_URL` on Render. Migrations run from a trusted machine, and tests never run in production.
+
+**Region.** The Render service is in Oregon and the Neon project is in AWS us-east-2 (Ohio). Every query crosses the continent (roughly 50 to 70 ms per round trip), and a report write is about a hundred statements, so persisting a report adds several seconds. This was not measured on Render. Moving the web service to Render's Ohio region would cut it; a region change means creating a new Render service.
+
+**Deployment procedure (when approved):**
+
+1. `pnpm migrate --target=production --verify` (must say all checksums match; apply pending migrations with `--target=production` only after they passed on the test branch).
+2. Set the variables above in the Render dashboard.
+3. Push and let Render build. The start command is unchanged (`pnpm --filter @ghostwriter/web start`). The app does not run migrations on start; with a database it connects lazily on first use.
+4. Check `/api/health`: `"database": "connected"` and the expected `commit`.
+5. Owner smoke test in a browser (live AI and search calls; run only when intended): sign in at `/workspace`, queue one statement, watch the stages, open the report, save it, create and open a share link, revoke it, delete the investigation.
+
+**Startup behaviour.** No database work happens at boot. The first workspace request opens the pool (5 connections at most) and triggers a drain, which recovers expired leases and may run the retention purge (at most hourly). Neon may take a moment to wake from scale-to-zero; the pool's 10-second connection timeout covers that.
+
+**Rollback.**
+
+- _Application:_ use Render's rollback to a previous deploy (free services keep the two most recent). Migrations 004 to 007 are additive, so the previous build keeps working against the new schema.
+- _Persistence off:_ unset `DATABASE_URL` and redeploy or restart; the service returns to transient mode and stored data stays in Neon.
+- _Auth off:_ unset `BETTER_AUTH_SECRET` (or the GitHub variables); `/workspace` then reports "not configured".
+- _Schema:_ see `docs/database.md` §5.3 (destructive, backup first).
+
+To turn persistence off again at any time, unset `DATABASE_URL`.

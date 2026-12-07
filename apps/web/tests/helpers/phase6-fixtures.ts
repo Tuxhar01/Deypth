@@ -7,7 +7,7 @@ import {
 } from '@ghostwriter/providers';
 import type { IDatabaseClient } from '@ghostwriter/db';
 import {
-  createMemoryDatabase,
+  createAcceptanceDatabase,
   insertTestUser,
   type TestDatabaseContext,
 } from '@ghostwriter/db/testing';
@@ -105,9 +105,9 @@ export interface WorkspaceDb extends TestDatabaseContext {
   client: IDatabaseClient;
 }
 
-/** In-memory PostgreSQL with all migrations and two users. */
+/** All migrations and two users: the emulator, or real PostgreSQL when DB_ACCEPTANCE=real. */
 export async function createWorkspaceDb(): Promise<WorkspaceDb> {
-  const ctx = await createMemoryDatabase();
+  const ctx = await createAcceptanceDatabase();
   await ctx.runner.runMigrations();
   await insertTestUser(ctx.client, 'alice', 'alice@example.test');
   await insertTestUser(ctx.client, 'bob', 'bob@example.test');

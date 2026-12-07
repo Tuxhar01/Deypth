@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PgJobRepository, type ClaimInput } from '../src/repositories/pg-job-repo';
-import { createMemoryDatabase, insertTestUser, type TestDatabaseContext } from './test-utils';
+import { createAcceptanceDatabase, insertTestUser, type TestDatabaseContext } from './test-utils';
 
 const T0 = new Date('2026-12-06T10:00:00.000Z');
 const at = (ms: number) => new Date(T0.getTime() + ms);
@@ -22,7 +22,7 @@ describe('Durable job queue (pg-mem)', () => {
   let jobs: PgJobRepository;
 
   beforeEach(async () => {
-    ctx = await createMemoryDatabase();
+    ctx = await createAcceptanceDatabase();
     await ctx.runner.runMigrations();
     await insertTestUser(ctx.client, 'alice');
     await insertTestUser(ctx.client, 'bob');
@@ -142,6 +142,32 @@ describe('Durable job queue (pg-mem)', () => {
     const ids = outcomes.flatMap((o) => (o.kind === 'CLAIMED' ? [o.job.investigationId] : []));
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.length).toBe(3);
+  });
+
+  it('never exceeds maxRunning or the global allowance under truly concurrent claimers', async (testCtx) => {
+    // The emulator is single-threaded; this needs real concurrent transactions.
+    if (!ctx.isRealPostgres) testCtx.skip();
+    for (let i = 0; i < 6; i++) await submit(i % 2 ? 'alice' : 'bob', `cc-${i}`);
+    const capacity = await Promise.all(
+      Array.from({ length: 12 }, (_, i) =>
+        jobs.claimNext(claimInput(T0, { workerId: `w${i}`, maxRunning: 2 })),
+      ),
+    );
+    expect(capacity.filter((o) => o.kind === 'CLAIMED')).toHaveLength(2);
+
+    const allowance = await Promise.all(
+      Array.from({ length: 12 }, (_, i) =>
+        jobs.claimNext(
+          claimInput(at(1000), { workerId: `v${i}`, maxRunning: 50, globalDailyAttemptLimit: 3 }),
+        ),
+      ),
+    );
+    // Two attempts already used; only one more may be admitted, the rest fail without dispatch.
+    expect(allowance.filter((o) => o.kind === 'CLAIMED')).toHaveLength(1);
+    const ledger = await ctx.client.query<{ n: string }>(
+      'SELECT COUNT(*) AS n FROM provider_dispatch_ledger;',
+    );
+    expect(Number(ledger.rows[0]!.n)).toBe(3);
   });
 
   it('bounds concurrency: no claim while maxRunning leases are live', async () => {

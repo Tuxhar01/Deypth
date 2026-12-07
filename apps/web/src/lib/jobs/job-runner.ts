@@ -219,6 +219,7 @@ export class JobRunner {
     let currentStage: string | null = null;
     let cancelRequested = false;
     let leaseLost = false;
+    let lastConfirmedAt = this.clock().getTime();
     let flushChain: Promise<void> = Promise.resolve();
 
     const flush = () => {
@@ -248,7 +249,16 @@ export class JobRunner {
           }
         } catch {
           // A failed heartbeat is retried on the next tick; the lease covers short outages.
+          // If the lease can no longer be confirmed it may already be expired and reclaimed by
+          // another worker. Stop before the lease runs out so two workers never spend provider
+          // quota on the same job at once.
+          if (this.clock().getTime() - lastConfirmedAt >= config.leaseMs * 0.8) {
+            leaseLost = true;
+            controller.abort('LEASE_UNCONFIRMED');
+          }
+          return;
         }
+        lastConfirmedAt = this.clock().getTime();
       });
       return flushChain;
     };

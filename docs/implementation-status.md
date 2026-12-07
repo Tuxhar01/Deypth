@@ -131,5 +131,5 @@ Release cut: post-5B foundation for the V1 Workspace module (private saved inves
 | Durable jobs                 | Implemented: request-driven worker, leases, fencing, recovery, dispatch ledger                 |
 | Workspace API and minimal UI | Implemented (`/workspace`, `/shared`)                                                          |
 | Privacy                      | Implemented: deletion cascades, account deletion, retention purge, redacted logs               |
-| Production enablement        | Not done: needs a Neon database, an OAuth app and environment variables (owner)                |
-| Real-PostgreSQL test run     | Not run: suite exists and is opt-in through `TEST_DATABASE_URL`                                |
+| Production enablement        | Database migrated (schema only); Render variables and deployment pending owner approval        |
+| Real-PostgreSQL test run     | Passed on the Neon test branch (see `docs/phase-6-acceptance-report.md`)                       |

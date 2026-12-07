@@ -171,6 +171,8 @@ export function fingerprintRequest(inputText: string): string {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** Advisory lock key serializing job claims (distinct from the migration lock). */
+const JOB_CLAIM_LOCK_KEY = 4281983;
 
 /**
  * PostgreSQL-backed job queue.
@@ -256,26 +258,35 @@ export class PgJobRepository {
   }
 
   /**
-   * Claims the oldest runnable job. The claim and the dispatch-intent ledger row commit in one
-   * transaction, so no attempt can start without its intent recorded first.
+   * Claims the oldest runnable job. The capacity check, the durable all-user allowance check,
+   * the claim and the dispatch-intent ledger row all happen in one transaction that holds a
+   * transaction-scoped advisory lock, so concurrent workers (or processes) cannot both pass the
+   * checks and overshoot maxRunning or the allowance. No attempt can start without its intent
+   * recorded first.
    */
   async claimNext(input: ClaimInput): Promise<ClaimOutcome> {
     const nowIso = input.now.toISOString();
-    const running = await this.client.query<{ n: number | string }>(
-      `SELECT COUNT(*) AS n FROM investigation_jobs WHERE state = 'RUNNING' AND lease_expires_at > $1;`,
-      [nowIso],
-    );
-    if (Number(running.rows[0]?.n ?? 0) >= input.maxRunning) return { kind: 'AT_CAPACITY' };
+    const lockSupported = await this.claimLockSupported();
+    return this.client.transaction(async (session) => {
+      if (lockSupported) {
+        await session.query('SELECT pg_advisory_xact_lock($1);', [JOB_CLAIM_LOCK_KEY]);
+      }
+      const running = await session.query<{ n: number | string }>(
+        `SELECT COUNT(*) AS n FROM investigation_jobs WHERE state = 'RUNNING' AND lease_expires_at > $1;`,
+        [nowIso],
+      );
+      if (Number(running.rows[0]?.n ?? 0) >= input.maxRunning) {
+        return { kind: 'AT_CAPACITY' as const };
+      }
 
-    const candidates = await this.client.query<{ investigation_id: string }>(
-      `SELECT investigation_id FROM investigation_jobs
-       WHERE state = 'QUEUED' AND deadline_at > $1 AND cancel_requested_at IS NULL
-       ORDER BY created_at ASC, investigation_id ASC LIMIT 5;`,
-      [nowIso],
-    );
+      const candidates = await session.query<{ investigation_id: string }>(
+        `SELECT investigation_id FROM investigation_jobs
+         WHERE state = 'QUEUED' AND deadline_at > $1 AND cancel_requested_at IS NULL
+         ORDER BY created_at ASC, investigation_id ASC LIMIT 5;`,
+        [nowIso],
+      );
 
-    for (const candidate of candidates.rows) {
-      const outcome = await this.client.transaction(async (session) => {
+      for (const candidate of candidates.rows) {
         const since = new Date(input.now.getTime() - DAY_MS).toISOString();
         const used = await session.query<{ n: number | string }>(
           'SELECT COUNT(*) AS n FROM provider_dispatch_ledger WHERE intent_at > $1;',
@@ -289,17 +300,15 @@ export class PgJobRepository {
              RETURNING investigation_id;`,
             [candidate.investigation_id, nowIso],
           );
-          if (failed.rows[0]) {
-            await session.query(
-              `UPDATE investigations SET status = 'FAILED', updated_at = $2 WHERE id = $1;`,
-              [candidate.investigation_id, nowIso],
-            );
-            return {
-              kind: 'ALLOWANCE_EXHAUSTED' as const,
-              failedInvestigationId: candidate.investigation_id,
-            };
-          }
-          return null;
+          if (!failed.rows[0]) continue;
+          await session.query(
+            `UPDATE investigations SET status = 'FAILED', updated_at = $2 WHERE id = $1;`,
+            [candidate.investigation_id, nowIso],
+          );
+          return {
+            kind: 'ALLOWANCE_EXHAUSTED' as const,
+            failedInvestigationId: candidate.investigation_id,
+          };
         }
 
         const claimed = await session.query<JobRow>(
@@ -322,7 +331,7 @@ export class PgJobRepository {
           ],
         );
         const row = claimed.rows[0];
-        if (!row) return null;
+        if (!row) continue;
         const job = mapJobRow(row);
 
         const ledgerEntryId = crypto.randomUUID();
@@ -349,10 +358,24 @@ export class PgJobRepository {
           kind: 'CLAIMED' as const,
           job: { ...job, inputText: row.input_text ?? '', ledgerEntryId },
         };
-      });
-      if (outcome) return outcome;
+      }
+      return { kind: 'NONE' as const };
+    });
+  }
+
+  private lockSupport: boolean | null = null;
+
+  /** Real PostgreSQL has advisory locks; the emulator does not (and is single-threaded). */
+  private async claimLockSupported(): Promise<boolean> {
+    if (this.lockSupport === null) {
+      try {
+        await this.client.query('SELECT pg_advisory_xact_lock($1);', [JOB_CLAIM_LOCK_KEY]);
+        this.lockSupport = true;
+      } catch {
+        this.lockSupport = false;
+      }
     }
-    return { kind: 'NONE' };
+    return this.lockSupport;
   }
 
   /**
@@ -591,7 +614,9 @@ export class PgJobRepository {
   async listForOwner(
     ownerId: string,
     options: { limit: number; createdBefore?: Date },
-  ): Promise<Array<JobRecord & { inputPreview: string; reportStatus: string | null }>> {
+  ): Promise<
+    Array<JobRecord & { inputPreview: string; reportStatus: string | null; savedAt: string | null }>
+  > {
     const limit = Math.min(Math.max(options.limit, 1), 100);
     const params: unknown[] = [ownerId, limit];
     let cursorClause = '';
@@ -600,12 +625,17 @@ export class PgJobRepository {
       cursorClause = 'AND j.created_at < $3';
     }
     const res = await this.client.query<
-      JobRow & { input_preview: string; report_status: string | null }
+      JobRow & {
+        input_preview: string;
+        report_status: string | null;
+        saved_at: string | Date | null;
+      }
     >(
       `SELECT ${PREFIXED_JOB_COLUMNS}, SUBSTRING(j.input_text FROM 1 FOR 160) AS input_preview,
-              r.report_status AS report_status
+              r.report_status AS report_status, i.saved_at AS saved_at
        FROM investigation_jobs j
        LEFT JOIN investigation_reports r ON r.investigation_id = j.investigation_id
+       LEFT JOIN investigations i ON i.id = j.investigation_id
        WHERE j.owner_id = $1 ${cursorClause}
        ORDER BY j.created_at DESC, j.investigation_id DESC LIMIT $2;`,
       params,
@@ -614,6 +644,7 @@ export class PgJobRepository {
       ...mapJobRow(row),
       inputPreview: row.input_preview ?? '',
       reportStatus: row.report_status ?? null,
+      savedAt: iso(row.saved_at),
     }));
   }
 

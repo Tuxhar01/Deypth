@@ -5,6 +5,8 @@ export interface OwnedInvestigationRef {
   id: string;
   ownerId: string;
   createdAt: string;
+  /** Set when the owner saved the investigation; saved investigations never expire. */
+  savedAt: string | null;
 }
 
 export interface ShareRecord {
@@ -16,8 +18,11 @@ export interface ShareRecord {
 }
 
 export interface RetentionPolicy {
-  /** Owned investigations older than this are deleted. */
-  privateRetentionDays: number;
+  /**
+   * Unsaved owned investigations older than this are deleted. Saved investigations are kept
+   * until the owner deletes them. Investigations with a queued or running job are never purged.
+   */
+  unsavedRetentionDays: number;
   /** Anonymous demo-mode (LEGACY_TOKEN) investigations older than this are deleted. */
   legacyRetentionDays: number;
   /** Dispatch ledger rows older than this are deleted (they only feed 24-hour allowances). */
@@ -27,7 +32,7 @@ export interface RetentionPolicy {
 }
 
 export interface PurgeResult {
-  privateInvestigations: number;
+  unsavedInvestigations: number;
   legacyInvestigations: number;
   ledgerEntries: number;
   shareTokens: number;
@@ -83,15 +88,54 @@ export class PgWorkspaceRepository {
     ownerId: string,
     investigationId: string,
   ): Promise<OwnedInvestigationRef | null> {
-    const res = await this.client.query<{ id: string; owner_id: string; created_at: string }>(
-      `SELECT id, owner_id, created_at FROM investigations
+    const res = await this.client.query<{
+      id: string;
+      owner_id: string;
+      created_at: string;
+      saved_at: string | null;
+    }>(
+      `SELECT id, owner_id, created_at, saved_at FROM investigations
        WHERE id = $1 AND owner_id = $2 AND access_mode = 'OWNER';`,
       [investigationId, ownerId],
     );
     const row = res.rows[0];
     return row
-      ? { id: row.id, ownerId: row.owner_id, createdAt: new Date(row.created_at).toISOString() }
+      ? {
+          id: row.id,
+          ownerId: row.owner_id,
+          createdAt: new Date(row.created_at).toISOString(),
+          savedAt: row.saved_at ? new Date(row.saved_at).toISOString() : null,
+        }
       : null;
+  }
+
+  /**
+   * Saves (keeps until deletion) or unsaves an owned investigation. Unsaving makes it subject to
+   * the unsaved retention period counted from its creation. Returns null when not owned.
+   */
+  async setSaved(input: {
+    ownerId: string;
+    investigationId: string;
+    saved: boolean;
+    now: Date;
+  }): Promise<{ savedAt: string | null; createdAt: string } | null> {
+    const res = await this.client.query<{ saved_at: string | null; created_at: string }>(
+      `UPDATE investigations SET saved_at = $3, updated_at = $4
+       WHERE id = $1 AND owner_id = $2 AND access_mode = 'OWNER'
+       RETURNING saved_at, created_at;`,
+      [
+        input.investigationId,
+        input.ownerId,
+        input.saved ? input.now.toISOString() : null,
+        input.now.toISOString(),
+      ],
+    );
+    const row = res.rows[0];
+    if (!row) return null;
+    return {
+      savedAt: row.saved_at ? new Date(row.saved_at).toISOString() : null,
+      createdAt: new Date(row.created_at).toISOString(),
+    };
   }
 
   /** Deletes an owned investigation with all evidence, report, job and shares. */
@@ -228,7 +272,7 @@ export class PgWorkspaceRepository {
   async purgeExpired(now: Date, policy: RetentionPolicy): Promise<PurgeResult> {
     const before = (days: number) => new Date(now.getTime() - days * DAY_MS).toISOString();
     const result: PurgeResult = {
-      privateInvestigations: 0,
+      unsavedInvestigations: 0,
       legacyInvestigations: 0,
       ledgerEntries: 0,
       shareTokens: 0,
@@ -239,13 +283,28 @@ export class PgWorkspaceRepository {
     const privateRows = await this.client.query<{ id: string }>(
       `SELECT i.id FROM investigations i
        LEFT JOIN investigation_jobs j ON j.investigation_id = i.id
-       WHERE i.access_mode = 'OWNER' AND i.created_at < $1
+       WHERE i.access_mode = 'OWNER' AND i.saved_at IS NULL AND i.created_at < $1
          AND (j.state IS NULL OR j.state NOT IN ('QUEUED', 'RUNNING'));`,
-      [before(policy.privateRetentionDays)],
+      [before(policy.unsavedRetentionDays)],
     );
     for (const row of privateRows.rows) {
-      await this.client.transaction((s) => deleteInvestigationTree(s, row.id));
-      result.privateInvestigations++;
+      // Re-check inside the transaction: the owner may have saved it, or a job may have started.
+      const deleted = await this.client.transaction(async (s) => {
+        const still = await s.query<{ id: string }>(
+          `SELECT id FROM investigations WHERE id = $1 AND saved_at IS NULL FOR UPDATE;`,
+          [row.id],
+        );
+        if (!still.rows[0]) return false;
+        const active = await s.query<{ state: string }>(
+          `SELECT state FROM investigation_jobs
+           WHERE investigation_id = $1 AND state IN ('QUEUED', 'RUNNING') FOR UPDATE;`,
+          [row.id],
+        );
+        if (active.rows[0]) return false;
+        await deleteInvestigationTree(s, row.id);
+        return true;
+      });
+      if (deleted) result.unsavedInvestigations++;
     }
     const legacyRows = await this.client.query<{ id: string }>(
       `SELECT id FROM investigations WHERE access_mode = 'LEGACY_TOKEN' AND created_at < $1;`,

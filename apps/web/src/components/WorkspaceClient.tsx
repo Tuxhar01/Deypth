@@ -37,6 +37,8 @@ interface JobItem {
   reportStatus: string | null;
   inputPreview?: string;
   stages?: StageProgress[];
+  saved?: boolean;
+  expiresAt?: string | null;
 }
 
 const ACTIVE = new Set(['QUEUED', 'RUNNING']);
@@ -155,6 +157,11 @@ export function WorkspaceClient() {
 
   const cancel = async (id: string) => {
     await api(`/api/workspace/investigations/${id}/cancel`, { method: 'POST' });
+    await loadItems();
+  };
+
+  const toggleSaved = async (id: string, saved: boolean) => {
+    await api(`/api/workspace/investigations/${id}/save`, { method: saved ? 'DELETE' : 'POST' });
     await loadItems();
   };
 
@@ -289,6 +296,13 @@ export function WorkspaceClient() {
               {item.errorCode ? ` (${item.errorCode})` : ''} · {item.inputPreview}
               {line && <div>{line}</div>}
               <div>
+                {item.saved
+                  ? 'Saved: kept until you delete it.'
+                  : item.expiresAt
+                    ? `Not saved: deleted automatically after ${new Date(item.expiresAt).toLocaleDateString()}.`
+                    : ''}
+              </div>
+              <div>
                 {ACTIVE.has(item.state) && !item.cancelRequested && (
                   <button
                     type="button"
@@ -316,6 +330,13 @@ export function WorkspaceClient() {
                     </button>
                   </>
                 )}
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => void toggleSaved(item.investigationId, !!item.saved)}
+                >
+                  {item.saved ? 'Unsave' : 'Save'}
+                </button>
                 <button
                   type="button"
                   className="btn"

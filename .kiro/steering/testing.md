@@ -44,7 +44,7 @@ Add targeted tests for any change to:
 
 ## Database tests
 
-The default suite runs on the `pg-mem` emulator from `@ghostwriter/db/testing`. It cannot model concurrent transactions, correlated subqueries or several catalog functions. Behaviour that depends on them is covered by `packages/db/tests/postgres-integration.test.ts`, which runs only with `TEST_DATABASE_URL` set to a disposable database. Report emulator and real-PostgreSQL results separately, and say when the real suite was not run.
+The default suite runs on the `pg-mem` emulator from `@ghostwriter/db/testing`. It cannot model concurrent transactions, correlated subqueries or several catalog functions. Behaviour that depends on them is covered by the real-PostgreSQL acceptance run, `pnpm test:real-postgres`. It reads `TEST_DATABASE_URL` (Neon test branch) from `apps/web/.env.local`, refuses a production endpoint, strips production variables from the child environment and runs the acceptance suites with `DB_ACCEPTANCE=real` in throwaway schemas. Run it before committing database, job or workspace changes. Never point it at production. Report emulator and real-PostgreSQL results separately, and say when the real suite was not run.
 
 ## Status and coverage
 

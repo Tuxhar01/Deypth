@@ -9,7 +9,10 @@
 import crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import * as tls from 'node:tls';
+import { Pool } from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { resolvePoolSettings } from '../src/config';
 import { PgJobRepository } from '../src/repositories/pg-job-repo';
 import { PgWorkspaceRepository } from '../src/repositories/pg-workspace-repo';
 import { createRealPostgresDatabase, insertTestUser, type TestDatabaseContext } from './test-utils';
@@ -20,7 +23,8 @@ describe.skipIf(!enabled)('Real PostgreSQL integration', () => {
   let ctx: TestDatabaseContext;
 
   beforeEach(async () => {
-    const created = await createRealPostgresDatabase();
+    // Fresh schema per test: these tests roll migrations back and forward.
+    const created = await createRealPostgresDatabase({ fresh: true });
     if (!created) throw new Error('TEST_DATABASE_URL is not a PostgreSQL URL');
     ctx = created;
     await ctx.runner.runMigrations();
@@ -35,6 +39,34 @@ describe.skipIf(!enabled)('Real PostgreSQL integration', () => {
     expect((await ctx.runner.verify()).pending).toEqual([]);
     const applied = await ctx.runner.getAppliedMigrations();
     expect(applied.every((a) => a.checksum && a.checksum.length === 64)).toBe(true);
+  });
+
+  it('connects over TLS with a verified certificate and rejects an untrusted CA', async () => {
+    const conn = await ctx.pool!.connect();
+    const stream = (
+      conn as unknown as { connection: { stream: { encrypted?: boolean; authorized?: boolean } } }
+    ).connection.stream;
+    expect(stream.encrypted).toBe(true);
+    expect(stream.authorized).toBe(true);
+    conn.release();
+
+    // Trust only a public root unrelated to the server's chain: verification must fail.
+    const unrelated = tls.rootCertificates.find(
+      (pem) =>
+        !/ISRG|Let's Encrypt|Amazon|Starfield|DigiCert|GlobalSign/i.test(
+          new crypto.X509Certificate(pem).subject,
+        ),
+    )!;
+    const settings = resolvePoolSettings({
+      DATABASE_URL: process.env['TEST_DATABASE_URL'],
+      NODE_ENV: 'production',
+      DB_SSL_CA: unrelated,
+    })!;
+    expect(settings.ssl).toMatchObject({ rejectUnauthorized: true });
+    const strict = new Pool({ ...settings, max: 1, connectionTimeoutMillis: 20_000 });
+    strict.on('error', () => undefined);
+    await expect(strict.query('SELECT 1')).rejects.toThrow(/certificate|self.signed|issuer/i);
+    await strict.end();
   });
 
   it('serializes concurrent duplicate submissions into one job', async () => {
@@ -119,9 +151,10 @@ describe.skipIf(!enabled)('Real PostgreSQL integration', () => {
     expect(Number(left.rows[0]!.n)).toBe(0);
   });
 
-  it('rolls back 006, 005 and 004 and re-applies them', async () => {
+  it('rolls back 007 to 004 and re-applies them', async () => {
     const rollbackDir = path.join(__dirname, '../src/migrations/rollback');
     for (const file of [
+      '007_saved_investigations.down.sql',
       '006_jobs_and_sharing.down.sql',
       '005_report_fidelity.down.sql',
       '004_identity_and_ownership.down.sql',
@@ -130,6 +163,6 @@ describe.skipIf(!enabled)('Real PostgreSQL integration', () => {
     }
     expect(await ctx.runner.getAppliedVersions()).toEqual(new Set([1, 2, 3]));
     const again = await ctx.runner.runMigrations();
-    expect(again.applied).toHaveLength(3);
+    expect(again.applied).toHaveLength(4);
   });
 });

@@ -3,9 +3,18 @@ import { PgDatabaseClient } from './client';
 import { DatabaseConfigError, resolvePoolSettings } from './config';
 import { MigrationIntegrityError, MigrationRunner } from './migrations/runner';
 
+export function isPooledNeonUrl(value: string): boolean {
+  try {
+    return (new URL(value).hostname.split('.')[0] ?? '').endsWith('-pooler');
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Shared migration command. Uses MIGRATION_DATABASE_URL when set (a direct, non-pooled
- * connection, as Neon recommends for schema changes), otherwise DATABASE_URL. TLS follows the
+ * Shared migration command. Uses MIGRATION_DATABASE_URL, then DATABASE_URL_UNPOOLED (direct,
+ * non-pooled connections, as Neon recommends for schema changes), then DATABASE_URL. A pooled
+ * Neon endpoint is refused unless --allow-pooled is given. TLS follows the
  * same verified policy as the application. `--verify` only checks history and checksums.
  * Prints names, versions and error codes only; never the connection string.
  */
@@ -13,10 +22,18 @@ export async function runMigrateCommand(
   migrationsDir: string,
   argv: string[] = process.argv.slice(2),
 ): Promise<number> {
-  const env = {
-    ...process.env,
-    DATABASE_URL: process.env['MIGRATION_DATABASE_URL'] ?? process.env['DATABASE_URL'],
-  };
+  const chosen =
+    process.env['MIGRATION_DATABASE_URL'] ??
+    process.env['DATABASE_URL_UNPOOLED'] ??
+    process.env['DATABASE_URL'];
+  if (chosen && isPooledNeonUrl(chosen) && !argv.includes('--allow-pooled')) {
+    console.error(
+      'ERROR: the migration URL is a pooled (-pooler) endpoint. Use the direct endpoint ' +
+        '(MIGRATION_DATABASE_URL or DATABASE_URL_UNPOOLED), or pass --allow-pooled.',
+    );
+    return 1;
+  }
+  const env = { ...process.env, DATABASE_URL: chosen };
   let settings;
   try {
     settings = resolvePoolSettings(env);
@@ -36,8 +53,14 @@ export async function runMigrateCommand(
   const client = new PgDatabaseClient(pool);
   const runner = new MigrationRunner(client, migrationsDir);
   try {
-    if (!(await client.isConnected())) {
-      console.error('ERROR: could not connect to the database.');
+    // Serverless databases (Neon scale-to-zero) can refuse the first connection while waking.
+    let connected = false;
+    for (let attempt = 1; attempt <= 3 && !connected; attempt++) {
+      connected = await client.isConnected();
+      if (!connected && attempt < 3) await new Promise((r) => setTimeout(r, 2000 * attempt));
+    }
+    if (!connected) {
+      console.error('ERROR: could not connect to the database (3 attempts).');
       return 1;
     }
     if (argv.includes('--verify')) {
