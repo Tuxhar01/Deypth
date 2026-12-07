@@ -103,3 +103,11 @@ The incumbent itself, which is not subject to qualification, showed two failures
 - The framing window reservation applies to every endpoint limiter with a request window. Set `CLOUDFLARE_RPM` and `GROQ_RPM` so it has a window to reserve from.
 
 Details and the live evidence are in `docs/phase-5b-final-report.md`; configuration and rollback in `docs/phase-5b2-production-config.md`.
+
+## Phase 8: Challenge budget
+
+- **Coordinator.** A Challenge runs in its own pipeline instance with `maxTotalBudget` = comparisons + hypotheses + 1 (8 by default). It has no framing reservation, no framing time reserve and no reserved framing window slot.
+- **Shared controls.** Routing, the rolling window, retries, the shared limiter and deadlines are the same as for an investigation.
+- **Ledger.** The ledger reserves 8 requests per attempt and settles with the observed physical attempts.
+- **Limits** are set by these environment variables (clamped): `CHALLENGE_MAX_QUERIES` (4), `CHALLENGE_MAX_ROUNDS` (2), `CHALLENGE_MAX_CANDIDATE_URLS` (12), `CHALLENGE_MAX_NEW_SNAPSHOTS` (6), `CHALLENGE_MAX_COMPARISONS` (6), `CHALLENGE_MAX_HYPOTHESIS_REQUESTS` (1).
+- **Hypothesis prompt.** `challenge-hypotheses/v1` (task `QUERY_GENERATION`) has no qualification record, so a router refuses it.

@@ -21,3 +21,6 @@ export * from './telemetry';
 export * from './log-safety';
 export * from './behavior-contract';
 export * from './passage-selector';
+export * from './analysis/lens';
+export * from './analysis/lineage';
+export * from './analysis/challenge';

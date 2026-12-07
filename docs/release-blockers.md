@@ -68,3 +68,17 @@ The evaluation labels in `docs/evaluation-owner-review-v2.md` have not been revi
 - The Phase 5B blockers above are unchanged. Ingestion adds input formats; it does not change evidence policy, qualification or framing.
 - A document is the subject of an investigation, never evidence for its own claims.
 - PDF and image content is what the user's browser reported. The server verifies the document's internal consistency, not its origin.
+
+## 8. Phase 8 status and new items
+
+- **Blocker 1 (numerical precision) is partially addressed.**
+  - Quantities now carry an explicit precision class (`EXACT_STATED`, `APPROXIMATE_STATED`, `DECIMAL_STATED`, `INTEGER_STATED`, `ROUND_UNSPECIFIED`, `SCALED`, `RANGE` or `BOUND`). A round count with no marker no longer agrees with a nearby figure through assumed rounding, and measurements keep conventional rounding.
+  - It stays open for two reasons: there are no labelled real-world fixtures, and the internal-contradiction pathway (`numerical.ts`) can carry a unit across different quantities (`from 300 metres to 5 people`). Lens refuses that computation, but the factual pathway was not changed.
+- **Challenge hypotheses prompt.** `challenge-hypotheses/v1` has no qualification record. Under routing it is refused. The direct Gemini path serves it as search prompts only. It needs owner review, or `CHALLENGE_MAX_HYPOTHESIS_REQUESTS=0`.
+- **No live evaluation** of Lens or Challenge. Phase 8 metrics come from label-following mocks.
+- **Phase 8 labels** were written by the implementer and are pending owner review.
+
+## What Phase 8 does not change
+
+- Evidence policy, qualification, framing eligibility and the deadline envelope are unchanged.
+- A Challenge never modifies a stored report. Lens questions and model-inferred Trace relationships never change a verdict.

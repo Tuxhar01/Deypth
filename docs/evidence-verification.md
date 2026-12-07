@@ -158,3 +158,10 @@ A reported `MissingContextGap` exposes what was excluded or stripped. To be publ
 | `RECORD_REUSED_ACROSS_SPANS`            | Single verification record reused to authorize distinct spans                  |
 | `VERIFICATION_FAILED`                   | Underlying verification record status is a failure                             |
 | `INSUFFICIENT_EVIDENCE`                 | Comparison contains zero evidence spans                                        |
+
+## Phase 8
+
+- **Challenge passages** pass the same span verification as citations. The quotation stored is the exact snapshot slice and its SHA-256. They are re-verified on read against the preserved snapshot of the Challenge or the parent.
+- **Lens** cites only passages that were verified verbatim (`containmentVerified`). Containment is never presented as semantic support.
+- **Trace** marks every passage edge as `VERIFIED_CONTAINMENT`, separately from stance edges, which are `MODEL_INFERRED` with the policy's verdict role.
+- **Verdict changes.** Challenge verdict changes are proposals computed by `assessFactualEvidence` over the original and new evidence. The stored parent report is never modified.

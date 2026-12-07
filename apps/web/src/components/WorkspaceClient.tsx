@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { InvestigationResponse } from '../lib/api-types';
 import { IngestionPanel, type IngestionSubmitResult } from './IngestionPanel';
-import { InvestigationSummary } from './InvestigationSummary';
+import { ReportExperience } from './report/ReportExperience';
 
 interface AccountState {
   workspaceEnabled: boolean;
@@ -334,7 +334,13 @@ export function WorkspaceClient() {
           Share link (shown once, expires in 7 days): <code>{shareLink}</code>
         </p>
       )}
-      {report && <InvestigationSummary response={report} onReset={() => setReport(null)} />}
+      {report && (
+        <ReportExperience
+          response={report}
+          onReset={() => setReport(null)}
+          workspaceInvestigationId={report.investigationId}
+        />
+      )}
 
       <h2>Account</h2>
       <button type="button" className="btn" onClick={() => void deleteAccount()}>

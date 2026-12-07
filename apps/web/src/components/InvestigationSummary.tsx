@@ -4,6 +4,7 @@ import { CITATION_ROLE_META, citationStanceLabel } from '../lib/citation-roles';
 import React, { useState } from 'react';
 import type { InvestigationResponse } from '../lib/api-types';
 import { claimRegionLabel, inputDocumentLines } from '../lib/input-document-format';
+import { lensLines, lineageLines } from '../lib/analysis-format';
 import {
   INVESTIGATION_STATUS_META,
   FACTUAL_STATUS_META,
@@ -136,6 +137,13 @@ export function formatInvestigationSummaryText(response: InvestigationResponse):
       const where = claimRegionLabel(c);
       return where ? [`Claim #${idx + 1} Location in Submitted Document: ${where}`] : [];
     }),
+    ...(response.lens ? lensLines(response.lens) : []),
+    ...(response.sourceLineage
+      ? lineageLines(
+          response.sourceLineage,
+          (id) => response.sources.find((s) => s.id === id)?.title ?? id,
+        )
+      : []),
   ]
     .filter(Boolean)
     .join('\n');

@@ -7,3 +7,4 @@ export * from './screening-plan';
 export * from './datasets';
 export * from './datasets/heldout';
 export * from './datasets/v2';
+export * from './datasets/phase8';

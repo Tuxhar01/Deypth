@@ -211,3 +211,55 @@ describe('Numeric compatibility: stated precision, not a universal tolerance', (
     );
   });
 });
+
+describe('Precision model (release blocker 1): trailing zeros alone never establish agreement', () => {
+  const cls = (text: string) => extractStatedQuantities(text).map((q) => q.precisionClass);
+
+  it('classifies stated precision explicitly', () => {
+    expect(cls('The ship carried 1,500 passengers.')).toEqual(['ROUND_UNSPECIFIED']);
+    expect(cls('The ship carried 2,224 passengers.')).toEqual(['INTEGER_STATED']);
+    expect(cls('The ship carried exactly 1,500 passengers.')).toEqual(['EXACT_STATED']);
+    expect(cls('The ship carried about 1,500 passengers.')).toEqual(['APPROXIMATE_STATED']);
+    expect(cls('The population was 1.4 billion.')).toEqual(['DECIMAL_STATED']);
+    expect(cls('The population was 2 million.')).toEqual(['SCALED']);
+    expect(cls('Between 3,500 and 4,500 people were evacuated.')).toEqual(['RANGE']);
+    expect(cls('More than 1,000 people attended.')).toEqual(['BOUND']);
+  });
+
+  it('a round count does not agree with a nearby figure through assumed rounding', () => {
+    // Before the fix: 1,500 was read as 1,450-1,550 and "agreed" with 1,520.
+    expect(
+      verdict('The ship carried 1,500 passengers.', 'The ship carried 1,520 passengers.'),
+    ).toBe('INDETERMINATE');
+    expect(verdict('The crash killed 31 people.', 'The crash killed 30 people.')).toBe(
+      'INDETERMINATE',
+    );
+    expect(verdict('The crash killed 30 people.', 'The crash killed 31 people.')).toBe(
+      'INDETERMINATE',
+    );
+  });
+
+  it('identical round counts still agree and distant ones still contradict', () => {
+    expect(verdict('The ship carried 1,500 passengers.', 'It carried 1,500 passengers.')).toBe(
+      'COMPATIBLE',
+    );
+    expect(verdict('The crash killed 50 people.', 'The crash killed 4 people.')).toBe(
+      'INCOMPATIBLE',
+    );
+  });
+
+  it('measurements keep conventional rounding, so counts and measurements are distinguished', () => {
+    expect(verdict('The route is 1,500 km long.', 'The route is 1,520 km long.')).toBe(
+      'COMPATIBLE',
+    );
+    expect(verdict('The tower is 330 metres tall.', 'The tower stands 1,083 feet tall.')).toBe(
+      'COMPATIBLE',
+    );
+  });
+
+  it('explicit approximation markers still allow rounding for counts', () => {
+    expect(
+      verdict('About 1,500 passengers were aboard.', 'The ship carried 1,520 passengers.'),
+    ).toBe('COMPATIBLE');
+  });
+});

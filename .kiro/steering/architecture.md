@@ -71,3 +71,15 @@ The coordinator admits every physical attempt, including retries, with one synch
 - **Retention.** Saved investigations are kept until the owner deletes them; unsaved ones expire after `UNSAVED_RETENTION_DAYS` (7). Purges never touch active jobs and re-check the saved flag under a lock.
 - **Claims are serialized.** `claimNext` holds an advisory lock for the capacity and allowance checks. Do not move those checks out of the claim transaction.
 - **Migrations 001 to 007 are applied to the Neon production branch.** Never edit them; add 008+.
+
+## Phase 8 analysis modules
+
+- **Lens and Trace are deterministic and make no model call.** Lens is in `pipeline/src/analysis/lens.ts`; the Trace builder is in `core/src/analysis/trace.ts`.
+- **Lens findings are ESTABLISHED only when:**
+  - they come from verified framing with framing-eligible sources, or
+  - they come from computation over figures in the submitted text.
+
+  Everything else is an `UNRESOLVED_QUESTION`.
+
+- **Challenge** runs only through `InvestigationPipeline.runChallenge` as a `job_kind = 'CHALLENGE'` child job. It is bounded by `ChallengeLimits` and uses the same coordinator and ledger as an investigation. It never modifies the parent report; verdict changes are proposals.
+- **Trace edges** must carry an epistemic class. Hyperlinks, canonical declarations, attributions and text overlap are signals, never dependence or independence.

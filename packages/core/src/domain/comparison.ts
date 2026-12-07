@@ -30,6 +30,10 @@ export const ClaimSourceComparisonSchema = z.object({
   enforcementReason: z.string().optional(),
   framingMetadata: ComparisonFramingMetadataSchema.optional(),
   origin: ContentOriginSchema.default('MODEL_GENERATED').optional(),
+  /** The stance the model proposed, before deterministic gating (model-inferred). Phase 8. */
+  proposedStance: SemanticStanceSchema.optional(),
+  /** Reasons the deterministic gate recorded when it withheld or adjusted the stance. Phase 8. */
+  stanceGateReasons: z.array(z.string().max(500)).max(20).optional(),
 });
 
 export type ClaimSourceComparison = z.infer<typeof ClaimSourceComparisonSchema>;

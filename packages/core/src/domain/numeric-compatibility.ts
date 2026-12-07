@@ -34,6 +34,20 @@ export interface StatedQuantity {
   approximate: boolean;
   /** Integer ending in zeros with no marker: it may be exact or rounded. */
   precisionAmbiguous: boolean;
+  /**
+   * Explicit precision model (release blocker 1). A round integer count with no marker is
+   * ROUND_UNSPECIFIED: it may be an exact tally or a rounded figure, and nothing in the text
+   * says which. Its trailing zeros never establish agreement on their own (see `relate`).
+   */
+  precisionClass:
+    | 'EXACT_STATED'
+    | 'APPROXIMATE_STATED'
+    | 'DECIMAL_STATED'
+    | 'INTEGER_STATED'
+    | 'ROUND_UNSPECIFIED'
+    | 'SCALED'
+    | 'RANGE'
+    | 'BOUND';
   kind: 'POINT' | 'RANGE' | 'LOWER_BOUND' | 'UPPER_BOUND';
   /** Dimension: percent, currency:USD, length, mass, area, volume, duration, count. */
   dimension: string;
@@ -439,6 +453,23 @@ export function extractStatedQuantities(text: string): StatedQuantity[] {
     const scope = SCOPE_QUALIFIERS.find(([re]) => re.test(sentence))?.[1];
     const disputed = REFUTATION_CUES.test(sentence);
 
+    const precisionClass: StatedQuantity['precisionClass'] =
+      kind === 'RANGE'
+        ? 'RANGE'
+        : kind !== 'POINT'
+          ? 'BOUND'
+          : exact
+            ? 'EXACT_STATED'
+            : approximate
+              ? 'APPROXIMATE_STATED'
+              : dec1 !== undefined
+                ? 'DECIMAL_STATED'
+                : s1 !== 1
+                  ? 'SCALED'
+                  : p1.ambiguous
+                    ? 'ROUND_UNSPECIFIED'
+                    : 'INTEGER_STATED';
+
     out.push({
       text: whole.trim(),
       index,
@@ -448,6 +479,7 @@ export function extractStatedQuantities(text: string): StatedQuantity[] {
       exact,
       approximate,
       precisionAmbiguous: p1.ambiguous && !exact && !approximate && !int2,
+      precisionClass,
       kind,
       dimension,
       noun,
@@ -480,6 +512,23 @@ function relate(c: StatedQuantity, e: StatedQuantity): NumericPairFinding['relat
   const scopeUncertain =
     Boolean(c.scope) !== Boolean(e.scope) || (c.year === undefined) !== (e.year === undefined);
   if (!overlap) return scopeUncertain ? 'SCOPE_MISMATCH' : 'DISJOINT';
+  // A round count with no stated precision ("1,500 passengers", "30 people") may be an exact
+  // tally or a rounded figure. Its trailing zeros alone never establish agreement: when the
+  // intervals overlap only because of its assumed rounding, the precision is insufficient.
+  // Measurements with units ("1,500 km") keep their conventional rounding.
+  const collapse = (q: StatedQuantity) =>
+    q.dimension === 'count' && q.precisionClass === 'ROUND_UNSPECIFIED'
+      ? { lo: q.value, hi: q.value }
+      : { lo: q.lo, hi: q.hi };
+  if (c.precisionClass === 'ROUND_UNSPECIFIED' || e.precisionClass === 'ROUND_UNSPECIFIED') {
+    const cc = collapse(c);
+    const ec = collapse(e);
+    const pointOverlap =
+      (cc.lo < ec.hi && ec.lo < cc.hi) ||
+      (cc.lo === cc.hi && ec.lo <= cc.lo && cc.lo <= ec.hi) ||
+      (ec.lo === ec.hi && cc.lo <= ec.lo && ec.lo <= cc.hi);
+    if (!pointOverlap) return 'PRECISION_INSUFFICIENT';
+  }
   // An exact assertion is not established (or refuted) by a rounded or approximate figure.
   const evidenceImprecise =
     e.approximate || e.precisionAmbiguous || e.kind !== 'POINT' || e.hi > e.lo;

@@ -208,6 +208,11 @@ function textAttributesTo(text: string, other: EvidenceSource): boolean {
 export function detectDependenceSignals(
   a: SourceEvidenceContext,
   b: SourceEvidenceContext,
+  /**
+   * Optional cache of word shingles per snapshot text (Phase 8 lineage compares many pairs).
+   * Purely a performance aid: results are identical with or without it.
+   */
+  shingleCache?: Map<string, Set<string>>,
 ): DependenceSignal[] {
   const signals: DependenceSignal[] = [];
   const domainA = getRegisteredDomain(a.source.url);
@@ -273,8 +278,15 @@ export function detectDependenceSignals(
   }
 
   if (a.snapshot && b.snapshot) {
-    const sa = toShingles(a.snapshot);
-    const sb = toShingles(b.snapshot);
+    const shingles = (text: string) => {
+      const hit = shingleCache?.get(text);
+      if (hit) return hit;
+      const made = toShingles(text);
+      shingleCache?.set(text, made);
+      return made;
+    };
+    const sa = shingles(a.snapshot);
+    const sb = shingles(b.snapshot);
     const smaller = Math.min(sa.size, sb.size);
     if (smaller >= MIN_SHARED_SHINGLES) {
       const [small, large] = sa.size <= sb.size ? [sa, sb] : [sb, sa];

@@ -119,7 +119,7 @@ Reports show a "Submitted document" section (input type, stated metadata, fetch 
 
 Accessibility: the panel uses tablist semantics, labelled controls, `role="status"` and `aria-live` progress, `role="alert"` for errors, and native `<progress>`. It is keyboard reachable with no custom focus traps. No visual redesign was done (Phase 12).
 
-Not verified: the browser path has not been run in a real browser in this phase (§11).
+Owner acceptance (recorded at the start of Phase 8): the owner reported that browser-based extraction works. The report did not say which browsers, file types or individual steps were checked, so no broader compatibility or OCR-accuracy claim is made (see section 11).
 
 ## 7. Persistence and migration
 
@@ -204,7 +204,7 @@ What these numbers do not show:
 
 ## 11. Risks and blockers
 
-- **Browser path not exercised in a browser.** The PDF.js and Tesseract browser builds compile, and their Node equivalents pass, but nobody has yet run the workspace in Chrome, Firefox or Safari. The owner should test each tab once on localhost (`pnpm dev:testdb`, no investigation needed to test extraction).
+- **Browser coverage.** After commit `d69095b` the owner reported that browser-based extraction works. Which browsers and which input types were exercised was not reported, so cross-browser compatibility (Chrome, Firefox, Safari) and OCR accuracy on real images remain unverified.
 - **Server memory.** One URL extraction peaks about 180 MB above baseline. It is limited to one at a time, but has not been measured on the Render instance alongside a running investigation.
 - **Client-reported content.** PDF and image text is what the browser reported. This is stated in the report, and the server cannot detect a modified client.
 - **OCR quality.** Only synthetic images were evaluated. The low-confidence policy is the guard against misreads becoming verdicts, but a confidently misread word (high confidence, wrong text) is not caught.
@@ -214,5 +214,5 @@ What these numbers do not show:
 
 ## 12. Owner actions
 
-1. Run `pnpm dev:testdb`, open `/workspace`, and try each tab: a PDF (including one with a scanned page), a screenshot (paste and drag), and a public article URL. Check progress, cancellation, editing, the character counter and the confirmation step. Do not queue an investigation unless live AI and search calls are intended.
+1. ~~Run `pnpm dev:testdb`, open `/workspace`, and try each tab~~ Done by the owner (browser-based extraction reported working; details not recorded). For broader confidence, repeat in a second browser and note which tabs were used: a PDF (including one with a scanned page), a screenshot (paste and drag), and a public article URL. Check progress, cancellation, editing, the character counter and the confirmation step. Do not queue an investigation unless live AI and search calls are intended.
 2. When deployment is approved: `pnpm migrate --target=test --verify`, then `pnpm migrate --target=production` for migration 008, before deploying this build.

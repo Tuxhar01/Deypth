@@ -13,6 +13,12 @@ export const PROMPT_VERSIONS = {
   CONTEXTUAL_QUERY_GENERATION: 'contextual-query-generation/v1',
   COMPARISON: 'comparison/v1',
   FRAMING: 'framing/v1',
+  /**
+   * Phase 8 Challenge: alternative-explanation hypotheses used only as search prompts. Not an
+   * evidence-bearing task and not in the incumbent baseline, so a router never serves it from an
+   * unqualified record; the hypotheses are labelled MODEL_INFERRED and never become evidence.
+   */
+  CHALLENGE_HYPOTHESES: 'challenge-hypotheses/v1',
 } as const;
 
 export const QualificationRecordStatusSchema = z.enum([

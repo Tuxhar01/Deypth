@@ -197,3 +197,15 @@ flowchart LR
 - **After the pipeline.** Claim spans are mapped back to blocks (`inputRegions`). The input extraction policy then withholds definitive verdicts that rest on uncorrected low-confidence OCR text (`INPUT_EXTRACTION_UNCERTAIN`). It runs before the report is formatted, so the derived status, the stored report, the UI and the clipboard agree.
 - **Additive contract.** `inputDocument`, `inputRegions` and the new uncertainty code are optional additions. `schemaVersion` stays 2.0.0. `PIPELINE_BEHAVIOR_VERSION` is `pipeline-2026.12.06-phase7`.
 - Details: `docs/phase-7-acceptance-report.md`.
+
+## Phase 8 additions: Lens, Challenge and Trace
+
+- **Contracts** live in `packages/core/src/analysis/` as Zod schemas with version tags `lens/1`, `challenge/1`, `trace/1` and `lineage/1`. Every record carries an epistemic class.
+- **Lens** (`pipeline/src/analysis/lens.ts`) and **lineage** (`pipeline/src/analysis/lineage.ts`) are deterministic and make no model call.
+  - They are computed in `formatFrontendResponse` and stored inside the report document.
+  - For older reports, Lens is derived on read.
+- **Trace** (`core/src/analysis/trace.ts`) is a pure graph builder shared by the server and the browser. It is derived on read and never stored.
+- **Challenge** (`pipeline/src/analysis/challenge.ts`) runs through `InvestigationPipeline.runChallenge`.
+  - It uses the same providers, router, budget coordinator, deadlines and stage classes as an investigation.
+  - It runs as a durable child-investigation job (`job_kind = 'CHALLENGE'`).
+- The report contract is unchanged except for optional additions. Details: `docs/phase-8-acceptance-report.md`; decisions: `docs/phase-8-specification.md`.

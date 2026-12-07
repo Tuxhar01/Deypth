@@ -25,8 +25,12 @@ export interface JobStageProgress {
   completedAt?: string;
 }
 
+export type JobKind = 'INVESTIGATION' | 'CHALLENGE';
+
 export interface JobRecord {
   investigationId: string;
+  /** INVESTIGATION (default) or CHALLENGE (Phase 8). */
+  jobKind: JobKind;
   ownerId: string;
   idempotencyKey: string;
   requestFingerprint: string;
@@ -76,6 +80,21 @@ export interface SubmitJobInput {
   fingerprintExtra?: string;
   /** Submitted document for URL, PDF and image investigations. Written in the same transaction. */
   submittedDocument?: SubmittedDocumentInput;
+  /** Phase 8: a Challenge of a claim of an owned parent investigation. */
+  challenge?: ChallengeLinkInput;
+}
+
+export interface ChallengeLinkInput {
+  parentInvestigationId: string;
+  targetClaimId: string;
+  mode: 'COUNTEREVIDENCE' | 'ALTERNATIVE_EXPLANATION' | 'SCOPE_QUALIFICATION';
+  request: unknown;
+}
+
+export interface ChallengeLinkRecord extends ChallengeLinkInput {
+  childInvestigationId: string;
+  ownerId: string;
+  createdAt: string;
 }
 
 export interface SubmittedDocumentInput {
@@ -116,6 +135,8 @@ export interface ClaimInput {
   globalDailyAttemptLimit: number;
   /** Model requests one attempt may make. Recorded as the reservation before dispatch. */
   reservedModelRequests: number;
+  /** Per-kind override of the reservation (a Challenge reserves fewer requests). */
+  reservedModelRequestsByKind?: Partial<Record<JobKind, number>>;
 }
 
 export interface RecoveryResult {
@@ -125,7 +146,7 @@ export interface RecoveryResult {
   expiredQueued: string[];
 }
 
-const JOB_COLUMNS = `investigation_id, owner_id, idempotency_key, request_fingerprint, state,
+const JOB_COLUMNS = `investigation_id, job_kind, owner_id, idempotency_key, request_fingerprint, state,
   attempt_count, max_attempts, lease_owner, lease_token, lease_expires_at, heartbeat_at,
   cancel_requested_at, deadline_at, current_stage, stage_progress, checkpoint, error_code,
   created_at, updated_at, started_at, finished_at`;
@@ -136,6 +157,7 @@ const PREFIXED_JOB_COLUMNS = JOB_COLUMNS.split(',')
 
 interface JobRow {
   investigation_id: string;
+  job_kind?: string | null;
   owner_id: string;
   idempotency_key: string;
   request_fingerprint: string;
@@ -170,6 +192,7 @@ function parseJson<T>(value: unknown, fallback: T): T {
 export function mapJobRow(row: JobRow): JobRecord {
   return {
     investigationId: row.investigation_id,
+    jobKind: row.job_kind === 'CHALLENGE' ? 'CHALLENGE' : 'INVESTIGATION',
     ownerId: row.owner_id,
     idempotencyKey: row.idempotency_key,
     requestFingerprint: row.request_fingerprint,
@@ -270,8 +293,8 @@ export class PgJobRepository {
         `INSERT INTO investigation_jobs (
            investigation_id, owner_id, idempotency_key, request_fingerprint, input_text, state,
            attempt_count, max_attempts, lease_token, deadline_at, stage_progress, checkpoint,
-           created_at, updated_at
-         ) VALUES ($1, $2, $3, $4, $5, 'QUEUED', 0, $6, 0, $7, '[]'::jsonb, '{}'::jsonb, $8, $8)
+           created_at, updated_at, job_kind
+         ) VALUES ($1, $2, $3, $4, $5, 'QUEUED', 0, $6, 0, $7, '[]'::jsonb, '{}'::jsonb, $8, $8, $9)
          RETURNING ${JOB_COLUMNS};`,
         [
           input.investigationId,
@@ -282,8 +305,27 @@ export class PgJobRepository {
           input.maxAttempts,
           input.deadlineAt.toISOString(),
           nowIso,
+          input.challenge ? 'CHALLENGE' : 'INVESTIGATION',
         ],
       );
+      if (input.challenge) {
+        const ch = input.challenge;
+        // The composite foreign key also guarantees the parent is owned by the same user.
+        await session.query(
+          `INSERT INTO investigation_challenges (
+             child_investigation_id, parent_investigation_id, owner_id, target_claim_id, mode, request, created_at
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7);`,
+          [
+            input.investigationId,
+            ch.parentInvestigationId,
+            input.ownerId,
+            ch.targetClaimId,
+            ch.mode,
+            JSON.stringify(ch.request),
+            nowIso,
+          ],
+        );
+      }
       if (input.submittedDocument) {
         const d = input.submittedDocument;
         await session.query(
@@ -388,6 +430,8 @@ export class PgJobRepository {
         const job = mapJobRow(row);
 
         const ledgerEntryId = crypto.randomUUID();
+        const reserved =
+          input.reservedModelRequestsByKind?.[job.jobKind] ?? input.reservedModelRequests;
         await session.query(
           `INSERT INTO provider_dispatch_ledger (
              id, owner_id, investigation_id, attempt_number, lease_token, outcome,
@@ -399,7 +443,7 @@ export class PgJobRepository {
             job.investigationId,
             job.attemptCount,
             job.leaseToken,
-            input.reservedModelRequests,
+            reserved,
             nowIso,
           ],
         );
@@ -689,7 +733,7 @@ export class PgJobRepository {
        FROM investigation_jobs j
        LEFT JOIN investigation_reports r ON r.investigation_id = j.investigation_id
        LEFT JOIN investigations i ON i.id = j.investigation_id
-       WHERE j.owner_id = $1 ${cursorClause}
+       WHERE j.owner_id = $1 AND j.job_kind = 'INVESTIGATION' ${cursorClause}
        ORDER BY j.created_at DESC, j.investigation_id DESC LIMIT $2;`,
       params,
     );
@@ -765,6 +809,113 @@ export class PgJobRepository {
     return res.rows[0]?.report_status ?? null;
   }
 
+  /** Worker-side: the Challenge link of a claimed job (the worker holds its lease). */
+  async findChallengeLinkForJob(childInvestigationId: string): Promise<ChallengeLinkRecord | null> {
+    return this.loadChallengeLink('WHERE child_investigation_id = $1', [childInvestigationId]);
+  }
+
+  async findChallengeLinkForOwner(
+    ownerId: string,
+    childInvestigationId: string,
+  ): Promise<ChallengeLinkRecord | null> {
+    return this.loadChallengeLink('WHERE child_investigation_id = $1 AND owner_id = $2', [
+      childInvestigationId,
+      ownerId,
+    ]);
+  }
+
+  private async loadChallengeLink(
+    where: string,
+    params: unknown[],
+  ): Promise<ChallengeLinkRecord | null> {
+    const res = await this.client.query<{
+      child_investigation_id: string;
+      parent_investigation_id: string;
+      owner_id: string;
+      target_claim_id: string;
+      mode: ChallengeLinkInput['mode'];
+      request: unknown;
+      created_at: string | Date;
+    }>(
+      `SELECT child_investigation_id, parent_investigation_id, owner_id, target_claim_id, mode, request, created_at
+       FROM investigation_challenges ${where};`,
+      params,
+    );
+    const row = res.rows[0];
+    if (!row) return null;
+    return {
+      childInvestigationId: row.child_investigation_id,
+      parentInvestigationId: row.parent_investigation_id,
+      ownerId: row.owner_id,
+      targetClaimId: row.target_claim_id,
+      mode: row.mode,
+      request: parseJson<unknown>(row.request, null),
+      createdAt: iso(row.created_at)!,
+    };
+  }
+
+  /** The owner's Challenges of one parent investigation, newest first, with job state and outcome. */
+  async listChallengesForOwner(
+    ownerId: string,
+    parentInvestigationId: string,
+  ): Promise<Array<ChallengeLinkRecord & { job: JobRecord | null; outcome: string | null }>> {
+    const res = await this.client.query<
+      JobRow & {
+        child_investigation_id: string;
+        parent_investigation_id: string;
+        target_claim_id: string;
+        mode: ChallengeLinkInput['mode'];
+        request: unknown;
+        link_created_at: string | Date;
+        outcome: string | null;
+      }
+    >(
+      `SELECT c.child_investigation_id, c.parent_investigation_id, c.target_claim_id, c.mode, c.request,
+              c.created_at AS link_created_at, r.outcome AS outcome, ${PREFIXED_JOB_COLUMNS}
+       FROM investigation_challenges c
+       LEFT JOIN investigation_jobs j ON j.investigation_id = c.child_investigation_id
+       LEFT JOIN challenge_results r ON r.investigation_id = c.child_investigation_id
+       WHERE c.owner_id = $1 AND c.parent_investigation_id = $2
+       ORDER BY c.created_at DESC LIMIT 50;`,
+      [ownerId, parentInvestigationId],
+    );
+    return res.rows.map((row) => ({
+      childInvestigationId: row.child_investigation_id,
+      parentInvestigationId: row.parent_investigation_id,
+      ownerId,
+      targetClaimId: row.target_claim_id,
+      mode: row.mode,
+      request: parseJson<unknown>(row.request, null),
+      createdAt: iso(row.link_created_at)!,
+      job: row.investigation_id ? mapJobRow(row) : null,
+      outcome: row.outcome ?? null,
+    }));
+  }
+
+  async findChallengeResultForOwner(
+    ownerId: string,
+    childInvestigationId: string,
+  ): Promise<{ document: unknown; digest: string; outcome: string; createdAt: string } | null> {
+    const res = await this.client.query<{
+      result_document: unknown;
+      result_digest: string;
+      outcome: string;
+      created_at: string | Date;
+    }>(
+      `SELECT result_document, result_digest, outcome, created_at FROM challenge_results
+       WHERE investigation_id = $1 AND owner_id = $2;`,
+      [childInvestigationId, ownerId],
+    );
+    const row = res.rows[0];
+    if (!row) return null;
+    return {
+      document: parseJson<unknown>(row.result_document, null),
+      digest: row.result_digest,
+      outcome: row.outcome,
+      createdAt: iso(row.created_at)!,
+    };
+  }
+
   /** Accounted attempts and model requests for one owner over the trailing 24 hours. */
   async usageForOwner(
     ownerId: string,
@@ -785,4 +936,36 @@ export class PgJobRepository {
       ),
     };
   }
+}
+
+/** Stores a Challenge result in the caller's transaction (with the fenced job completion). */
+export async function saveChallengeResult(
+  session: IDatabaseSession,
+  input: {
+    childInvestigationId: string;
+    ownerId: string;
+    parentInvestigationId: string;
+    outcome: string;
+    analysisVersion: string;
+    document: unknown;
+    digest: string;
+    now: Date;
+  },
+): Promise<void> {
+  await session.query(
+    `INSERT INTO challenge_results (
+       investigation_id, owner_id, parent_investigation_id, outcome, analysis_version,
+       result_document, result_digest, created_at
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8);`,
+    [
+      input.childInvestigationId,
+      input.ownerId,
+      input.parentInvestigationId,
+      input.outcome,
+      input.analysisVersion,
+      JSON.stringify(input.document),
+      input.digest,
+      input.now.toISOString(),
+    ],
+  );
 }

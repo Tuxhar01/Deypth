@@ -19,6 +19,7 @@
     "@ghostwriter/providers": "workspace:*",
     "@ghostwriter/verification": "workspace:*",
     "@tesseract.js-data/eng": "1.0.0",
+    "@xyflow/react": "13.0.3",
     "better-auth": "1.7.29",
     "next": "^15.2.0",
     "pdfjs-dist": "6.5.438",

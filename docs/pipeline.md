@@ -162,3 +162,14 @@ The pipeline itself is unchanged. Phase 7 changes only what text reaches it and 
 - **Claim locations.** Claim extraction already locates each claim's quote verbatim in the input (`claim.span`). `mapClaimRegions` (web layer) maps that span through the scope's segment map to blocks, pages and boxes.
 - **Input extraction policy.** `applyInputExtractionPolicy` runs on the pipeline result before `formatFrontendResponse`. Claims that overlap, or cannot be located in, uncorrected low-confidence OCR text lose a definitive verdict (`UNVERIFIABLE`, `INPUT_EXTRACTION_UNCERTAIN`), and their deciding citation roles become `ELIGIBLE_NOT_DECISIVE`. The status is then derived as usual. The policy never adds a conclusion and does not touch `policy/evidence-policy.ts`.
 - **No new external calls.** Extraction, URL preview and region mapping make no model or search request and use no investigation budget. The URL preview's fetch goes through `SafeContentFetchProvider` with its own 15-second deadline and the request's `AbortSignal`.
+
+---
+
+## 9. Phase 8: analysis modules
+
+- **Pipeline stages are unchanged.**
+  - The comparison stage now also records `proposedStance` (the model's raw stance) and `stanceGateReasons` (the deterministic gate's reasons). These are additive and model text is never parsed.
+  - `detectDependenceSignals` accepts an optional shingle cache. It speeds up comparisons and gives identical results.
+- **Numerical precision.** `extractStatedQuantities` assigns a `precisionClass`. A round count with no precision marker cannot agree with a nearby figure through an assumed rounding interval; the result is `PRECISION_INSUFFICIENT`. Measurements keep conventional rounding.
+- **Lens** runs after the input-extraction policy and before status-preserving formatting. It never changes verdicts or status.
+- **Challenge** is a separate method, not a stage. It reuses discovery templates, collection, quality analysis, comparison, span verification and `assessFactualEvidence`. Details: `docs/phase-8-acceptance-report.md`; decisions: `docs/phase-8-specification.md`.

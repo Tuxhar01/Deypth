@@ -61,3 +61,17 @@ When adding a regression test for a defect, confirm it fails with the defect pre
 ## Release acceptance (later phases)
 
 Re-run the Eiffel Tower, India population and Titanic cases on production only with user approval, and confirm the deployed commit through `/api/health`.
+
+## Phase 8 coverage
+
+Add targeted tests for any change to:
+
+- Lens eligibility;
+- the numerical precision classes;
+- Challenge relations and outcomes;
+- Challenge limits and accounting;
+- Trace integrity (endpoints, de-duplication, caps);
+- Challenge result re-verification;
+- parent-to-Challenge deletion.
+
+The contract evaluation (`scripts/phase8-eval.ts`) uses label-following mocks. It must never be reported as semantic accuracy.

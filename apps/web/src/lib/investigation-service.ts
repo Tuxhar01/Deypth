@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import type { IDatabaseClient } from '@ghostwriter/db';
 import {
+  buildLensAnalysis,
+  buildSourceLineage,
   deriveInvestigationStatus,
   InvestigationPipeline,
   computeBehaviorContracts,
@@ -8,6 +10,7 @@ import {
   resolvePassageMode,
   type BehaviorContracts,
   type InvestigationExecutionResult,
+  type InvestigationPipelineOptions,
 } from '@ghostwriter/pipeline';
 import type { StageExecutionRecord } from '@ghostwriter/core';
 import { persistLegacyTokenReport } from './report-store';
@@ -485,6 +488,7 @@ export function formatFrontendResponse(params: {
         },
         spanHashSha256: span.spanHashSha256,
         verificationStatus: cit.verificationStatus,
+        evidenceSpanId: span.id,
         ...(cit.stance ? { stance: cit.stance } : {}),
         ...(cit.verdictRole ? { verdictRole: cit.verdictRole } : {}),
         ...(cit.evidenceClass ? { evidenceClass: cit.evidenceClass } : {}),
@@ -513,7 +517,7 @@ export function formatFrontendResponse(params: {
     technicalNotices,
     unevaluatedClaimCount: countUnevaluatedClaims(report.claims),
   });
-  return {
+  const response: InvestigationResponse = {
     schemaVersion: '2.0.0',
     requestId,
     investigationId: result.investigationId,
@@ -604,6 +608,90 @@ export function formatFrontendResponse(params: {
     persistenceStatus: result.persistenceStatus,
     accessToken: params.accessToken,
   };
+  return attachAnalysis(response, result);
+}
+
+/**
+ * Adds Lens and source lineage (Phase 8). Both are deterministic, make no provider call, and are
+ * optional: if either fails, the report is served without it and never fails because of it.
+ */
+export function attachAnalysis(
+  response: InvestigationResponse,
+  result?: InvestigationExecutionResult,
+): InvestigationResponse {
+  const out: InvestigationResponse = { ...response };
+  try {
+    const report = result?.report;
+    const verifiedSpanIds = new Set(
+      (report?.verifications ?? [])
+        .filter(
+          (v) => v.status === 'EXACT_MATCH_VERIFIED' || v.status === 'NORMALIZED_MATCH_VERIFIED',
+        )
+        .map((v) => v.spanId),
+    );
+    const spanById = new Map((report?.evidenceSpans ?? []).map((s) => [s.id, s]));
+    for (const comp of result?.persistencePayload?.comparisons ?? []) {
+      for (const s of comp.omittedOriginalSpans) if (!spanById.has(s.id)) spanById.set(s.id, s);
+    }
+    const proposedGaps = (report?.contextGaps ?? []).map((g) => {
+      const spanId = g.originalEvidenceSpanId ?? g.omittedEvidenceSpanId;
+      const span = spanId ? spanById.get(spanId) : undefined;
+      return {
+        claimId: g.claimId,
+        category: g.category,
+        description: g.gapDescription,
+        ...(span
+          ? {
+              passage: {
+                sourceId: span.sourceId,
+                spanId: span.id,
+                exactText: span.exactText,
+                startOffset: span.startOffset,
+                endOffset: span.endOffset,
+                containmentVerified: verifiedSpanIds.has(span.id),
+              },
+            }
+          : {}),
+      };
+    });
+    out.lens = buildLensAnalysis({
+      statement: response.submittedText,
+      claims: response.claims,
+      sources: response.sources,
+      ...(response.statementFraming ? { statementFraming: response.statementFraming } : {}),
+      ...(response.evidenceCoverage ? { evidenceCoverage: response.evidenceCoverage } : {}),
+      proposedGaps,
+    });
+  } catch (err) {
+    console.error(
+      JSON.stringify({
+        level: 'WARN',
+        event: 'LENS_ANALYSIS_FAILED',
+        errorClass: err instanceof Error ? err.name : 'UnknownError',
+      }),
+    );
+  }
+  try {
+    if (result?.report) {
+      const quotes = new Map<string, string>();
+      for (const c of response.citations)
+        if (!quotes.has(c.sourceId)) quotes.set(c.sourceId, c.quotation);
+      out.sourceLineage = buildSourceLineage(
+        result.report.sources,
+        result.persistencePayload?.snapshotsBySourceId ?? new Map(),
+        quotes,
+      );
+    }
+  } catch (err) {
+    console.error(
+      JSON.stringify({
+        level: 'WARN',
+        event: 'LINEAGE_ANALYSIS_FAILED',
+        errorClass: err instanceof Error ? err.name : 'UnknownError',
+      }),
+    );
+  }
+  return out;
 }
 
 /**
@@ -626,7 +714,11 @@ export function withProvidersUsed(
 /**
  * Creates a configured production-ready InvestigationPipeline instance.
  */
-export function createProductionPipeline(options: InvestigationExecutionOptions = {}): {
+export function createProductionPipeline(
+  options: InvestigationExecutionOptions = {},
+  /** Option overrides (Phase 8 Challenge uses its own request budget). */
+  overrides: Partial<InvestigationPipelineOptions> = {},
+): {
   pipeline: InvestigationPipeline;
   modelProvenance: ModelProvenance;
 } {
@@ -686,6 +778,7 @@ export function createProductionPipeline(options: InvestigationExecutionOptions 
     // The web layer persists evidence and the report record together in one transaction
     // (report-store.ts), so the pipeline's built-in persistence stays off here.
     dbClient: undefined,
+    ...overrides,
   });
 
   return { pipeline, modelProvenance };

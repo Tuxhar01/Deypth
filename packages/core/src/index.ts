@@ -16,3 +16,7 @@ export * from './contracts/stage-contracts';
 export * from './contracts/pipeline';
 export * from './integrity/cross-record-validator';
 export * from './env';
+export * from './analysis/contracts';
+export * from './analysis/stable-id';
+export * from './analysis/numerical-insights';
+export * from './analysis/trace';

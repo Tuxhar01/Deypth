@@ -1399,6 +1399,14 @@ Instructions:
           semanticStance: effectiveStance,
           framingMetadata,
           origin: 'MODEL_GENERATED',
+          ...(response.stance === 'SUPPORTS' ||
+          response.stance === 'CONTRADICTS' ||
+          response.stance === 'INSUFFICIENT'
+            ? { proposedStance: response.stance }
+            : {}),
+          ...(gatingReasons.length > 0
+            ? { stanceGateReasons: gatingReasons.slice(0, 20).map((r) => r.slice(0, 500)) }
+            : {}),
         };
 
         // Record safe diagnostic entry

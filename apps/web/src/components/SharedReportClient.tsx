@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import type { InvestigationResponse } from '../lib/api-types';
-import { InvestigationSummary } from './InvestigationSummary';
+import { ReportExperience } from './report/ReportExperience';
 
 /**
  * Reads the share token from the URL fragment (never sent to the server by the browser) and
@@ -29,5 +29,5 @@ export function SharedReportClient() {
 
   if (error) return <p role="alert">{error}</p>;
   if (!report) return <p>Loading shared report…</p>;
-  return <InvestigationSummary response={report} onReset={() => window.location.assign('/')} />;
+  return <ReportExperience response={report} onReset={() => window.location.assign('/')} />;
 }

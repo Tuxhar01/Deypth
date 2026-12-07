@@ -414,3 +414,20 @@ CHECK constraints restrict the kind and verification values and the hash lengths
 Raw binaries are never stored: PDFs and images are parsed in the browser, and URL rows hold the extracted text and metadata, not the HTML. A stored document therefore cannot be re-extracted, and the server cannot prove which file a PDF or image document came from. Deleting the investigation or the account removes the row.
 
 `ingestion-workspace.test.ts` (web) is part of the real-PostgreSQL acceptance list. It covers submission, owner scoping, the deletion cascade and the absence of binary columns.
+
+## 12. Analysis modules (migration 009)
+
+- **`investigation_jobs.job_kind`** (`INVESTIGATION` or `CHALLENGE`, with a CHECK constraint). `claimNext` takes `reservedModelRequestsByKind`, so a Challenge records its own reservation.
+- **`investigation_challenges`** links a child (Challenge) investigation to its parent:
+  - composite owner foreign keys to both investigations, with cascade;
+  - a mode CHECK and a not-self CHECK.
+- **`challenge_results`** holds:
+  - the validated result document and its SHA-256 canonical digest;
+  - outcome and analysis version.
+
+  Reading a result re-verifies the digest, the schema, and every passage against its snapshot.
+
+- **Deletion.** `deleteInvestigationTree` deletes a parent's Challenges first. Challenges are excluded from the investigation list and from independent purge, and a parent with an active Challenge is not purged.
+- **Storage choice.** Lens and lineage are stored inside `investigation_reports.response_document`, because they are only ever read with the report. Trace is derived on read.
+- **Rollback.** `rollback/009_analysis_modules.down.sql` deletes Challenge child investigations, the two tables and the column.
+- `phase8-workspace.test.ts` is in the real-PostgreSQL acceptance list.

@@ -151,3 +151,18 @@ Release cut: the V1 Investigate module's input formats (text, URLs, PDFs, screen
 | Evaluation                | Synthetic corpus, 21 cases (`docs/evaluation/ingestion-eval-results.json`); no real-world labelled set   |
 | Browser verification      | Pending: not yet exercised in a real browser                                                             |
 | Production enablement     | Pending: migration 008 and deployment need owner approval                                                |
+
+## Phase 8: Lens, Challenge and Trace
+
+Release cut: V1 Lens, Challenge and Trace, for the December 12 feature freeze. This work is local only. Details: `docs/phase-8-acceptance-report.md`; decisions: `docs/phase-8-specification.md`.
+
+| Area                                                      | Status                                                                                                      |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Shared contracts                                          | Implemented and tested                                                                                      |
+| Lens (framing findings, numerical computation, questions) | Implemented and tested. Four categories are defined but have no detector                                    |
+| Numerical precision model                                 | Partial (blocker 1 open)                                                                                    |
+| Challenge (durable, bounded, symmetric policy)            | Implemented and tested with mocks. No live run                                                              |
+| Trace graph and lineage                                   | Implemented and tested                                                                                      |
+| Report UI (tabs, Trace graph and list, Challenge panel)   | Implemented. Headless Chrome checked on a demo report; the workspace Challenge flow was not browser-checked |
+| Migration 009                                             | Applied on the test branch only                                                                             |
+| Evaluation                                                | Contract evaluation, 46 cases; owner review pending                                                         |

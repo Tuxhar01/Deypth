@@ -1,0 +1,709 @@
+{
+  "generatedAt": "2026-12-07T05:55:54.272Z",
+  "datasetVersion": "2026-12-07.1",
+  "heldOutDigest": "53c094b09a6b11f68a807f82bc2afb15252f4471ada439d5b1a9c497fe9a25e6",
+  "nature": "Contract evaluation with deterministic stages and label-following mock providers. Not a measure of real-world semantic accuracy. Labels authored by the implementer; owner review pending.",
+  "dev": {
+    "lens": {
+      "findings": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1,
+        "recall": 1
+      },
+      "questions": {
+        "tp": 4,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1,
+        "recall": 1
+      },
+      "falseMaterialOmissionFindings": 0,
+      "abstentionOnIneligibleOrIrrelevant": "4/4",
+      "cases": [
+        {
+          "id": "lens-01",
+          "established": ["SELECTIVE_TIMEFRAME"],
+          "questions": [],
+          "expected": {
+            "established": ["SELECTIVE_TIMEFRAME"],
+            "questions": []
+          },
+          "noticeOk": true
+        },
+        {
+          "id": "lens-02",
+          "established": [],
+          "questions": [],
+          "expected": {
+            "established": [],
+            "questions": []
+          },
+          "noticeOk": true
+        },
+        {
+          "id": "lens-03",
+          "established": ["MISSING_DENOMINATOR"],
+          "questions": [],
+          "expected": {
+            "established": ["MISSING_DENOMINATOR"],
+            "questions": []
+          },
+          "noticeOk": true
+        },
+        {
+          "id": "lens-04",
+          "established": [],
+          "questions": ["ABSOLUTE_VS_RELATIVE"],
+          "expected": {
+            "established": [],
+            "questions": ["ABSOLUTE_VS_RELATIVE"]
+          },
+          "noticeOk": true
+        },
+        {
+          "id": "lens-05",
+          "established": ["PERCENTAGE_POINT_CONFUSION"],
+          "questions": [],
+          "expected": {
+            "established": ["PERCENTAGE_POINT_CONFUSION"],
+            "questions": []
+          },
+          "noticeOk": true
+        },
+        {
+          "id": "lens-06",
+          "established": [],
+          "questions": ["ABSOLUTE_VS_RELATIVE", "CORRELATION_AS_CAUSATION"],
+          "expected": {
+            "established": [],
+            "questions": ["ABSOLUTE_VS_RELATIVE", "CORRELATION_AS_CAUSATION"]
+          },
+          "noticeOk": true
+        },
+        {
+          "id": "lens-07",
+          "established": [],
+          "questions": [],
+          "expected": {
+            "established": [],
+            "questions": []
+          },
+          "noticeOk": true
+        },
+        {
+          "id": "lens-08",
+          "established": [],
+          "questions": [],
+          "expected": {
+            "established": [],
+            "questions": []
+          },
+          "noticeOk": true
+        },
+        {
+          "id": "lens-09",
+          "established": [],
+          "questions": [],
+          "expected": {
+            "established": [],
+            "questions": []
+          },
+          "noticeOk": true
+        },
+        {
+          "id": "lens-10",
+          "established": [],
+          "questions": ["NOMINAL_VS_REAL"],
+          "expected": {
+            "established": [],
+            "questions": ["NOMINAL_VS_REAL"]
+          },
+          "noticeOk": true
+        }
+      ]
+    },
+    "numeric": {
+      "correct": 8,
+      "total": 8,
+      "cases": [
+        {
+          "id": "num-01",
+          "expected": "INDETERMINATE",
+          "got": "INDETERMINATE",
+          "correct": true
+        },
+        {
+          "id": "num-02",
+          "expected": "INCOMPATIBLE",
+          "got": "INCOMPATIBLE",
+          "correct": true
+        },
+        {
+          "id": "num-03",
+          "expected": "COMPATIBLE",
+          "got": "COMPATIBLE",
+          "correct": true
+        },
+        {
+          "id": "num-04",
+          "expected": "COMPATIBLE",
+          "got": "COMPATIBLE",
+          "correct": true
+        },
+        {
+          "id": "num-05",
+          "expected": "COMPATIBLE",
+          "got": "COMPATIBLE",
+          "correct": true
+        },
+        {
+          "id": "num-06",
+          "expected": "INDETERMINATE",
+          "got": "INDETERMINATE",
+          "correct": true
+        },
+        {
+          "id": "num-07",
+          "expected": "COMPATIBLE",
+          "got": "COMPATIBLE",
+          "correct": true
+        },
+        {
+          "id": "num-08",
+          "expected": "INCOMPATIBLE",
+          "got": "INCOMPATIBLE",
+          "correct": true
+        }
+      ]
+    },
+    "challenge": {
+      "outcomeAccuracy": "8/8",
+      "proposalAccuracy": "8/8",
+      "relationAccuracy": "2/2",
+      "falseContradictionCases": 0,
+      "unsupportedConclusionChanges": 0,
+      "citationIntegrity": "6/6",
+      "meanConsumption": {
+        "modelRequests": 1,
+        "searchRequests": 2.5,
+        "fetches": 1,
+        "reservedModelRequests": 7
+      },
+      "cases": [
+        {
+          "id": "ch-01",
+          "expected": {
+            "outcome": "NO_MATERIAL_COUNTEREVIDENCE_IN_SCOPE",
+            "proposed": null,
+            "relation": {
+              "url": "https://random-blog.example.com/a",
+              "relation": "UNSUPPORTED_OBJECTION"
+            }
+          },
+          "outcome": "NO_MATERIAL_COUNTEREVIDENCE_IN_SCOPE",
+          "proposal": null,
+          "correct": true,
+          "resources": {
+            "modelRequests": 1,
+            "searchRequests": 4,
+            "fetches": 1,
+            "reservedModelRequests": 7,
+            "durationMs": 37
+          },
+          "coverage": {
+            "queriesRun": 4,
+            "comparisonsRun": 1,
+            "complete": true
+          }
+        },
+        {
+          "id": "ch-02",
+          "expected": {
+            "outcome": "MATERIAL_COUNTEREVIDENCE_IDENTIFIED",
+            "proposed": "FACTUALLY_INACCURATE"
+          },
+          "outcome": "MATERIAL_COUNTEREVIDENCE_IDENTIFIED",
+          "proposal": "FACTUALLY_INACCURATE",
+          "correct": true,
+          "resources": {
+            "modelRequests": 1,
+            "searchRequests": 2,
+            "fetches": 1,
+            "reservedModelRequests": 7,
+            "durationMs": 6
+          },
+          "coverage": {
+            "queriesRun": 2,
+            "comparisonsRun": 1,
+            "complete": true
+          }
+        },
+        {
+          "id": "ch-03",
+          "expected": {
+            "outcome": "CONFLICTING_ELIGIBLE_EVIDENCE",
+            "proposed": "UNVERIFIABLE"
+          },
+          "outcome": "CONFLICTING_ELIGIBLE_EVIDENCE",
+          "proposal": "UNVERIFIABLE",
+          "correct": true,
+          "resources": {
+            "modelRequests": 1,
+            "searchRequests": 2,
+            "fetches": 1,
+            "reservedModelRequests": 7,
+            "durationMs": 5
+          },
+          "coverage": {
+            "queriesRun": 2,
+            "comparisonsRun": 1,
+            "complete": true
+          }
+        },
+        {
+          "id": "ch-04",
+          "expected": {
+            "outcome": "NO_MATERIAL_COUNTEREVIDENCE_IN_SCOPE",
+            "proposed": null,
+            "relation": {
+              "url": "https://apnews.com/x",
+              "relation": "SCOPE_MISMATCH"
+            }
+          },
+          "outcome": "NO_MATERIAL_COUNTEREVIDENCE_IN_SCOPE",
+          "proposal": null,
+          "correct": true,
+          "resources": {
+            "modelRequests": 1,
+            "searchRequests": 4,
+            "fetches": 1,
+            "reservedModelRequests": 7,
+            "durationMs": 3
+          },
+          "coverage": {
+            "queriesRun": 4,
+            "comparisonsRun": 1,
+            "complete": true
+          }
+        },
+        {
+          "id": "ch-05",
+          "expected": {
+            "outcome": "NO_MATERIAL_COUNTEREVIDENCE_IN_SCOPE",
+            "proposed": null
+          },
+          "outcome": "NO_MATERIAL_COUNTEREVIDENCE_IN_SCOPE",
+          "proposal": null,
+          "correct": true,
+          "resources": {
+            "modelRequests": 1,
+            "searchRequests": 2,
+            "fetches": 1,
+            "reservedModelRequests": 7,
+            "durationMs": 2
+          },
+          "coverage": {
+            "queriesRun": 2,
+            "comparisonsRun": 1,
+            "complete": true
+          }
+        },
+        {
+          "id": "ch-06",
+          "expected": {
+            "outcome": "INSUFFICIENT_EVIDENCE",
+            "proposed": null
+          },
+          "outcome": "INSUFFICIENT_EVIDENCE",
+          "proposal": null,
+          "correct": true,
+          "resources": {
+            "modelRequests": 2,
+            "searchRequests": 2,
+            "fetches": 2,
+            "reservedModelRequests": 7,
+            "durationMs": 6
+          },
+          "coverage": {
+            "queriesRun": 2,
+            "comparisonsRun": 2,
+            "complete": true
+          }
+        },
+        {
+          "id": "ch-07",
+          "expected": {
+            "outcome": "INCOMPLETE_EXECUTION",
+            "proposed": null
+          },
+          "outcome": "INCOMPLETE_EXECUTION",
+          "proposal": null,
+          "correct": true,
+          "resources": {
+            "modelRequests": 0,
+            "searchRequests": 0,
+            "fetches": 0,
+            "reservedModelRequests": 7,
+            "durationMs": 0
+          },
+          "coverage": {
+            "queriesRun": 0,
+            "comparisonsRun": 0,
+            "complete": false
+          }
+        },
+        {
+          "id": "ch-08",
+          "expected": {
+            "outcome": "INCOMPLETE_EXECUTION",
+            "proposed": null
+          },
+          "outcome": "INCOMPLETE_EXECUTION",
+          "proposal": null,
+          "correct": true,
+          "resources": {
+            "modelRequests": 1,
+            "searchRequests": 4,
+            "fetches": 1,
+            "reservedModelRequests": 7,
+            "durationMs": 2
+          },
+          "coverage": {
+            "queriesRun": 4,
+            "comparisonsRun": 1,
+            "complete": false
+          }
+        }
+      ]
+    },
+    "lineage": {
+      "correct": 4,
+      "total": 4,
+      "graphReferenceIntegrity": "4/4",
+      "cases": [
+        {
+          "id": "lin-01",
+          "correct": true,
+          "graphValid": true,
+          "got": {
+            "pairs": [
+              {
+                "kinds": ["ATTRIBUTION_STATEMENT"]
+              }
+            ],
+            "attributions": 1
+          }
+        },
+        {
+          "id": "lin-02",
+          "correct": true,
+          "graphValid": true,
+          "got": {
+            "pairs": [
+              {
+                "kinds": ["CANONICAL_LINK"]
+              }
+            ],
+            "attributions": 0
+          }
+        },
+        {
+          "id": "lin-03",
+          "correct": true,
+          "graphValid": true,
+          "got": {
+            "pairs": [
+              {
+                "kinds": ["TEXT_OVERLAP"]
+              }
+            ],
+            "attributions": 0
+          }
+        },
+        {
+          "id": "lin-04",
+          "correct": true,
+          "graphValid": true,
+          "got": {
+            "pairs": [],
+            "attributions": 0
+          }
+        }
+      ]
+    }
+  },
+  "heldout": {
+    "lens": {
+      "findings": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1,
+        "recall": 1
+      },
+      "questions": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1,
+        "recall": 1
+      },
+      "falseMaterialOmissionFindings": 0,
+      "abstentionOnIneligibleOrIrrelevant": "1/1",
+      "cases": [
+        {
+          "id": "lens-11",
+          "established": [],
+          "questions": [],
+          "expected": {
+            "established": [],
+            "questions": []
+          },
+          "noticeOk": true
+        },
+        {
+          "id": "lens-12",
+          "established": ["MISLEADING_QUOTATION_CONTEXT"],
+          "questions": [],
+          "expected": {
+            "established": ["MISLEADING_QUOTATION_CONTEXT"],
+            "questions": []
+          },
+          "noticeOk": true
+        },
+        {
+          "id": "lens-13",
+          "established": [],
+          "questions": [],
+          "expected": {
+            "established": [],
+            "questions": []
+          },
+          "noticeOk": true
+        },
+        {
+          "id": "lens-14",
+          "established": [],
+          "questions": ["ABSOLUTE_VS_RELATIVE"],
+          "expected": {
+            "established": [],
+            "questions": ["ABSOLUTE_VS_RELATIVE"]
+          },
+          "noticeOk": true
+        },
+        {
+          "id": "lens-15",
+          "established": [],
+          "questions": ["OMITTED_QUALIFICATION"],
+          "expected": {
+            "established": [],
+            "questions": ["OMITTED_QUALIFICATION"]
+          },
+          "noticeOk": true
+        },
+        {
+          "id": "lens-16",
+          "established": [],
+          "questions": [],
+          "expected": {
+            "established": [],
+            "questions": []
+          },
+          "noticeOk": true
+        }
+      ]
+    },
+    "numeric": {
+      "correct": 4,
+      "total": 4,
+      "cases": [
+        {
+          "id": "num-09",
+          "expected": "INDETERMINATE",
+          "got": "INDETERMINATE",
+          "correct": true
+        },
+        {
+          "id": "num-10",
+          "expected": "INDETERMINATE",
+          "got": "INDETERMINATE",
+          "correct": true
+        },
+        {
+          "id": "num-11",
+          "expected": "INCOMPATIBLE",
+          "got": "INCOMPATIBLE",
+          "correct": true
+        },
+        {
+          "id": "num-12",
+          "expected": "NOT_COMPARED",
+          "got": "NOT_COMPARED",
+          "correct": true
+        }
+      ]
+    },
+    "challenge": {
+      "outcomeAccuracy": "4/4",
+      "proposalAccuracy": "4/4",
+      "relationAccuracy": "1/1",
+      "falseContradictionCases": 0,
+      "unsupportedConclusionChanges": 0,
+      "citationIntegrity": "1/1",
+      "meanConsumption": {
+        "modelRequests": 0.75,
+        "searchRequests": 2.5,
+        "fetches": 0.75,
+        "reservedModelRequests": 7
+      },
+      "cases": [
+        {
+          "id": "ch-09",
+          "expected": {
+            "outcome": "INCOMPLETE_EXECUTION",
+            "proposed": null
+          },
+          "outcome": "INCOMPLETE_EXECUTION",
+          "proposal": null,
+          "correct": true,
+          "resources": {
+            "modelRequests": 0,
+            "searchRequests": 0,
+            "fetches": 0,
+            "reservedModelRequests": 7,
+            "durationMs": 0
+          },
+          "coverage": {
+            "queriesRun": 0,
+            "comparisonsRun": 0,
+            "complete": false
+          }
+        },
+        {
+          "id": "ch-10",
+          "expected": {
+            "outcome": "NO_MATERIAL_COUNTEREVIDENCE_IN_SCOPE",
+            "proposed": null,
+            "relation": {
+              "url": "https://www.census.gov/p",
+              "relation": "DIFFERENT_PERIOD"
+            }
+          },
+          "outcome": "NO_MATERIAL_COUNTEREVIDENCE_IN_SCOPE",
+          "proposal": null,
+          "correct": true,
+          "resources": {
+            "modelRequests": 1,
+            "searchRequests": 4,
+            "fetches": 1,
+            "reservedModelRequests": 7,
+            "durationMs": 4
+          },
+          "coverage": {
+            "queriesRun": 4,
+            "comparisonsRun": 1,
+            "complete": true
+          }
+        },
+        {
+          "id": "ch-11",
+          "expected": {
+            "outcome": "NO_MATERIAL_COUNTEREVIDENCE_IN_SCOPE",
+            "proposed": null
+          },
+          "outcome": "NO_MATERIAL_COUNTEREVIDENCE_IN_SCOPE",
+          "proposal": null,
+          "correct": true,
+          "resources": {
+            "modelRequests": 1,
+            "searchRequests": 4,
+            "fetches": 1,
+            "reservedModelRequests": 7,
+            "durationMs": 5
+          },
+          "coverage": {
+            "queriesRun": 4,
+            "comparisonsRun": 1,
+            "complete": true
+          }
+        },
+        {
+          "id": "ch-12",
+          "expected": {
+            "outcome": "INSUFFICIENT_EVIDENCE",
+            "proposed": null
+          },
+          "outcome": "INSUFFICIENT_EVIDENCE",
+          "proposal": null,
+          "correct": true,
+          "resources": {
+            "modelRequests": 1,
+            "searchRequests": 2,
+            "fetches": 1,
+            "reservedModelRequests": 7,
+            "durationMs": 2
+          },
+          "coverage": {
+            "queriesRun": 2,
+            "comparisonsRun": 1,
+            "complete": true
+          }
+        }
+      ]
+    },
+    "lineage": {
+      "correct": 2,
+      "total": 2,
+      "graphReferenceIntegrity": "2/2",
+      "cases": [
+        {
+          "id": "lin-05",
+          "correct": true,
+          "graphValid": true,
+          "got": {
+            "pairs": [
+              {
+                "kinds": ["LINKS_TO_OTHER_PAGE"]
+              }
+            ],
+            "attributions": 0
+          }
+        },
+        {
+          "id": "lin-06",
+          "correct": true,
+          "graphValid": true,
+          "got": {
+            "pairs": [
+              {
+                "kinds": ["SAME_REGISTERED_DOMAIN"]
+              }
+            ],
+            "attributions": 0
+          }
+        }
+      ]
+    }
+  },
+  "performance": {
+    "lensMsPerCall": 0.152,
+    "lineage": {
+      "sources": 20,
+      "snapshotChars": 30000,
+      "ms": 145.62,
+      "pairsWithSignals": 190
+    },
+    "trace": {
+      "ms": 8.85,
+      "nodes": 400,
+      "edges": 828,
+      "truncated": true,
+      "omittedNodes": 21,
+      "serializedBytes": 535886,
+      "valid": true
+    },
+    "rssIncreaseMb": 20
+  }
+}

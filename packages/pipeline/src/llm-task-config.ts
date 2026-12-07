@@ -40,6 +40,11 @@ export const LLM_TASKS = {
       .object({ stance: z.enum(['SUPPORTS', 'CONTRADICTS', 'INSUFFICIENT']) })
       .passthrough(),
   },
+  challengeHypotheses: {
+    task: 'QUERY_GENERATION',
+    promptVersion: PROMPT_VERSIONS.CHALLENGE_HYPOTHESES,
+    outputSchema: z.object({ hypotheses: z.array(z.object({}).passthrough()) }).passthrough(),
+  },
   framing: {
     task: 'FRAMING',
     promptVersion: PROMPT_VERSIONS.FRAMING,

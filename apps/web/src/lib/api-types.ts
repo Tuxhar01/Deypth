@@ -10,6 +10,8 @@ import {
   TechnicalNoticeSchema,
   CitationVerdictRoleSchema,
   RetrievalCoverageSchema,
+  LensAnalysisSchema,
+  SourceLineageAnalysisSchema,
   type PerClaimComparisonMetrics,
 } from '@ghostwriter/core';
 import {
@@ -91,6 +93,8 @@ export const FrontendVerifiedCitationSchema = z.object({
   }),
   spanHashSha256: z.string().regex(/^[a-f0-9]{64}$/i),
   verificationStatus: VerificationStatusSchema,
+  /** Evidence span id (shared with statement framing spans). Additive (Phase 8). */
+  evidenceSpanId: z.string().uuid().optional(),
   /** Stance of the comparison the quotation came from. */
   stance: z.enum(['SUPPORTS', 'CONTRADICTS']).optional(),
   /** What this citation did for the claim's verdict, assigned by the source policy. */
@@ -297,6 +301,10 @@ export const InvestigationResponseSchema = z.object({
   demoDisclaimer: z.string().optional(),
   /** The submitted document and investigation scope (workspace ingestion only). Additive. */
   inputDocument: InputDocumentSummarySchema.optional(),
+  /** Lens: contextual findings, numerical insights and questions (Phase 8). Additive. */
+  lens: LensAnalysisSchema.optional(),
+  /** Possible-shared-origin signals between sources (Phase 8). Additive. */
+  sourceLineage: SourceLineageAnalysisSchema.optional(),
 });
 
 export type InvestigationResponse = z.infer<typeof InvestigationResponseSchema>;

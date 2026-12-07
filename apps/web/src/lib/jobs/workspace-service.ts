@@ -42,6 +42,19 @@ import {
 } from '../investigation-service';
 import { loadVerifiedReport } from '../report-store';
 import { JobRunner, type JobRunnerConfig, type JobRunnerDeps } from './job-runner';
+import {
+  challengeReservation,
+  lensForReport,
+  loadVerifiedChallenge,
+  readChallengeLimits,
+  runChallengeAttempt,
+  traceForReport,
+} from '../challenge-service';
+import {
+  ChallengeRequestSchema,
+  validateTraceGraph,
+  type ChallengeResult,
+} from '@ghostwriter/core';
 
 export interface ServiceResponse {
   status: number;
@@ -111,6 +124,7 @@ export function readJobRunnerConfig(): JobRunnerConfig {
       10_000,
     ),
     reservedModelRequests: budget.maxTotalBudget,
+    reservedChallengeModelRequests: challengeReservation(),
     attemptDeadlineMs: budget.serviceDeadlineMs,
     retention: {
       unsavedRetentionDays: unsavedRetentionDays(),
@@ -182,6 +196,9 @@ export async function executeWorkspaceAttempt(
   ctx: Parameters<JobRunnerDeps['executeAttempt']>[1],
   options?: Parameters<typeof runInvestigationAttempt>[0]['options'],
 ): ReturnType<JobRunnerDeps['executeAttempt']> {
+  if (job.jobKind === 'CHALLENGE') {
+    return runChallengeAttempt(client, job, ctx, options);
+  }
   const stored = await new PgJobRepository(client).findSubmittedDocumentForJob(job.investigationId);
   const inputDocument = stored ? parseStoredDocument(stored) : null;
   if (stored && !inputDocument) {
@@ -898,4 +915,253 @@ export async function getSubmittedDocument(input: {
   );
   if (!stored) return notFound();
   return ok({ document: stored.document, scope: stored.scope, createdAt: stored.createdAt });
+}
+
+// ---------------------------------------------------------------------------
+// Phase 8: analysis (Lens and Trace) and Challenge
+// ---------------------------------------------------------------------------
+
+const MAX_CHALLENGE_BODY_BYTES = 4 * 1024;
+const MAX_CHALLENGES_IN_TRACE = 10;
+
+/** What a Challenge may consume, shown to the user before they start one. */
+async function challengePolicy(client: IDatabaseClient, ownerId: string) {
+  const limits = readChallengeLimits();
+  const workspace = readWorkspaceLimits();
+  const usage = await new PgJobRepository(client).usageForOwner(ownerId, new Date());
+  return {
+    limits,
+    reservedModelRequests: challengeReservation(limits),
+    attemptsPerChallenge: { min: 1, max: workspace.maxAttempts },
+    dailyAttemptsUsed: usage.attempts,
+    dailyAttemptLimit: workspace.maxDailyAttemptsPerOwner,
+    note: 'A Challenge counts against the same daily allowance as an investigation. Limits are upper bounds; it usually uses fewer requests. It sends the claim text and derived search queries to the same AI and search providers as an investigation.',
+  };
+}
+
+/**
+ * Lens, Trace and Challenges of an owned investigation. Lens is the stored analysis (or derived on
+ * read for reports stored before Phase 8); Trace is built deterministically from the verified
+ * report and verified Challenge results, and validated before it is served.
+ */
+export async function getInvestigationAnalysis(input: {
+  headers: Headers;
+  id: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace('GET', input.headers);
+  if (!guard.ok) return guard.response;
+  if (!IdSchema.safeParse(input.id).success) return notFound();
+  const jobs = new PgJobRepository(guard.client);
+  const job = await jobs.findForOwner(guard.principal.userId, input.id);
+  if (!job || job.jobKind !== 'INVESTIGATION') return notFound();
+  const loaded = await loadVerifiedReport(guard.client, input.id);
+  if (loaded.kind === 'MISSING') {
+    return fail(409, 'REPORT_NOT_AVAILABLE', 'No report is stored for this investigation.');
+  }
+  if (loaded.kind === 'INTEGRITY_FAILED') {
+    return fail(500, 'REPORT_INTEGRITY_FAILED', 'The stored report failed its integrity checks.');
+  }
+  const report = loaded.response;
+  const { lens, source } = lensForReport(report);
+  const links = await jobs.listChallengesForOwner(guard.principal.userId, input.id);
+  const results: ChallengeResult[] = [];
+  const challenges = [];
+  for (const link of links) {
+    let result: ChallengeResult | null = null;
+    let integrity: string | null = null;
+    if (link.outcome && results.length < MAX_CHALLENGES_IN_TRACE) {
+      const verified = await loadVerifiedChallenge(
+        guard.client,
+        guard.principal.userId,
+        link.childInvestigationId,
+      );
+      if (verified.kind === 'OK') {
+        result = verified.result;
+        results.push(verified.result);
+      } else if (verified.kind === 'INTEGRITY_FAILED') {
+        integrity = verified.reason;
+      }
+    }
+    challenges.push({
+      challengeId: link.childInvestigationId,
+      targetClaimId: link.targetClaimId,
+      mode: link.mode,
+      createdAt: link.createdAt,
+      state: link.job?.state ?? 'UNKNOWN',
+      errorCode: link.job?.errorCode ?? null,
+      cancelRequested:
+        link.job?.cancelRequestedAt !== null && link.job?.cancelRequestedAt !== undefined,
+      outcome: link.outcome,
+      ...(integrity ? { integrityFailure: integrity } : {}),
+      ...(result ? { summary: result.summary } : {}),
+    });
+  }
+  const trace = traceForReport(report, lens, results);
+  const valid = validateTraceGraph(trace);
+  if (!valid.ok) {
+    console.error(
+      JSON.stringify({
+        level: 'ERROR',
+        event: 'TRACE_INTEGRITY_FAILED',
+        investigationId: input.id,
+        issues: valid.issues.length,
+      }),
+    );
+    return fail(500, 'TRACE_INTEGRITY_FAILED', 'The evidence graph failed its integrity checks.');
+  }
+  scheduleDrain(guard.client);
+  return ok({
+    investigationId: input.id,
+    lens,
+    lensSource: source,
+    trace,
+    challenges,
+    challengePolicy: await challengePolicy(guard.client, guard.principal.userId),
+  });
+}
+
+/** Queues a Challenge of one claim. Requires an Idempotency-Key. Returns 202. */
+export async function createChallenge(input: {
+  method: string;
+  headers: Headers;
+  id: string;
+  rawBody: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace(input.method, input.headers);
+  if (!guard.ok) return guard.response;
+  const { principal, client } = guard;
+  if (!IdSchema.safeParse(input.id).success) return notFound();
+  const contentType = input.headers.get('content-type');
+  if (!contentType || !contentType.toLowerCase().includes('application/json')) {
+    return fail(415, 'UNSUPPORTED_MEDIA_TYPE', 'Expected application/json.');
+  }
+  if (Buffer.byteLength(input.rawBody, 'utf8') > MAX_CHALLENGE_BODY_BYTES) {
+    return fail(413, 'PAYLOAD_TOO_LARGE', 'Request body is too large.');
+  }
+  const key = IdempotencyKeySchema.safeParse(input.headers.get('idempotency-key') ?? '');
+  if (!key.success) {
+    return fail(
+      400,
+      'IDEMPOTENCY_KEY_REQUIRED',
+      'An Idempotency-Key header of 8 to 128 characters [A-Za-z0-9_-:.] is required.',
+    );
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(input.rawBody);
+  } catch {
+    return fail(400, 'MALFORMED_JSON', 'Request body must be valid JSON.');
+  }
+  const request = ChallengeRequestSchema.safeParse(parsed);
+  if (!request.success) {
+    return fail(400, 'VALIDATION_ERROR', 'Expected { claimId, mode, target }.');
+  }
+  const jobs = new PgJobRepository(client);
+  const parentJob = await jobs.findForOwner(principal.userId, input.id);
+  // Only an owned investigation can be challenged; a Challenge cannot itself be challenged.
+  if (!parentJob || parentJob.jobKind !== 'INVESTIGATION') return notFound();
+  const loaded = await loadVerifiedReport(client, input.id);
+  if (loaded.kind !== 'OK') {
+    return fail(
+      409,
+      'REPORT_NOT_AVAILABLE',
+      'Only an investigation with a verified report can be challenged.',
+    );
+  }
+  const claim = loaded.response.claims.find((c) => c.id === request.data.claimId);
+  if (!claim) return fail(422, 'CLAIM_NOT_FOUND', 'The claim is not part of this investigation.');
+
+  const limits = readWorkspaceLimits();
+  const now = new Date();
+  const outcome = await jobs.submit({
+    ownerId: principal.userId,
+    investigationId: crypto.randomUUID(),
+    idempotencyKey: key.data,
+    inputText: claim.claimText,
+    maxAttempts: limits.maxAttempts,
+    deadlineAt: new Date(now.getTime() + limits.queueDeadlineMs),
+    now,
+    maxActivePerOwner: limits.maxActivePerOwner,
+    maxDailyAttemptsPerOwner: limits.maxDailyAttemptsPerOwner,
+    fingerprintExtra: `challenge:${input.id}:${request.data.claimId}:${request.data.mode}:${request.data.target}`,
+    challenge: {
+      parentInvestigationId: input.id,
+      targetClaimId: request.data.claimId,
+      mode: request.data.mode,
+      request: request.data,
+    },
+  });
+  switch (outcome.kind) {
+    case 'IDEMPOTENCY_CONFLICT':
+      return fail(
+        409,
+        'IDEMPOTENCY_KEY_REUSED',
+        'This Idempotency-Key was already used with a different request.',
+      );
+    case 'ACTIVE_LIMIT':
+      return fail(
+        429,
+        'ACTIVE_JOB_LIMIT',
+        'You already have the maximum number of queued or running jobs.',
+        { 'Retry-After': '30' },
+      );
+    case 'DAILY_LIMIT':
+      return fail(
+        429,
+        'DAILY_ALLOWANCE_EXHAUSTED',
+        'Your daily allowance is used up. It renews over the next 24 hours.',
+        { 'Retry-After': '3600' },
+      );
+    case 'CREATED':
+    case 'EXISTING':
+      scheduleDrain(client);
+      return ok(
+        {
+          challengeId: outcome.job.investigationId,
+          parentInvestigationId: input.id,
+          ...toJobStatus(outcome.job, null),
+          replayed: outcome.kind === 'EXISTING',
+        },
+        outcome.kind === 'CREATED' ? 202 : 200,
+      );
+  }
+}
+
+/** One Challenge: its job state and, when finished, the verified result. */
+export async function getChallenge(input: {
+  headers: Headers;
+  id: string;
+}): Promise<ServiceResponse> {
+  const guard = await requireWorkspace('GET', input.headers);
+  if (!guard.ok) return guard.response;
+  if (!IdSchema.safeParse(input.id).success) return notFound();
+  const jobs = new PgJobRepository(guard.client);
+  const link = await jobs.findChallengeLinkForOwner(guard.principal.userId, input.id);
+  const job = link ? await jobs.findForOwner(guard.principal.userId, input.id) : null;
+  if (!link || !job) return notFound();
+  const verified = await loadVerifiedChallenge(guard.client, guard.principal.userId, input.id);
+  if (verified.kind === 'INTEGRITY_FAILED') {
+    console.error(
+      JSON.stringify({
+        level: 'ERROR',
+        event: 'CHALLENGE_INTEGRITY_FAILED',
+        investigationId: input.id,
+        reason: verified.reason,
+      }),
+    );
+    return fail(
+      500,
+      'CHALLENGE_INTEGRITY_FAILED',
+      'The stored Challenge result failed its integrity checks.',
+    );
+  }
+  scheduleDrain(guard.client);
+  return ok({
+    challengeId: input.id,
+    parentInvestigationId: link.parentInvestigationId,
+    targetClaimId: link.targetClaimId,
+    mode: link.mode,
+    status: toJobStatus(job, null),
+    result: verified.kind === 'OK' ? verified.result : null,
+  });
 }

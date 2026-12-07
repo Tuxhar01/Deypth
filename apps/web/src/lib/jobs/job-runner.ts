@@ -11,7 +11,8 @@ import {
   type TerminalJobState,
 } from '@ghostwriter/db';
 import type { InvestigationResponse } from '../api-types';
-import type { InvestigationAttemptResult } from '../investigation-service';
+import type { ChallengeAttemptResult, WorkerAttemptResult } from '../challenge-service';
+import { writeChallengeBundle } from '../challenge-service';
 import { toStoredDocument, writeReportBundle } from '../report-store';
 
 export interface JobRunnerConfig {
@@ -24,6 +25,8 @@ export interface JobRunnerConfig {
   globalDailyAttemptLimit: number;
   /** Model requests one attempt may make; recorded as the dispatch reservation. */
   reservedModelRequests: number;
+  /** Reservation for a Challenge attempt (Phase 8), when it differs from an investigation's. */
+  reservedChallengeModelRequests?: number;
   /** Upper bound for one attempt (the service deadline). */
   attemptDeadlineMs: number;
   retention: RetentionPolicy;
@@ -40,7 +43,7 @@ export interface AttemptContext {
 export interface JobRunnerDeps {
   client: IDatabaseClient;
   config: JobRunnerConfig;
-  executeAttempt: (job: ClaimedJob, ctx: AttemptContext) => Promise<InvestigationAttemptResult>;
+  executeAttempt: (job: ClaimedJob, ctx: AttemptContext) => Promise<WorkerAttemptResult>;
   /** In-process admission shared with the synchronous demo endpoint. */
   acquireSlot: () => boolean;
   releaseSlot: () => void;
@@ -172,6 +175,13 @@ export class JobRunner {
           maxRunning: this.deps.config.maxRunning,
           globalDailyAttemptLimit: this.deps.config.globalDailyAttemptLimit,
           reservedModelRequests: this.deps.config.reservedModelRequests,
+          ...(this.deps.config.reservedChallengeModelRequests !== undefined
+            ? {
+                reservedModelRequestsByKind: {
+                  CHALLENGE: this.deps.config.reservedChallengeModelRequests,
+                },
+              }
+            : {}),
         });
         if (outcome.kind === 'ALLOWANCE_EXHAUSTED') {
           log('JOB_ALLOWANCE_EXHAUSTED', { investigationId: outcome.failedInvestigationId });
@@ -283,7 +293,7 @@ export class JobRunner {
     const remainingMs = new Date(job.deadlineAt).getTime() - this.clock().getTime();
     const deadlineMs = Math.min(config.attemptDeadlineMs, remainingMs);
 
-    let attempt: InvestigationAttemptResult | null = null;
+    let attempt: WorkerAttemptResult | null = null;
     try {
       if (deadlineMs > 0) {
         attempt = await this.deps.executeAttempt(job, {
@@ -312,6 +322,7 @@ export class JobRunner {
     let state: TerminalJobState;
     let errorCode: string | null = null;
     const report = attempt?.kind === 'REPORT' ? attempt : null;
+    const challenge: ChallengeAttemptResult | null = attempt?.kind === 'CHALLENGE' ? attempt : null;
     if (cancelRequested) {
       state = 'CANCELLED';
     } else if (deadlineMs <= 0) {
@@ -320,6 +331,8 @@ export class JobRunner {
     } else if (report) {
       state = jobStateForReport(report.response.status);
       if (state === 'FAILED') errorCode = 'REPORT_FAILED';
+    } else if (challenge) {
+      state = challenge.result.outcome === 'INCOMPLETE_EXECUTION' ? 'PARTIAL_FAILURE' : 'COMPLETED';
     } else {
       state = 'FAILED';
       errorCode = attempt?.kind === 'ERROR' ? attempt.errorCode : 'INTERNAL_ERROR';
@@ -346,6 +359,13 @@ export class JobRunner {
             result: report.result,
             document: toStoredDocument(report.response),
           });
+        } else if (withReport && challenge) {
+          await writeChallengeBundle(session, {
+            childInvestigationId: job.investigationId,
+            ownerId: job.ownerId,
+            attempt: challenge,
+            now,
+          });
         } else {
           await session.query(
             `UPDATE investigations SET status = 'FAILED', updated_at = $2 WHERE id = $1;`,
@@ -356,22 +376,28 @@ export class JobRunner {
         await this.jobs.settleLedger(session, {
           ledgerEntryId: job.ledgerEntryId,
           // Unknown observations keep the full reservation accounted.
-          observedModelRequests: telemetry ? telemetry.physicalAttempts : null,
-          observedSearchRequests: report?.result.discoveryMetrics?.searchesAttempted ?? null,
+          observedModelRequests: challenge
+            ? challenge.observedModelRequests
+            : telemetry
+              ? telemetry.physicalAttempts
+              : null,
+          observedSearchRequests: challenge
+            ? challenge.observedSearchRequests
+            : (report?.result.discoveryMetrics?.searchesAttempted ?? null),
           now,
         });
       });
 
     try {
-      await finalize(state, errorCode, report !== null);
+      await finalize(state, errorCode, report !== null || challenge !== null);
       log('JOB_FINISHED', {
         investigationId: job.investigationId,
         attempt: job.attemptCount,
         state,
         errorCode,
-        reportStored: report !== null,
+        reportStored: report !== null || challenge !== null,
       });
-      return { kind: 'FINALIZED', state, reportStored: report !== null };
+      return { kind: 'FINALIZED', state, reportStored: report !== null || challenge !== null };
     } catch (err) {
       if (err instanceof LeaseLostError) {
         log('JOB_LEASE_LOST', { investigationId: job.investigationId, attempt: job.attemptCount });
@@ -385,7 +411,7 @@ export class JobRunner {
           errorClass: err instanceof Error ? err.name : 'UnknownError',
         }),
       );
-      if (report === null) throw err;
+      if (report === null && challenge === null) throw err;
       // The report could not be stored. Record the failure rather than leave the job running.
       const fallbackState: TerminalJobState = state === 'CANCELLED' ? 'CANCELLED' : 'FAILED';
       try {

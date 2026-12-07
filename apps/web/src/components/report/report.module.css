@@ -1,0 +1,124 @@
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--border-medium);
+  margin: 1rem 0;
+}
+
+.tab {
+  background: transparent;
+  border: 1px solid transparent;
+  border-bottom: none;
+  color: var(--text-secondary);
+  padding: 0.5rem 0.9rem;
+  border-radius: 6px 6px 0 0;
+  cursor: pointer;
+  font: inherit;
+}
+
+.tab[aria-selected='true'] {
+  color: var(--text-primary);
+  border-color: var(--border-medium);
+  background: var(--bg-surface);
+}
+
+.tab:focus-visible,
+.listButton:focus-visible {
+  outline: 2px solid var(--accent-periwinkle);
+  outline-offset: 2px;
+}
+
+.panel {
+  padding: 0.5rem 0 1.5rem;
+}
+
+.card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.muted {
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.pill {
+  display: inline-block;
+  border: 1px solid var(--border-highlight);
+  border-radius: 999px;
+  padding: 0.1rem 0.55rem;
+  font-size: 0.75rem;
+  margin-right: 0.35rem;
+  color: var(--text-secondary);
+}
+
+.quote {
+  border-left: 3px solid var(--status-emerald);
+  padding-left: 0.75rem;
+  margin: 0.5rem 0;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.traceLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
+  gap: 1rem;
+}
+
+@media (max-width: 900px) {
+  .traceLayout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.canvas {
+  height: 34rem;
+  border: 1px solid var(--border-medium);
+  border-radius: 8px;
+  background: var(--bg-deep);
+}
+
+.inspector {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 1rem;
+  max-height: 34rem;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 0.5rem 0;
+  font-size: 0.85rem;
+}
+
+.list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.listButton {
+  background: transparent;
+  border: none;
+  color: var(--text-primary);
+  text-align: left;
+  padding: 0.25rem 0;
+  cursor: pointer;
+  font: inherit;
+}
+
+.highlight {
+  font-weight: 600;
+  color: var(--accent-cyan);
+}

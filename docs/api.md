@@ -312,3 +312,28 @@ The server verifies the document: schema, text and both fingerprints recomputed 
 - `inputDocument`: input type, stated metadata, fetch source, extraction location and versions, file fingerprint and its verification level (`SERVER_VERIFIED`, `CLIENT_REPORTED`, `NOT_AVAILABLE`), text fingerprints, corrected and low-confidence block counts, warnings, coverage (pages, selected and total blocks and characters, pages in scope, claims without a location) and a plain scope notice.
 - `claims[].inputRegions`: where the claim appears (block, page, box, block and document offsets, method, `corrected`, `lowConfidenceOcr`). This is provenance of the input, not evidence.
 - `claims[].uncertaintyReasons` may contain `INPUT_EXTRACTION_UNCERTAIN`: the claim's wording comes from (or could not be located in) uncorrected low-confidence OCR text, so no definitive verdict is given.
+
+## Phase 8: analysis and Challenge API
+
+| Method | Path                                            | Purpose                                                                                                                                                               |
+| ------ | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/api/workspace/investigations/{id}/analysis`   | Lens (`lensSource`: `STORED` or `DERIVED_ON_READ`), a validated Trace graph, the investigation's Challenges, and `challengePolicy` (limits, reservation, daily usage) |
+| `POST` | `/api/workspace/investigations/{id}/challenges` | Queue a Challenge. Body `{ claimId, mode, target }`. Requires `Idempotency-Key`. Returns `202`, or `200` on replay                                                    |
+| `GET`  | `/api/workspace/challenges/{challengeId}`       | Job status and the verified result (`null` until finished)                                                                                                            |
+
+Cancel a Challenge with `POST /api/workspace/investigations/{challengeId}/cancel`.
+
+Errors:
+
+- `400 VALIDATION_ERROR`
+- `404`: missing, not owned, or a Challenge id given as the parent
+- `409 REPORT_NOT_AVAILABLE`
+- `422 CLAIM_NOT_FOUND`
+- `429 ACTIVE_JOB_LIMIT`, `429 DAILY_ALLOWANCE_EXHAUSTED`
+- `500 CHALLENGE_INTEGRITY_FAILED`, `500 TRACE_INTEGRITY_FAILED`
+
+Report additions are optional:
+
+- `lens`: findings with `ESTABLISHED` or `UNRESOLVED_QUESTION` status, quantities, computations, framing summary, coverage and notice;
+- `sourceLineage`: per-source canonical declarations and links, signal pairs, and directed attributions;
+- `citations[].evidenceSpanId`.

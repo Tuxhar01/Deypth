@@ -1,3 +1,8 @@
+import {
+  ChallengeStage,
+  type ChallengeExecutionInput,
+  type ChallengeExecutionOutput,
+} from './analysis/challenge';
 import type {
   EvidenceCollectionMetrics,
   RetrievalCoverage,
@@ -258,6 +263,37 @@ export class InvestigationPipeline {
       ...(typeof llm === 'function' ? { llm: llm.call(this.llmProvider) } : {}),
       ...(typeof search === 'function' ? { search: search.call(this.searchProvider) } : {}),
     };
+  }
+
+  /**
+   * Runs a Challenge (Phase 8) with this pipeline's providers and budget coordinator: the same
+   * routing, rate limits, retry ownership, deadlines and request accounting as an investigation.
+   */
+  async runChallenge(
+    input: ChallengeExecutionInput,
+    runOptions: { signal?: AbortSignal; deadlineMs?: number } = {},
+  ): Promise<ChallengeExecutionOutput & { providerTelemetry?: ProviderBudgetTelemetry }> {
+    if (isPrioritizedProvider(this.llmProvider)) this.llmProvider.setSignal(runOptions.signal);
+    const start = Date.now();
+    const coordinator = this.budgetCoordinator;
+    if (this.ownsCoordinator && this.investigationTimeoutMs !== undefined && coordinator) {
+      coordinator.setDeadlineMs(start + this.investigationTimeoutMs);
+    }
+    const caps = [
+      runOptions.deadlineMs !== undefined ? start + runOptions.deadlineMs - 5000 : undefined,
+      coordinator?.deadlineMs,
+    ].filter((v): v is number => typeof v === 'number');
+    const stage = new ChallengeStage({
+      llmProvider: this.llmProvider,
+      searchProvider: this.searchProvider,
+      fetchProvider: this.fetchProvider,
+      coordinator,
+      signal: runOptions.signal,
+      deadlineEpochMs: caps.length > 0 ? Math.min(...caps) : undefined,
+      fetchTimeoutMs: this.fetchTimeoutMs,
+    });
+    const out = await stage.execute(input);
+    return { ...out, providerTelemetry: coordinator?.getTelemetry() };
   }
 
   async runInvestigation(

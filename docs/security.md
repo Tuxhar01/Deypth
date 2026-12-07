@@ -95,3 +95,14 @@ A private workspace controls who can read a stored report. It does not make the 
 - **Resource limits.** Per-user preview throttle (20 per 10 minutes); one URL extraction at a time per process; 2 MB request bodies for document submissions; extraction limits in `packages/ingestion/src/limits.ts`.
 - **Logging.** Preview failures log only the error class. Document text, file names, URLs, attestations and file hashes are never logged; a test captures all console output to check this.
 - **Confidentiality.** Extracted text goes to the same model and search providers as any investigation. A PDF or screenshot is not processed more privately than typed text (§10).
+
+## 13. Lens, Challenge and Trace (Phase 8)
+
+- **Challenge fetching** uses the same SSRF-safe fetcher.
+- **Search queries** are deterministic templates. Search operators and URLs are stripped from any model or claim text used in a query.
+- **Model output never chooses** URLs, tiers, offsets, hashes or relations.
+- **Ownership.** Owner scoping and composite foreign keys apply to Challenges. Challenges cannot be shared, nested or listed as investigations.
+- **Integrity.** Results are stored with a digest and re-verified on read.
+- **Logs** carry ids, counts and categories only. A test checks that no claim text, query or URL is logged during a Challenge.
+- **Rendering.** Trace labels and source text are rendered as React text, never as HTML.
+- **Confidentiality.** A Challenge sends the claim and derived queries to the same providers as an investigation, and the cost disclosure says so.

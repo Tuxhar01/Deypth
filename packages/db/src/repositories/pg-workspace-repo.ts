@@ -58,6 +58,24 @@ export async function deleteInvestigationTree(
   session: IDatabaseSession,
   investigationId: string,
 ): Promise<void> {
+  // Phase 8: Challenges of this investigation are deleted with it, so no private child record
+  // outlives its parent. Challenges cannot themselves be challenged, so one level suffices.
+  const children = await session.query<{ child_investigation_id: string }>(
+    'SELECT child_investigation_id FROM investigation_challenges WHERE parent_investigation_id = $1;',
+    [investigationId],
+  );
+  for (const child of children.rows) {
+    if (child.child_investigation_id !== investigationId) {
+      await deleteInvestigationTree(session, child.child_investigation_id);
+    }
+  }
+  await session.query('DELETE FROM challenge_results WHERE investigation_id = $1;', [
+    investigationId,
+  ]);
+  await session.query(
+    'DELETE FROM investigation_challenges WHERE child_investigation_id = $1 OR parent_investigation_id = $1;',
+    [investigationId],
+  );
   await session.query('DELETE FROM citations WHERE investigation_id = $1;', [investigationId]);
   await session.query('DELETE FROM missing_context_gaps WHERE investigation_id = $1;', [
     investigationId,
@@ -283,7 +301,9 @@ export class PgWorkspaceRepository {
     const privateRows = await this.client.query<{ id: string }>(
       `SELECT i.id FROM investigations i
        LEFT JOIN investigation_jobs j ON j.investigation_id = i.id
+       LEFT JOIN investigation_challenges ch ON ch.child_investigation_id = i.id
        WHERE i.access_mode = 'OWNER' AND i.saved_at IS NULL AND i.created_at < $1
+         AND ch.child_investigation_id IS NULL
          AND (j.state IS NULL OR j.state NOT IN ('QUEUED', 'RUNNING'));`,
       [before(policy.unsavedRetentionDays)],
     );
@@ -301,6 +321,14 @@ export class PgWorkspaceRepository {
           [row.id],
         );
         if (active.rows[0]) return false;
+        // A Challenge still queued or running keeps its parent (Challenges follow the parent).
+        const activeChild = await s.query<{ state: string }>(
+          `SELECT j.state FROM investigation_challenges c
+           JOIN investigation_jobs j ON j.investigation_id = c.child_investigation_id
+           WHERE c.parent_investigation_id = $1 AND j.state IN ('QUEUED', 'RUNNING');`,
+          [row.id],
+        );
+        if (activeChild.rows[0]) return false;
         await deleteInvestigationTree(s, row.id);
         return true;
       });

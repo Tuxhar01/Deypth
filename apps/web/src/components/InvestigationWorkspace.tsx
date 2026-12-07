@@ -9,7 +9,10 @@ import { DemoAccessModal } from './DemoAccessModal';
 import { DemoGallery } from './DemoGallery';
 import { InvestigationError } from './InvestigationError';
 import { InvestigationProgress } from './InvestigationProgress';
-import { InvestigationSummary } from './InvestigationSummary';
+// Loaded when a report is shown, so the landing page does not carry the report views.
+const ReportExperience = React.lazy(() =>
+  import('./report/ReportExperience').then((m) => ({ default: m.ReportExperience })),
+);
 
 export type WorkspaceStatus = 'idle' | 'loading' | 'success' | 'error';
 
@@ -434,7 +437,9 @@ export function InvestigationWorkspace() {
       )}
 
       {status === 'success' && response && (
-        <InvestigationSummary response={response} onReset={handleReset} />
+        <React.Suspense fallback={<p>Loading the report�</p>}>
+          <ReportExperience response={response} onReset={handleReset} />
+        </React.Suspense>
       )}
     </div>
   );
