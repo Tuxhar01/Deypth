@@ -20,7 +20,7 @@ export const STORY_STEPS: StoryStep[] = [
     phaseTitle: 'INGESTION & DECOMPOSITION',
     heading: 'Claims are broken down into falsifiable atomic assertions',
     explanation:
-      'Circulating viral statements frequently blend fact with distortion. Deypth extracts individual verifiable claims, stripping away rhetorical flourish and isolating dates, figures, and actor actions for independent evaluation.',
+      'Circulating viral statements frequently blend fact with distortion. Deypth extracts individual verifiable claims, stripping away rhetorical flourish and isolating dates, figures, and actor actions so each can be evaluated on its own.',
     telemetryTag: 'STAGE 1: CLAIM EXTRACTION',
     badgeVariant: 'periwinkle',
     visualType: 'decomposition',
@@ -38,9 +38,9 @@ export const STORY_STEPS: StoryStep[] = [
   {
     stepNumber: '02',
     phaseTitle: 'SOURCE DISCOVERY',
-    heading: 'Autonomous search retrieves independent public authorities',
+    heading: 'Targeted search retrieves candidate public sources',
     explanation:
-      'Rather than relying on model training data, Deypth generates targeted search queries to locate candidate public sources. It discovers primary official domains (.gov, .edu), reputable news agencies, and academic repositories.',
+      'Rather than relying on model training data, Deypth generates targeted search queries to locate candidate public sources. Each source is classified by tier; a different domain is never treated as proof of independence.',
     telemetryTag: 'STAGE 2: DISCOVERY VIA TAVILY',
     badgeVariant: 'cyan',
     visualType: 'discovery',
@@ -71,9 +71,9 @@ export const STORY_STEPS: StoryStep[] = [
   {
     stepNumber: '04',
     phaseTitle: 'CONTEXTUAL COMPARISON',
-    heading: 'AI evaluates framing, omissions, and altered denominators',
+    heading: 'A model compares each claim with the retrieved passages',
     explanation:
-      'Gemini compares the atomic claim against the verified snapshot text. It determines whether the circulating narrative selectively cropped qualifying clauses, omitted baseline denominators, or flattened nuanced timelines.',
+      'A qualified model proposes whether a passage supports or contradicts the claim and quotes it. Its proposal is checked: stance gates and the source policy decide eligibility, and missing context becomes a finding only with verified evidence or a deterministic computation.',
     telemetryTag: 'STAGE 4: CONTEXT GAP EVALUATION',
     badgeVariant: 'amber',
     visualType: 'comparison',
@@ -88,9 +88,9 @@ export const STORY_STEPS: StoryStep[] = [
   {
     stepNumber: '05',
     phaseTitle: 'DETERMINISTIC VERIFICATION',
-    heading: 'Exact character-span verification guarantees quotation authenticity',
+    heading: 'Every quotation is verified verbatim before it can become evidence',
     explanation:
-      'Before a quotation is accepted into the final report, Deypth’s deterministic verification engine independently verifies that the candidate text exists verbatim in the stored snapshot at the calculated character offsets. Unmatched quotes are discarded.',
+      'Before a quotation is accepted into the report, Deypth checks that the text exists verbatim in the stored snapshot at its character offsets. Unmatched quotes are discarded. Containment shows the words are in the source, not that the source is right.',
     telemetryTag: 'STAGE 5: DETERMINISTIC PROOF',
     badgeVariant: 'emerald',
     visualType: 'verification',

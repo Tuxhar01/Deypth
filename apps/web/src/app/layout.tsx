@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import './globals.css';
+import './midnight.css';
 
 export const metadata: Metadata = {
   title: 'Deypth — Go beyond the surface.',

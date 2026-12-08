@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { HeroSignalVisual } from './HeroSignalVisual';
+import { EvidenceDeconstruction } from './EvidenceDeconstruction';
 
 export function HeroSection() {
   const handleScrollTo = (id: string, focusInput = false) => {
@@ -21,84 +21,69 @@ export function HeroSection() {
   };
 
   return (
-    <section className="hero-section" aria-labelledby="hero-headline">
+    <section className="hero-section mi-hero" aria-labelledby="hero-headline">
       <div className="hero-content">
-        {/* Editorial Eyebrow Tag */}
         <div className="hero-eyebrow">
           <span className="eyebrow-dot" aria-hidden="true" />
-          <span className="eyebrow-text">DEYPTH · CONTEXTUAL INVESTIGATION PLATFORM</span>
+          <span className="eyebrow-text">Evidence &amp; Narrative Intelligence.</span>
         </div>
 
-        {/* Major Editorial Headline */}
         <h1 id="hero-headline" className="hero-title">
           Truth is rarely the whole story.
         </h1>
 
-        {/* Supporting Proposition */}
         <p className="hero-subtitle">
-          Deypth reconstructs the context behind online claims — tracing sources, verifying
-          quotations, and exposing what misleading framing leaves out.
+          Investigate claims. Uncover missing context. Compare narratives. Review before you
+          publish.
         </p>
 
-        {/* Hero Actions */}
         <div className="hero-actions">
-          <button
-            type="button"
-            onClick={() => handleScrollTo('workspace', true)}
-            className="btn btn-hero-primary"
-            aria-label="Scroll to investigation workspace and begin investigating a claim"
-          >
-            <span>Investigate a Claim</span>
+          <a href="/workspace" className="btn btn-hero-primary">
+            <span>Open Workspace</span>
             <span className="btn-icon" aria-hidden="true">
               →
             </span>
-          </button>
-
+          </a>
           <button
             type="button"
-            onClick={() => handleScrollTo('storytelling')}
+            onClick={() => handleScrollTo('workspace', true)}
             className="btn btn-hero-secondary"
-            aria-label="Scroll to scroll-storytelling section to see how Deypth works"
+            aria-label="Scroll to the investigation form and begin investigating a claim"
           >
-            <span>See How It Works</span>
-            <span className="btn-icon" aria-hidden="true">
-              ↓
-            </span>
+            <span>Investigate a Claim</span>
           </button>
+          <a
+            href="/?demo=d0000001-0000-4000-8000-000000000001#workspace"
+            className="btn btn-hero-secondary"
+          >
+            <span>View a sample report</span>
+          </a>
         </div>
 
-        {/* Trust & Guarantee Strip */}
-        <div className="hero-trust-strip">
-          <div className="trust-item">
+        <ul className="hero-trust-strip mi-proof" aria-label="What every report shows">
+          <li className="trust-item">
             <span className="trust-check" aria-hidden="true">
               ✓
             </span>
-            <span className="trust-label">Exact Quotation Span Verification</span>
-          </div>
-          <div className="trust-divider" aria-hidden="true">
-            /
-          </div>
-          <div className="trust-item">
+            <span className="trust-label">Quotations verified verbatim in stored snapshots</span>
+          </li>
+          <li className="trust-item">
             <span className="trust-check" aria-hidden="true">
               ✓
             </span>
-            <span className="trust-label">SHA-256 Fingerprinted Evidence Snapshots</span>
-          </div>
-          <div className="trust-divider" aria-hidden="true">
-            /
-          </div>
-          <div className="trust-item">
+            <span className="trust-label">Uncertainty and coverage disclosed per claim</span>
+          </li>
+          <li className="trust-item">
             <span className="trust-check" aria-hidden="true">
               ✓
             </span>
-            <span className="trust-label">5 Structural Context-Gap Vectors</span>
-          </div>
-        </div>
+            <span className="trust-label">Technical failures never shown as verdicts</span>
+          </li>
+        </ul>
       </div>
 
-      {/* Visual Composition */}
       <div className="hero-visual-wrap">
-        <HeroSignalVisual />
+        <EvidenceDeconstruction />
       </div>
     </section>
   );

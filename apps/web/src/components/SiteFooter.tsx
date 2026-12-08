@@ -2,70 +2,42 @@
 
 import React from 'react';
 import { DeypthLogo } from './DeypthLogo';
+import { SECTION_NAV, scrollToSection } from './SiteHeader';
 
 export function SiteFooter() {
-  const handleScrollTo = (id: string) => {
-    const el = document.getElementById(id);
-    if (el) {
-      const prefersReducedMotion =
-        typeof window !== 'undefined' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      el.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth' });
-    }
-  };
-
   return (
     <footer className="site-footer" role="contentinfo">
       <div className="footer-top-row">
-        {/* Brand & Tagline */}
         <div className="footer-brand-wrap">
-          <a
-            href="#main-content"
-            className="brand-link"
-            onClick={() => handleScrollTo('main-content')}
-            aria-label="Deypth — Go beyond the surface (Scroll to top)"
-          >
+          <a href="/" className="brand-link" aria-label="Deypth home">
             <DeypthLogo variant="full" size="md" />
           </a>
-          <p className="footer-tagline">Go beyond the surface.</p>
+          <p className="footer-tagline">Evidence &amp; Narrative Intelligence.</p>
         </div>
 
-        {/* Navigation links to actual page sections */}
         <nav className="footer-nav" aria-label="Footer Navigation">
-          <button
-            type="button"
-            onClick={() => handleScrollTo('workspace')}
-            className="footer-nav-link"
-          >
-            Investigation
-          </button>
-          <button
-            type="button"
-            onClick={() => handleScrollTo('storytelling')}
-            className="footer-nav-link"
-          >
-            How It Works
-          </button>
-          <button
-            type="button"
-            onClick={() => handleScrollTo('differentiation')}
-            className="footer-nav-link"
-          >
-            Methodology
-          </button>
-          <button
-            type="button"
-            onClick={() => handleScrollTo('context-gaps')}
-            className="footer-nav-link"
-          >
-            Context Gaps
-          </button>
+          {SECTION_NAV.map((n) => (
+            <button
+              key={n.id}
+              type="button"
+              onClick={() => scrollToSection(n.id)}
+              className="footer-nav-link"
+            >
+              {n.label}
+            </button>
+          ))}
+          <a href="/workspace" className="footer-nav-link">
+            Workspace
+          </a>
         </nav>
       </div>
 
       <div className="footer-bottom-strip">
         <div className="footer-meta-left">
           <span>&copy; 2026 Deypth</span>
+        </div>
+        <div className="footer-meta-right">
+          <span>Demo reports are offline fixtures and are labelled as such.</span>
         </div>
       </div>
     </footer>

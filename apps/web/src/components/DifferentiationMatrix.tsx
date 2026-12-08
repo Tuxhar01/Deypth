@@ -2,119 +2,50 @@
 
 import React from 'react';
 
-interface MatrixRow {
-  dimension: string;
-  traditional: string;
-  deypth: string;
-  impactBadge: string;
-}
-
-const COMPARISON_ROWS: MatrixRow[] = [
+/** Condensed methodology: what Deypth does at each step, and the limit that comes with it. */
+const PRINCIPLES = [
   {
-    dimension: 'Investigation Scope',
-    traditional:
-      'Often collapses complex claims into a single binary verdict without separating factual accuracy from framing.',
-    deypth:
-      'Dual-axis assessment: Atomic Factual Veracity evaluated separately from Framing Fidelity.',
-    impactBadge: 'Dual-Axis Separation',
+    title: 'Accuracy and framing stay separate',
+    does: 'Each atomic claim gets its own factual assessment; framing is assessed separately.',
+    limit: 'An accurate claim can still be misleading, and a framing result is not a fact check.',
   },
   {
-    dimension: 'Quotation Verification',
-    traditional:
-      'Generative paraphrasing or unverified citations that may diverge from the underlying source text.',
-    deypth:
-      'Deterministic character-offset span verification against preserved source snapshot text.',
-    impactBadge: 'Exact Span Verification',
+    title: 'Quotations are verified verbatim',
+    does: 'A quotation becomes evidence only if it is found at its offsets in the stored snapshot.',
+    limit: 'Containment shows the words are in the source, not that the source is right.',
   },
   {
-    dimension: 'Snapshot Provenance',
-    traditional:
-      'Live hyperlinks without cryptographic content freezing, vulnerable to drift or silent retraction.',
-    deypth: 'SSRF-guarded HTTPS retrieval with SHA-256 fingerprinting of raw extracted text.',
-    impactBadge: 'SHA-256 Provenance',
+    title: 'Sources follow one policy',
+    does: 'Established sources can decide a claim; secondary sources need corroboration; others cannot decide.',
+    limit:
+      'A different domain does not prove independence; shared-origin signals only withhold credit.',
   },
   {
-    dimension: 'Contextual Framing',
-    traditional:
-      'Evaluates statements in isolation without systematically flagging omitted baselines or time horizons.',
-    deypth:
-      'Flags 5 context-gap types during comparison (missing qualifiers, omitted time periods, changed denominators, selective cropping, missing surrounding text). Only verified framing evidence or computation establishes a finding.',
-    impactBadge: 'Structural Gap Analysis',
-  },
-  {
-    dimension: 'Failure & Uncertainty',
-    traditional:
-      'May attempt best-guess answers or fail silently when sources are inaccessible or rate limits are hit.',
-    deypth:
-      'Explicit fault isolation: surfaces PARTIAL_FAILURE, INSUFFICIENT_EVIDENCE, and uncertainty disclosures.',
-    impactBadge: 'Explicit Failure States',
+    title: 'Failures are never verdicts',
+    does: 'Timeouts, budget limits and unavailable providers are reported as technical notices.',
+    limit: 'An incomplete investigation is marked incomplete, never presented as exhaustive.',
   },
 ];
 
 export function DifferentiationMatrix() {
   return (
-    <section
-      id="differentiation"
-      className="matrix-section"
-      aria-labelledby="differentiation-heading"
-    >
-      <div className="section-header-center">
-        <div className="section-eyebrow">
-          <span className="eyebrow-pulse" aria-hidden="true" />
-          <span>ARCHITECTURE · EVIDENCE-FIRST DIFFERENTIATION</span>
-        </div>
-        <h2 id="differentiation-heading" className="matrix-title">
-          Engineered for Verification, Not Opinion
+    <section id="differentiation" className="mi-section" aria-labelledby="differentiation-heading">
+      <div className="mi-section-head">
+        <p className="mi-eyebrow">Methodology</p>
+        <h2 id="differentiation-heading" className="mi-h2">
+          How a claim is checked, and where the limits are
         </h2>
-        <p className="matrix-description">
-          Traditional workflows often reduce nuanced narratives to subjective labels. Deypth
-          operates as an evidence terminal with deterministic quotation matching and explicit
-          provenance.
-        </p>
       </div>
-
-      <div className="matrix-table-wrap">
-        <table className="matrix-table" role="table">
-          <thead>
-            <tr>
-              <th scope="col" className="col-dimension">
-                Architecture Dimension
-              </th>
-              <th scope="col" className="col-traditional">
-                Conventional Heuristic Workflows
-              </th>
-              <th scope="col" className="col-deypth col-ghostwriter">
-                <span className="deypth-th-badge ghostwriter-th-badge">Deypth Platform</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {COMPARISON_ROWS.map((row) => (
-              <tr key={row.dimension} className="matrix-row">
-                <td className="cell-dimension">
-                  <div className="dimension-name">{row.dimension}</div>
-                  <span className="impact-pill">{row.impactBadge}</span>
-                </td>
-                <td className="cell-traditional">
-                  <div className="status-cross-row">
-                    <span className="cross-icon" aria-hidden="true">
-                      ✕
-                    </span>
-                    <span className="text-secondary">{row.traditional}</span>
-                  </div>
-                </td>
-                <td className="cell-deypth cell-ghostwriter">
-                  <div className="status-check-row">
-                    <span className="check-icon" aria-hidden="true">
-                      ✓
-                    </span>
-                    <span className="text-primary font-medium">{row.deypth}</span>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="mi-principles">
+        {PRINCIPLES.map((p) => (
+          <article key={p.title} className="mi-principle">
+            <h3>{p.title}</h3>
+            <p>{p.does}</p>
+            <p className="mi-limit">
+              <span>Limit</span> {p.limit}
+            </p>
+          </article>
+        ))}
       </div>
     </section>
   );

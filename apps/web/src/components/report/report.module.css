@@ -141,7 +141,7 @@
 }
 .matrix th,
 .matrix td {
-  border: 1px solid #334460;
+  border: 1px solid var(--border-highlight);
   padding: 0.4rem 0.5rem;
   text-align: left;
   vertical-align: top;
@@ -149,7 +149,7 @@
 .matrix thead th {
   position: sticky;
   top: 0;
-  background: #101622;
+  background: var(--bg-surface);
 }
 .slots {
   display: grid;

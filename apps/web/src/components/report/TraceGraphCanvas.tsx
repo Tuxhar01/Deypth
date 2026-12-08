@@ -77,9 +77,9 @@ export default function TraceGraphCanvas({
             width: 220,
             fontSize: 11,
             opacity: dim ? 0.3 : 1,
-            border: n.id === selectedId ? '2px solid #8b8cff' : '1px solid #334460',
-            background: '#101622',
-            color: '#f4f6fa',
+            border: n.id === selectedId ? '2px solid #38bdf8' : '1px solid #2c4767',
+            background: '#101c2c',
+            color: '#e8f2ff',
           },
         };
       });

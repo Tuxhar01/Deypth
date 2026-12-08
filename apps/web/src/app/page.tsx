@@ -1,23 +1,24 @@
 import React from 'react';
 import { SiteHeader } from '../components/SiteHeader';
 import { HeroSection } from '../components/HeroSection';
+import { CapabilityBento } from '../components/CapabilityBento';
 import { InvestigationWorkspace } from '../components/InvestigationWorkspace';
 import { ScrollStorytelling } from '../components/ScrollStorytelling';
 import { DifferentiationMatrix } from '../components/DifferentiationMatrix';
 import { ContextGapsSection } from '../components/ContextGapsSection';
+import { TrustSection } from '../components/TrustSection';
 import { SiteFooter } from '../components/SiteFooter';
 
 export default function HomePage() {
   return (
-    <div className="site-wrapper">
-      {/* Top Glassmorphism Navigation */}
+    <div className="site-wrapper mi-site">
       <SiteHeader />
 
       <main className="container" id="main-content">
-        {/* Editorial Hero Section with Signal Visualizer */}
         <HeroSection />
 
-        {/* Primary Investigation Workspace Surface */}
+        <CapabilityBento />
+
         <section
           id="workspace"
           aria-label="Interactive Claim Investigation Workspace"
@@ -27,46 +28,29 @@ export default function HomePage() {
             <div className="workspace-header-left">
               <span className="live-status-pill">
                 <span className="live-dot" aria-hidden="true" />
-                <span>INVESTIGATION TERMINAL</span>
+                <span>INVESTIGATE</span>
               </span>
-              <h2 className="workspace-title">Live Claim Investigation</h2>
+              <h2 className="workspace-title">Investigate a claim</h2>
             </div>
             <p className="workspace-subtitle">
-              Submit a factual assertion or viral news statement to execute multi-source search,
-              HTTPS snapshotting, and deterministic quotation verification.
+              Submit a statement to search for sources, preserve snapshots and verify quotations
+              verbatim. Or open one of the labelled sample reports below. For private, saved work,
+              use the <a href="/workspace">Workspace</a>.
             </p>
           </div>
 
           <InvestigationWorkspace />
         </section>
 
-        {/* "From Claim to Evidence" 5-Stage Interactive Storytelling */}
         <ScrollStorytelling />
 
-        {/* Evidence-First Architecture Matrix */}
         <DifferentiationMatrix />
 
-        {/* The 5 Structural Context Gaps Section */}
         <ContextGapsSection />
 
-        {/* Evidence Investigation Engine Notice Box */}
-        <section aria-labelledby="foundation-heading" className="status-box">
-          <div className="status-title">
-            <span className="status-dot" aria-hidden="true" />
-            <h2 id="foundation-heading" className="status-heading">
-              Evidence Investigation Engine
-            </h2>
-          </div>
-          <p className="status-text">
-            Connected to the investigation backend (<code>POST /api/investigations</code>).
-            Integrates real search via Tavily, HTTPS source retrieval with SSRF protection, SHA-256
-            snapshot fingerprinting, and deterministic exact span verification before evaluating
-            factual status and framing fidelity.
-          </p>
-        </section>
+        <TrustSection />
       </main>
 
-      {/* Comprehensive SaaS Footer */}
       <SiteFooter />
     </div>
   );

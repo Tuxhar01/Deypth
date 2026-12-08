@@ -3,78 +3,60 @@
 import React, { useState } from 'react';
 import { DeypthLogo } from './DeypthLogo';
 
+/** Landing sections, shared by the header and the footer. */
+export const SECTION_NAV = [
+  { id: 'capabilities', label: 'Product' },
+  { id: 'workspace', label: 'Investigate' },
+  { id: 'storytelling', label: 'How It Works' },
+  { id: 'differentiation', label: 'Methodology' },
+  { id: 'context-gaps', label: 'Lens Coverage' },
+] as const;
+
+export function scrollToSection(id: string) {
+  const element = document.getElementById(id);
+  if (!element) return;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  element.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' });
+}
+
 export function SiteHeader() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const handleScrollTo = (id: string) => {
+  const go = (id: string) => {
     setMobileMenuOpen(false);
-    const element = document.getElementById(id);
-    if (element) {
-      const prefersReducedMotion =
-        typeof window !== 'undefined' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      element.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth' });
-    }
+    scrollToSection(id);
   };
 
   return (
     <header className="site-header" role="banner">
       <div className="header-inner">
-        {/* Brand Identity */}
         <div className="header-brand">
-          <a
-            href="#main-content"
-            className="brand-link"
-            onClick={() => handleScrollTo('main-content')}
-            aria-label="Deypth — Go beyond the surface (Scroll to top)"
-          >
+          <a href="/" className="brand-link" aria-label="Deypth home">
             <DeypthLogo variant="full" size="md" />
           </a>
         </div>
 
-        {/* Desktop Navigation Links */}
         <nav className="desktop-nav" aria-label="Main Navigation">
-          <button type="button" onClick={() => handleScrollTo('workspace')} className="nav-link">
-            Investigation
-          </button>
-          <button type="button" onClick={() => handleScrollTo('storytelling')} className="nav-link">
-            How It Works
-          </button>
-          <button
-            type="button"
-            onClick={() => handleScrollTo('differentiation')}
-            className="nav-link"
-          >
-            Methodology
-          </button>
-          <button type="button" onClick={() => handleScrollTo('context-gaps')} className="nav-link">
-            Context Gaps
-          </button>
+          {SECTION_NAV.map((n) => (
+            <button key={n.id} type="button" onClick={() => go(n.id)} className="nav-link">
+              {n.label}
+            </button>
+          ))}
         </nav>
 
-        {/* Header Right Action */}
         <div className="header-actions">
-          <button
-            type="button"
-            onClick={() => {
-              handleScrollTo('workspace');
-              const textarea = document.getElementById('claim-text-input');
-              if (textarea) textarea.focus({ preventScroll: true });
-            }}
-            className="btn btn-header-cta"
-          >
-            <span>Investigate a Claim</span>
+          <a href="/workspace" className="btn btn-header-cta">
+            <span>Open Workspace</span>
             <span className="btn-arrow" aria-hidden="true">
-              ↓
+              →
             </span>
-          </button>
-
-          {/* Mobile Menu Toggle */}
+          </a>
           <button
             type="button"
             className="mobile-menu-btn"
             aria-label={mobileMenuOpen ? 'Close Navigation Menu' : 'Open Navigation Menu'}
             aria-expanded={mobileMenuOpen}
+            aria-controls="mobile-nav"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
           >
             <span className={`menu-icon-bar ${mobileMenuOpen ? 'bar-open-1' : ''}`} />
@@ -83,37 +65,16 @@ export function SiteHeader() {
         </div>
       </div>
 
-      {/* Mobile Navigation Drawer */}
       {mobileMenuOpen && (
-        <nav className="mobile-nav" aria-label="Mobile Navigation">
-          <button
-            type="button"
-            onClick={() => handleScrollTo('workspace')}
-            className="mobile-nav-link"
-          >
-            Investigation
-          </button>
-          <button
-            type="button"
-            onClick={() => handleScrollTo('storytelling')}
-            className="mobile-nav-link"
-          >
-            How It Works
-          </button>
-          <button
-            type="button"
-            onClick={() => handleScrollTo('differentiation')}
-            className="mobile-nav-link"
-          >
-            Methodology
-          </button>
-          <button
-            type="button"
-            onClick={() => handleScrollTo('context-gaps')}
-            className="mobile-nav-link"
-          >
-            Context Gaps
-          </button>
+        <nav id="mobile-nav" className="mobile-nav" aria-label="Mobile Navigation">
+          {SECTION_NAV.map((n) => (
+            <button key={n.id} type="button" onClick={() => go(n.id)} className="mobile-nav-link">
+              {n.label}
+            </button>
+          ))}
+          <a href="/workspace" className="mobile-nav-link">
+            Workspace
+          </a>
         </nav>
       )}
     </header>
