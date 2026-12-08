@@ -120,33 +120,51 @@ export function TraceView({ graph, focusRefId, submittedText }: Props) {
 
   return (
     <div>
+      <div className="trace-legend" aria-label="Trace line legend">
+        <span>
+          <strong>{graph.nodes.length}</strong> nodes · <strong>{graph.edges.length}</strong>{' '}
+          relationships
+        </span>
+        <span className="trace-legend-item">
+          <span className="trace-line-sample" aria-hidden="true" />
+          Observed / structural
+        </span>
+        <span className="trace-legend-item">
+          <span className="trace-line-sample trace-line-dashed" aria-hidden="true" />
+          Model judgement (checked)
+        </span>
+        <span className="trace-legend-item">
+          <span className="trace-line-sample trace-line-dotted" aria-hidden="true" />
+          Shared-origin signal
+        </span>
+      </div>
       <p className={styles.muted}>
-        {graph.nodes.length} nodes and {graph.edges.length} relationships. Solid lines are observed
-        or structural; dashed lines are model judgements that passed deterministic checks; dotted
-        lines are shared-origin signals, which never establish dependence.
+        Solid lines are observed or structural; dashed lines are model judgements that passed
+        deterministic checks; dotted lines are shared-origin signals, which never establish
+        dependence.
         {graph.coverage.truncated ? ` ${graph.coverage.limitations[0]}` : ''}
       </p>
       <div className={styles.filters} role="group" aria-label="Trace filters">
         {EDGE_GROUPS.map((g) => (
-          <label key={g.key}>
+          <label key={g.key} className="trace-filter-chip">
             <input
               type="checkbox"
               checked={groups[g.key] ?? true}
               onChange={(e) => setGroups((prev) => ({ ...prev, [g.key]: e.target.checked }))}
-            />{' '}
+            />
             {g.label}
           </label>
         ))}
-        <label>
+        <label className="trace-filter-chip">
           <input
             type="checkbox"
             checked={inferred}
             onChange={(e) => setInferred(e.target.checked)}
-          />{' '}
+          />
           Model-inferred relationships
         </label>
         {COLLAPSIBLE.map((c) => (
-          <label key={c.type}>
+          <label key={c.type} className="trace-filter-chip">
             <input
               type="checkbox"
               checked={!hidden.has(c.type)}
@@ -158,22 +176,22 @@ export function TraceView({ graph, focusRefId, submittedText }: Props) {
                   return next;
                 })
               }
-            />{' '}
+            />
             {c.label}
           </label>
         ))}
-        <span>
+        <span style={{ display: 'inline-flex', gap: '0.4rem' }}>
           <button
             type="button"
-            className="btn"
+            className={mode === 'list' ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm'}
             aria-pressed={mode === 'list'}
             onClick={() => setMode('list')}
           >
             List view
-          </button>{' '}
+          </button>
           <button
             type="button"
-            className="btn"
+            className={mode === 'graph' ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm'}
             aria-pressed={mode === 'graph'}
             onClick={() => setMode('graph')}
           >

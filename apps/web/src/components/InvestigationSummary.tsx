@@ -416,23 +416,26 @@ export function InvestigationSummary({
 
             {(onOpenLens || onOpenChallenge || onOpenTrace || onOpenClaims) && (
               <div
-                className="uncertainty-callout"
+                className="discovery-box"
                 role="region"
                 aria-label="Contextual intelligence and next steps"
-                style={{ marginTop: '0.85rem' }}
               >
-                <p style={{ margin: '0 0 0.5rem 0', fontWeight: 600 }}>
+                <p className="discovery-title">
                   Explore evidence and context (uses stored data; no new search unless you start a
                   Challenge)
                 </p>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                <div className="discovery-actions">
                   {onOpenClaims && (
-                    <button type="button" className="btn" onClick={onOpenClaims}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={onOpenClaims}
+                    >
                       Inspect claims ({response.claims.length})
                     </button>
                   )}
                   {onOpenLens && (
-                    <button type="button" className="btn" onClick={onOpenLens}>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenLens}>
                       {lensCounts && (lensCounts.findings > 0 || lensCounts.computations > 0)
                         ? `Missing context & math in Lens (${lensCounts.findings} finding(s), ${lensCounts.computations} calc(s))`
                         : `Context & calculations in Lens (${lens?.findings.length ?? 0} item(s))`}
@@ -441,7 +444,7 @@ export function InvestigationSummary({
                   {onOpenChallenge && canChallenge && (
                     <button
                       type="button"
-                      className="btn"
+                      className="btn btn-secondary btn-sm"
                       onClick={() =>
                         onOpenChallenge(
                           response.claims.find((c) => c.factualStatus === 'UNVERIFIABLE')?.id ??
@@ -455,7 +458,7 @@ export function InvestigationSummary({
                   {onOpenTrace && response.claims[0] && (
                     <button
                       type="button"
-                      className="btn"
+                      className="btn btn-secondary btn-sm"
                       onClick={() => onOpenTrace(response.claims[0]!.id)}
                     >
                       Explore graph in Trace
@@ -660,8 +663,8 @@ export function InvestigationSummary({
             </div>
 
             {response.citations.length > 0 ? (
-              <details>
-                <summary style={{ cursor: 'pointer', fontWeight: 600, marginBottom: '0.75rem' }}>
+              <details className="section-disclosure">
+                <summary className="section-disclosure-summary">
                   {`Show ${response.citations.length} verified citation passage(s) and exact offsets`}
                 </summary>
                 <div className="citations-list">
@@ -778,11 +781,11 @@ export function InvestigationSummary({
                 {response.hasSufficientEvidence ? 'Yes' : 'No'}
               </span>
             </div>
-            <details style={{ marginTop: '0.65rem' }}>
-              <summary style={{ cursor: 'pointer', fontSize: '0.85rem', opacity: 0.85 }}>
+            <details className="section-disclosure">
+              <summary className="tech-disclosure-summary">
                 Technical metadata &amp; status codes
               </summary>
-              <div className="metadata-footnote-row" style={{ marginTop: '0.45rem' }}>
+              <div className="metadata-footnote-row" style={{ marginTop: '0.55rem' }}>
                 <span className="footnote-item">
                   <strong>Model:</strong> {modelProvenanceLabel(response.modelProvenance)}
                 </span>
@@ -827,8 +830,8 @@ export function InvestigationSummary({
             </div>
 
             {response.sources.length > 0 ? (
-              <details>
-                <summary style={{ cursor: 'pointer', fontWeight: 600, marginBottom: '0.75rem' }}>
+              <details className="section-disclosure">
+                <summary className="section-disclosure-summary">
                   {`Show ${response.sources.length} retrieved source snapshot(s)`}
                 </summary>
                 <div className="sources-grid">

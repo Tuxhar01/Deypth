@@ -336,7 +336,7 @@ export function IngestionPanel({
     : 0;
 
   return (
-    <section aria-labelledby={ids.heading} onPaste={onPaste}>
+    <section aria-labelledby={ids.heading} className="composer-shell" onPaste={onPaste}>
       <h2 id={ids.heading}>{heading}</h2>
       <div role="tablist" aria-label="Input type">
         {TABS.map((t) => (
@@ -371,19 +371,26 @@ export function IngestionPanel({
               value={text}
               maxLength={MAX_SCOPE}
               rows={5}
+              placeholder="Paste a claim, article excerpt, speech quote, or drop/paste a screenshot…"
               onChange={(e) => {
                 setText(e.target.value);
                 draftKey.current = null;
               }}
-              style={{ width: '100%' }}
+              style={{ width: '100%', marginTop: '0.45rem' }}
             />
-            <p>
-              {text.length.toLocaleString()} / {MAX_SCOPE.toLocaleString()} characters. You can also
-              paste a screenshot here.
-            </p>
-            <button type="submit" className="btn" disabled={!text.trim() || isSubmitting}>
-              {isSubmitting ? 'Queuing…' : submitLabel}
-            </button>
+            <div className="composer-footer-row">
+              <span className="char-counter">
+                {text.length.toLocaleString()} / {MAX_SCOPE.toLocaleString()} characters · Paste an
+                image anytime
+              </span>
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={!text.trim() || isSubmitting}
+              >
+                {isSubmitting ? 'Queuing…' : submitLabel}
+              </button>
+            </div>
           </form>
         )}
 
@@ -402,21 +409,28 @@ export function IngestionPanel({
               value={url}
               placeholder="https://"
               onChange={(e) => setUrl(e.target.value)}
-              style={{ width: '100%' }}
+              style={{ width: '100%', marginTop: '0.45rem' }}
             />
-            <p>
-              The server fetches the page once and extracts the article text. Pages behind a login,
-              paywall or bot check are not bypassed. Loading a preview uses no AI quota.
-            </p>
-            <button type="submit" className="btn" disabled={!url.trim() || !!progress}>
-              Load preview
-            </button>
+            <div className="composer-footer-row">
+              <span className="composer-lead" style={{ marginBottom: 0 }}>
+                The server fetches the page once and extracts the article text. Paywalled or
+                login-gated pages are not bypassed. Loading a preview uses no AI quota.
+              </span>
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={!url.trim() || !!progress}
+              >
+                Load preview
+              </button>
+            </div>
           </form>
         )}
 
         {(tab === 'PDF' || tab === 'IMAGE') && (
           <div>
             <div
+              className={`composer-dropzone ${dragOver ? 'is-dragover' : ''}`}
               onDragOver={(e) => {
                 e.preventDefault();
                 setDragOver(true);
@@ -426,11 +440,6 @@ export function IngestionPanel({
                 e.preventDefault();
                 setDragOver(false);
                 void onFiles(e.dataTransfer.files);
-              }}
-              style={{
-                border: '2px dashed currentColor',
-                padding: '1rem',
-                opacity: dragOver ? 1 : 0.85,
               }}
             >
               <label htmlFor={ids.file}>
@@ -445,7 +454,7 @@ export function IngestionPanel({
                 onChange={(e) => void onFiles(e.target.files)}
               />
             </div>
-            <p>
+            <p className="composer-lead" style={{ marginTop: '0.65rem', marginBottom: 0 }}>
               The file is read in your browser and is not uploaded. Only the text you confirm is
               sent. Text recognition reports what it can read; it does not reconstruct cut-off text,
               read values from charts, or judge whether an image is authentic.
@@ -626,17 +635,19 @@ export function IngestionPanel({
               I reviewed the selected text and it matches the original document.
             </label>
           </p>
-          <button
-            type="button"
-            className="btn"
-            disabled={!confirmed || selected.size === 0 || overLimit || isSubmitting}
-            onClick={() => void submitDocument()}
-          >
-            {isSubmitting ? 'Queuing…' : submitLabel}
-          </button>{' '}
-          <button type="button" className="btn" onClick={reset}>
-            Discard
-          </button>
+          <div className="composer-footer-row">
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!confirmed || selected.size === 0 || overLimit || isSubmitting}
+              onClick={() => void submitDocument()}
+            >
+              {isSubmitting ? 'Queuing…' : submitLabel}
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={reset}>
+              Discard
+            </button>
+          </div>
         </section>
       )}
     </section>

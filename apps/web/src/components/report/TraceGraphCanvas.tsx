@@ -28,16 +28,16 @@ const COLUMN: Record<TraceNodeType, number> = {
 };
 
 const EDGE_COLOR: Record<string, string> = {
-  SUPPORTS: '#34d399',
-  CONTRADICTS: '#f87171',
-  ALIGNS_WITH: '#34d399',
-  CONFLICTS_WITH: '#f87171',
-  DIFFERS_IN_SCOPE: '#fbbf24',
-  UNRESOLVED_RELATION: '#94a3b8',
-  QUALIFIES: '#fbbf24',
-  PROVIDES_CONTEXT: '#fbbf24',
-  POSSIBLE_SHARED_ORIGIN: '#a78bfa',
-  CHALLENGES: '#70e1e8',
+  SUPPORTS: 'var(--status-emerald)',
+  CONTRADICTS: 'var(--status-coral)',
+  ALIGNS_WITH: 'var(--status-emerald)',
+  CONFLICTS_WITH: 'var(--status-coral)',
+  DIFFERS_IN_SCOPE: 'var(--status-amber)',
+  UNRESOLVED_RELATION: 'var(--text-muted)',
+  QUALIFIES: 'var(--status-amber)',
+  PROVIDES_CONTEXT: 'var(--status-amber)',
+  POSSIBLE_SHARED_ORIGIN: 'var(--accent-secondary)',
+  CHALLENGES: 'var(--accent-primary)',
 };
 
 interface Props {
@@ -77,9 +77,13 @@ export default function TraceGraphCanvas({
             width: 220,
             fontSize: 11,
             opacity: dim ? 0.3 : 1,
-            border: n.id === selectedId ? '2px solid #38bdf8' : '1px solid #2c4767',
-            background: '#101c2c',
-            color: '#e8f2ff',
+            border:
+              n.id === selectedId
+                ? '2px solid var(--accent-primary)'
+                : '1px solid var(--border-medium)',
+            background: 'var(--bg-surface)',
+            color: 'var(--text-primary)',
+            borderRadius: 8,
           },
         };
       });
@@ -100,7 +104,7 @@ export default function TraceGraphCanvas({
             label: e.type.replace(/_/g, ' ').toLowerCase(),
             markerEnd: { type: MarkerType.ArrowClosed },
             style: {
-              stroke: EDGE_COLOR[e.type] ?? '#637188',
+              stroke: EDGE_COLOR[e.type] ?? 'var(--text-muted)',
               strokeDasharray:
                 e.verification === 'SIGNAL_ONLY'
                   ? '2 4'
@@ -109,7 +113,7 @@ export default function TraceGraphCanvas({
                     : undefined,
               opacity: dim ? 0.15 : 1,
             },
-            labelStyle: { fontSize: 9, fill: '#94a1b5' },
+            labelStyle: { fontSize: 9, fill: 'var(--text-secondary)' },
           };
         }),
     [graph, visibleEdgeIds, visibleNodeIds, highlighted],

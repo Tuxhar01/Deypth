@@ -146,7 +146,7 @@ describe('Phase 11.6 — Unified Product Experience & Usability', () => {
     expect(budgetBannerPos).toBeLessThan(techDisclosurePos);
 
     // Verbose technical metrics, citations, and source snapshot cards are inside <details> disclosures.
-    expect(html).toContain('<details style="margin-top:0.65rem"><summary');
+    expect(html).toContain('<details class="section-disclosure"><summary');
     expect(html).toContain('Technical metadata &amp; status codes');
     expect(html).toContain('Temporary session (not saved)');
     expect(html).toContain('Show 1 verified citation passage(s) and exact offsets');

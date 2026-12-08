@@ -237,20 +237,24 @@ export function WorkspaceLibrary({ onOpen }: { onOpen: (id: string, module: Modu
           </button>
         </p>
       ) : null}
-      <p>
-        <button type="button" className="btn" onClick={() => onOpen(item.id, item.module)}>
-          Open
-        </button>{' '}
+      <div className={styles.actionBar}>
         <button
           type="button"
-          className="btn"
+          className="btn btn-primary btn-sm"
+          onClick={() => onOpen(item.id, item.module)}
+        >
+          Open
+        </button>
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
           onClick={() => setRenaming({ id: item.id, title: item.title ?? '' })}
         >
           Rename
-        </button>{' '}
+        </button>
         <button
           type="button"
-          className="btn"
+          className="btn btn-secondary btn-sm"
           onClick={() =>
             void act(
               `/api/workspace/investigations/${item.id}/save`,
@@ -262,34 +266,46 @@ export function WorkspaceLibrary({ onOpen }: { onOpen: (id: string, module: Modu
           }
         >
           {item.savedAt ? 'Unsave' : 'Save'}
-        </button>{' '}
-        <a className="btn" href={`/api/workspace/library/${item.id}/export?format=md`} download>
-          Export Markdown
-        </a>{' '}
+        </button>
         <a
-          className="btn"
+          className="btn btn-secondary btn-sm"
+          href={`/api/workspace/library/${item.id}/export?format=md`}
+          download
+        >
+          Export Markdown
+        </a>
+        <a
+          className="btn btn-secondary btn-sm"
           href={`/api/workspace/library/${item.id}/export?format=html`}
           target="_blank"
           rel="noopener noreferrer"
         >
           Print view
-        </a>{' '}
+        </a>
         {item.module === 'INVESTIGATION' && (
           <>
-            <button type="button" className="btn" onClick={() => void showVersions(item.id)}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => void showVersions(item.id)}
+            >
               Versions
-            </button>{' '}
+            </button>
             {item.savedAt && (
-              <button type="button" className="btn" onClick={() => setConfirmRerun(item.id)}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setConfirmRerun(item.id)}
+              >
                 Rerun…
               </button>
-            )}{' '}
+            )}
           </>
         )}
         {inDossier ? (
           <button
             type="button"
-            className="btn"
+            className="btn btn-secondary btn-sm"
             onClick={() =>
               void act(
                 `/api/workspace/dossiers/${inDossier}/items/${item.id}`,
@@ -323,10 +339,10 @@ export function WorkspaceLibrary({ onOpen }: { onOpen: (id: string, module: Modu
               ))}
             </select>
           )
-        )}{' '}
+        )}
         <button
           type="button"
-          className="btn"
+          className="btn btn-danger btn-sm"
           onClick={() => {
             if (window.confirm('Delete this report permanently? Dossiers keep no copy.')) {
               void act(`${DELETE_PATH[item.module]}${item.id}`, { method: 'DELETE' }, 'Deleted.');
@@ -335,7 +351,7 @@ export function WorkspaceLibrary({ onOpen }: { onOpen: (id: string, module: Modu
         >
           Delete
         </button>
-      </p>
+      </div>
       {confirmRerun === item.id && (
         <p role="alert">
           A rerun investigates the original confirmed input again as a new linked version. It uses
@@ -459,27 +475,34 @@ export function WorkspaceLibrary({ onOpen }: { onOpen: (id: string, module: Modu
       </p>
       {message && <p role="status">{message}</p>}
       {error && <p role="alert">{error}</p>}
-      {items === null && <p>Loading…</p>}
-      {items && items.length === 0 && !error && <p>Nothing matches these filters.</p>}
+      {items === null && (
+        <div className="skeleton-stack" role="status" aria-live="polite">
+          <p className={styles.muted}>Loading library…</p>
+          <div className="skeleton-card" />
+        </div>
+      )}
+      {items && items.length === 0 && !error && (
+        <p className="empty-state-box">Nothing matches these filters.</p>
+      )}
       <ul className={styles.list}>{items?.map((i) => row(i))}</ul>
-      <p>
+      <div className={styles.actionBar}>
         <button
           type="button"
-          className="btn"
+          className="btn btn-secondary btn-sm"
           disabled={offset === 0}
           onClick={() => setOffset(Math.max(0, offset - PAGE))}
         >
           Previous page
-        </button>{' '}
+        </button>
         <button
           type="button"
-          className="btn"
+          className="btn btn-secondary btn-sm"
           disabled={next === null}
           onClick={() => next !== null && setOffset(next)}
         >
           Next page
         </button>
-      </p>
+      </div>
 
       <h3 className="section-title">Dossiers</h3>
       <p className={styles.muted}>
@@ -487,6 +510,7 @@ export function WorkspaceLibrary({ onOpen }: { onOpen: (id: string, module: Modu
         report lets it expire, and it then leaves every dossier.
       </p>
       <form
+        className={styles.actionBar}
         onSubmit={(e) => {
           e.preventDefault();
           if (newDossier.trim()) {
@@ -498,56 +522,62 @@ export function WorkspaceLibrary({ onOpen }: { onOpen: (id: string, module: Modu
           }
         }}
       >
-        <label htmlFor="new-dossier">New dossier </label>
+        <label htmlFor="new-dossier">New dossier</label>
         <input
           id="new-dossier"
           value={newDossier}
           maxLength={120}
           onChange={(e) => setNewDossier(e.target.value)}
-        />{' '}
-        <button type="submit" className="btn">
+        />
+        <button type="submit" className="btn btn-primary btn-sm">
           Create
         </button>
       </form>
-      {dossiers.length === 0 && <p>No dossiers yet.</p>}
-      <ul>
+      {dossiers.length === 0 && <p className="empty-state-box">No dossiers yet.</p>}
+      <ul className={styles.list}>
         {dossiers.map((d) => (
-          <li key={d.id}>
-            <strong>{d.name}</strong> · {d.itemCount} report(s){' '}
-            <button type="button" className="btn" onClick={() => void showDossier(d.id)}>
-              Open
-            </button>{' '}
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                const name = window.prompt('Dossier name', d.name);
-                if (name && name.trim())
-                  void act(
-                    `/api/workspace/dossiers/${d.id}`,
-                    json('PATCH', { name: name.trim() }),
-                    'Renamed.',
-                  );
-              }}
-            >
-              Rename
-            </button>{' '}
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                if (window.confirm('Delete this dossier? Its reports are kept.')) {
-                  if (openDossier?.dossier.id === d.id) setOpenDossier(null);
-                  void act(
-                    `/api/workspace/dossiers/${d.id}`,
-                    { method: 'DELETE' },
-                    'Dossier deleted; its reports were kept.',
-                  );
-                }
-              }}
-            >
-              Delete dossier
-            </button>
+          <li key={d.id} className={styles.card}>
+            <strong>{d.name}</strong> · {d.itemCount} report(s)
+            <div className={styles.actionBar}>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => void showDossier(d.id)}
+              >
+                Open
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  const name = window.prompt('Dossier name', d.name);
+                  if (name && name.trim())
+                    void act(
+                      `/api/workspace/dossiers/${d.id}`,
+                      json('PATCH', { name: name.trim() }),
+                      'Renamed.',
+                    );
+                }}
+              >
+                Rename
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                onClick={() => {
+                  if (window.confirm('Delete this dossier? Its reports are kept.')) {
+                    if (openDossier?.dossier.id === d.id) setOpenDossier(null);
+                    void act(
+                      `/api/workspace/dossiers/${d.id}`,
+                      { method: 'DELETE' },
+                      'Dossier deleted; its reports were kept.',
+                    );
+                  }
+                }}
+              >
+                Delete dossier
+              </button>
+            </div>
           </li>
         ))}
       </ul>

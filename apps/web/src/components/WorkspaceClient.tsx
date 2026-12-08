@@ -288,41 +288,76 @@ export function WorkspaceClient() {
     setItems([]);
   };
 
-  if (!account) return <p>Loading…</p>;
+  if (!account) {
+    return (
+      <div className="skeleton-stack" role="status" aria-live="polite">
+        <p className={styles.muted}>Loading workspace…</p>
+        <div className="skeleton-line" style={{ width: '42%' }} />
+        <div className="skeleton-card" />
+        <div className="skeleton-card" />
+      </div>
+    );
+  }
 
   if (!account.workspaceEnabled) {
     return (
-      <p>
-        Private workspaces are not configured on this server. The public demo on the home page is
-        still available.
-      </p>
+      <section className="auth-shell" aria-labelledby="workspace-unavailable-heading">
+        <h2 id="workspace-unavailable-heading">Private workspaces unavailable</h2>
+        <p className={styles.muted}>
+          Private workspaces are not configured on this server. You can still run public claim
+          investigations on the home page.
+        </p>
+        <div className="auth-actions">
+          <a href="/#workspace" className="btn btn-primary">
+            Open public demo
+          </a>
+        </div>
+      </section>
     );
   }
 
   if (!account.signedIn) {
     return (
-      <div>
-        <p>
-          Sign in to run private investigations. Reports are visible only to you unless you share
-          them.
+      <section className="auth-shell" aria-labelledby="workspace-signin-heading">
+        <h2 id="workspace-signin-heading">Sign in to your private workspace</h2>
+        <p className={styles.muted}>
+          Keep saved investigations, multi-document comparisons, editorial reviews, and shareable
+          dossiers private to your account. Submitted text is sent to the same configured AI and
+          search providers as public runs.
         </p>
-        {account.providers.map((p) => (
-          <button key={p} type="button" className="btn" onClick={() => void signIn(p)}>
-            Sign in with {p === 'github' ? 'GitHub' : p === 'google' ? 'Google' : p}
-          </button>
-        ))}
-      </div>
+        <div className="auth-actions">
+          {account.providers.map((p) => (
+            <button
+              key={p}
+              type="button"
+              className="btn btn-primary"
+              onClick={() => void signIn(p)}
+            >
+              Continue with {p === 'github' ? 'GitHub' : p === 'google' ? 'Google' : p}
+            </button>
+          ))}
+          <a href="/#workspace" className="btn btn-secondary">
+            Try public demo
+          </a>
+        </div>
+      </section>
     );
   }
 
   if (!account.user?.allowed) {
     return (
-      <div>
-        <p>This account is not allowed to use the workspace.</p>
-        <button type="button" className="btn" onClick={() => void signOut()}>
-          Sign out
-        </button>
-      </div>
+      <section className="auth-shell" aria-labelledby="workspace-access-heading">
+        <h2 id="workspace-access-heading">Workspace access restricted</h2>
+        <p className={styles.muted}>This account is not permitted to access private workspace.</p>
+        <div className="auth-actions">
+          <button type="button" className="btn btn-secondary" onClick={() => void signOut()}>
+            Sign out
+          </button>
+          <a href="/#workspace" className="btn btn-primary">
+            Open public demo
+          </a>
+        </div>
+      </section>
     );
   }
 
@@ -340,15 +375,24 @@ export function WorkspaceClient() {
   return (
     <div>
       <div className={styles.workspaceHeaderRow}>
-        <p className={styles.muted}>
-          Signed in as <strong>{account.user.email ?? account.user.name}</strong>
-          {account.usage
-            ? ` · ${account.usage.attemptsLast24h} of ${account.usage.dailyAttemptLimit} daily attempts used`
-            : ''}
-          {activeCount > 0 ? ` · ${activeCount} investigation(s) active` : ''}
-        </p>
+        <div className="quota-strip">
+          <span className="quota-pill">
+            Account: <strong>{account.user.email ?? account.user.name}</strong>
+          </span>
+          {account.usage && (
+            <span className="quota-pill">
+              Daily allowance: <strong>{account.usage.attemptsLast24h}</strong> /{' '}
+              {account.usage.dailyAttemptLimit}
+            </span>
+          )}
+          {activeCount > 0 && (
+            <span className="quota-pill">
+              Active jobs: <strong>{activeCount}</strong>
+            </span>
+          )}
+        </div>
         <div className={styles.actionBar}>
-          <button type="button" className="btn" onClick={() => void signOut()}>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => void signOut()}>
             Sign out
           </button>
           <details>
@@ -358,7 +402,11 @@ export function WorkspaceClient() {
                 Private storage controls who can read a report. Your submitted text is sent to the
                 same AI and search providers as public runs.
               </p>
-              <button type="button" className="btn" onClick={() => void deleteAccount()}>
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                onClick={() => void deleteAccount()}
+              >
                 Delete account and all data
               </button>
             </div>
@@ -404,14 +452,14 @@ export function WorkspaceClient() {
                 <div className={styles.actionBar}>
                   <button
                     type="button"
-                    className="btn"
+                    className="btn btn-secondary btn-sm"
                     onClick={() => setInvestigateSubView('input')}
                   >
                     ← Back to Investigate
                   </button>
                   <button
                     type="button"
-                    className="btn"
+                    className="btn btn-ghost btn-sm"
                     onClick={() => {
                       setReport(null);
                       setInvestigateSubView('input');
@@ -423,7 +471,7 @@ export function WorkspaceClient() {
                 <div className={styles.actionBar}>
                   <button
                     type="button"
-                    className="btn"
+                    className="btn btn-secondary btn-sm"
                     disabled={busyJobId === report.investigationId}
                     onClick={() => void share(report.investigationId)}
                   >
@@ -450,7 +498,7 @@ export function WorkspaceClient() {
                   </span>
                   <button
                     type="button"
-                    className="btn"
+                    className="btn btn-primary btn-sm"
                     onClick={() => setInvestigateSubView('report')}
                   >
                     Resume open report →
@@ -463,7 +511,7 @@ export function WorkspaceClient() {
               <section aria-labelledby="investigations-history-heading">
                 <h2 id="investigations-history-heading">Processing &amp; recent investigations</h2>
                 {items.length === 0 && (
-                  <p className={styles.muted}>
+                  <p className="empty-state-box">
                     No investigations yet. Submit text, a URL, a PDF, or a screenshot above to
                     begin.
                   </p>
@@ -495,7 +543,7 @@ export function WorkspaceClient() {
                           {ACTIVE.has(item.state) && !item.cancelRequested && (
                             <button
                               type="button"
-                              className="btn"
+                              className="btn btn-secondary btn-sm"
                               disabled={isBusy}
                               onClick={() => void cancel(item.investigationId)}
                             >
@@ -506,14 +554,14 @@ export function WorkspaceClient() {
                             <>
                               <button
                                 type="button"
-                                className="btn"
+                                className="btn btn-primary btn-sm"
                                 onClick={() => void openReport(item.investigationId)}
                               >
                                 Open report
                               </button>
                               <button
                                 type="button"
-                                className="btn"
+                                className="btn btn-secondary btn-sm"
                                 disabled={isBusy}
                                 onClick={() => void share(item.investigationId)}
                               >
@@ -523,7 +571,7 @@ export function WorkspaceClient() {
                           )}
                           <button
                             type="button"
-                            className="btn"
+                            className="btn btn-secondary btn-sm"
                             disabled={isBusy}
                             onClick={() => void toggleSaved(item.investigationId, !!item.saved)}
                           >
@@ -531,7 +579,7 @@ export function WorkspaceClient() {
                           </button>
                           <button
                             type="button"
-                            className="btn"
+                            className="btn btn-danger btn-sm"
                             disabled={isBusy}
                             onClick={() => void remove(item.investigationId)}
                           >

@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { DeypthLogo } from './DeypthLogo';
+import { ThemeToggle } from './ThemeToggle';
 
 /** Landing sections, shared by the header and the footer. */
 export const SECTION_NAV = [
@@ -45,6 +46,7 @@ export function SiteHeader() {
         </nav>
 
         <div className="header-actions">
+          <ThemeToggle />
           <a href="/workspace" className="btn btn-header-cta">
             <span>Open Workspace</span>
             <span className="btn-arrow" aria-hidden="true">

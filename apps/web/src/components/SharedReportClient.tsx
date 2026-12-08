@@ -27,7 +27,36 @@ export function SharedReportClient() {
     })();
   }, []);
 
-  if (error) return <p role="alert">{error}</p>;
-  if (!report) return <p>Loading shared report…</p>;
-  return <ReportExperience response={report} onReset={() => window.location.assign('/')} />;
+  if (error) {
+    return (
+      <section className="auth-shell" role="alert" aria-labelledby="shared-error-heading">
+        <h2 id="shared-error-heading">Shared report unavailable</h2>
+        <p>{error}</p>
+        <div className="auth-actions">
+          <a href="/" className="btn btn-primary">
+            Return to Deypth
+          </a>
+        </div>
+      </section>
+    );
+  }
+  if (!report) {
+    return (
+      <div className="skeleton-stack" role="status" aria-live="polite">
+        <p className="muted">Loading shared report…</p>
+        <div className="skeleton-line" style={{ width: '40%' }} />
+        <div className="skeleton-card" />
+        <div className="skeleton-card" />
+      </div>
+    );
+  }
+  return (
+    <div>
+      <div className="empty-state-box" role="note" style={{ borderStyle: 'solid' }}>
+        Read-only shared snapshot. This report reflects preserved quotations and evaluation state at
+        the time it was generated.
+      </div>
+      <ReportExperience response={report} onReset={() => window.location.assign('/')} />
+    </div>
+  );
 }

@@ -209,7 +209,11 @@ export function CompareWorkspace({
         <section aria-label="Comparison report">
           <div className={styles.workspaceHeaderRow}>
             <h3>Comparison: {loaded.report.documents.map((d) => d.label).join(' / ')}</h3>
-            <button type="button" className="btn" onClick={() => setLoaded(null)}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setLoaded(null)}
+            >
               ← All comparisons &amp; new setup
             </button>
           </div>
@@ -246,10 +250,10 @@ export function CompareWorkspace({
                 />
                 {s.ingestion ? (
                   <p>
-                    {s.summary}{' '}
+                    <span className={styles.pill}>Ready</span> {s.summary}{' '}
                     <button
                       type="button"
-                      className="btn"
+                      className="btn btn-secondary btn-sm"
                       onClick={() => setSlot(s.key, { ingestion: null, summary: null })}
                     >
                       Replace
@@ -279,7 +283,7 @@ export function CompareWorkspace({
                 {slots.length > 2 && (
                   <button
                     type="button"
-                    className="btn"
+                    className="btn btn-danger btn-sm"
                     onClick={() => setSlots((prev) => prev.filter((x) => x.key !== s.key))}
                   >
                     Remove document {i + 1}
@@ -291,13 +295,13 @@ export function CompareWorkspace({
           {slots.length < (policy?.limits.maxDocuments ?? 4) && (
             <button
               type="button"
-              className="btn"
+              className="btn btn-secondary"
               onClick={() => setSlots((prev) => [...prev, newSlot(prev.length + 1)])}
             >
               Add a document
             </button>
           )}
-          <div className={styles.card} aria-label="Resource estimate">
+          <div className={styles.card} aria-label="Resource estimate" style={{ marginTop: '1rem' }}>
             <h3 className="section-title">Before you start</h3>
             <ul>
               <li>
@@ -321,14 +325,14 @@ export function CompareWorkspace({
             </ul>
             <button
               type="button"
-              className="btn"
+              className="btn btn-primary"
               disabled={!canSubmit || isSubmitting}
               onClick={() => void submit()}
             >
               {isSubmitting ? 'Queuing…' : 'Queue comparison'}
             </button>
             {!canSubmit && (
-              <p className={styles.muted}>
+              <p className={styles.muted} style={{ marginTop: '0.5rem' }}>
                 Add and confirm every document (two to four) to continue.
               </p>
             )}
@@ -336,7 +340,7 @@ export function CompareWorkspace({
 
           <h2>Processing &amp; recent comparisons</h2>
           {items.length === 0 && (
-            <p className={styles.muted}>
+            <p className="empty-state-box">
               No comparisons yet. Add two to four documents above to start.
             </p>
           )}
@@ -361,7 +365,7 @@ export function CompareWorkspace({
                     {ACTIVE.has(item.state) && !item.cancelRequested && (
                       <button
                         type="button"
-                        className="btn"
+                        className="btn btn-secondary btn-sm"
                         disabled={isBusy}
                         onClick={() => void act(item.comparisonId, '/cancel')}
                       >
@@ -371,7 +375,7 @@ export function CompareWorkspace({
                     {item.resultStatus && (
                       <button
                         type="button"
-                        className="btn"
+                        className="btn btn-primary btn-sm"
                         onClick={() => void open(item.comparisonId)}
                       >
                         Open comparison
@@ -382,7 +386,7 @@ export function CompareWorkspace({
                     ) && (
                       <button
                         type="button"
-                        className="btn"
+                        className="btn btn-secondary btn-sm"
                         disabled={isBusy}
                         onClick={() =>
                           void act(item.comparisonId, '/retry', 'POST', crypto.randomUUID())
@@ -393,7 +397,7 @@ export function CompareWorkspace({
                     )}
                     <button
                       type="button"
-                      className="btn"
+                      className="btn btn-secondary btn-sm"
                       disabled={isBusy}
                       onClick={() =>
                         void api(`/api/workspace/investigations/${item.comparisonId}/save`, {
@@ -405,7 +409,7 @@ export function CompareWorkspace({
                     </button>
                     <button
                       type="button"
-                      className="btn"
+                      className="btn btn-danger btn-sm"
                       disabled={isBusy}
                       onClick={() => {
                         if (

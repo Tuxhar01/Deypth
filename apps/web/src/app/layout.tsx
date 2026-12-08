@@ -1,11 +1,15 @@
+import React from 'react';
 import type { Metadata } from 'next';
 import './globals.css';
 import './midnight.css';
+import './editorial.css';
+
+const THEME_INIT_SCRIPT = `(()=>{try{var k='deypth_theme';var p=localStorage.getItem(k)||'system';var d=p==='dark'||(p!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches);var t=d?'dark':'light';document.documentElement.dataset.theme=t;document.documentElement.dataset.themePreference=p;document.documentElement.style.colorScheme=t;}catch(e){}})();`;
 
 export const metadata: Metadata = {
-  title: 'Deypth — Go beyond the surface.',
+  title: 'Deypth — Beyond what is said.',
   description:
-    'Investigate claims with source-backed evidence, verified quotations, and deeper context. See what the surface leaves out.',
+    'Evidence & Narrative Intelligence Platform. Investigate claims with verified quotations, framed context, and traceable evidence.',
   applicationName: 'Deypth',
   manifest: '/manifest.json',
   icons: {
@@ -18,17 +22,17 @@ export const metadata: Metadata = {
     apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
   },
   openGraph: {
-    title: 'Deypth — Go beyond the surface.',
+    title: 'Deypth — Beyond what is said.',
     description:
-      'Investigate claims with source-backed evidence, verified quotations, and deeper context. See what the surface leaves out.',
+      'Evidence & Narrative Intelligence Platform. Investigate claims with verified quotations, framed context, and traceable evidence.',
     siteName: 'Deypth',
     type: 'website',
   },
   twitter: {
     card: 'summary',
-    title: 'Deypth — Go beyond the surface.',
+    title: 'Deypth — Beyond what is said.',
     description:
-      'Investigate claims with source-backed evidence, verified quotations, and deeper context. See what the surface leaves out.',
+      'Evidence & Narrative Intelligence Platform. Investigate claims with verified quotations, framed context, and traceable evidence.',
   },
 };
 
@@ -38,7 +42,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body>{children}</body>
     </html>
   );

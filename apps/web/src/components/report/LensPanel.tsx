@@ -44,63 +44,69 @@ export function LensPanel({ lens, lensSource, sourceTitle, onOpenInTrace }: Prop
 
       <h3 className="section-title">Findings</h3>
       {established.length === 0 && (
-        <p className={styles.muted}>
+        <p className="empty-state-box">
           No established contextual finding within the investigated evidence.
         </p>
       )}
-      {established.map((f) => (
-        <article
-          key={f.id}
-          className={styles.card}
-          aria-label={`Lens finding: ${LENS_CATEGORY_LABEL[f.category]}`}
-        >
-          <p>
-            <span className={styles.pill}>{LENS_CATEGORY_LABEL[f.category]}</span>
-            <span className={styles.pill}>{EPISTEMIC_LABEL[f.epistemic]}</span>
-            <span className={styles.pill}>{f.basis.replace(/_/g, ' ').toLowerCase()}</span>
-          </p>
-          <p>{f.explanation}</p>
-          {f.missingContext && (
+      <div className="lens-grid">
+        {established.map((f) => (
+          <article
+            key={f.id}
+            className="lens-finding-card"
+            aria-label={`Lens finding: ${LENS_CATEGORY_LABEL[f.category]}`}
+          >
             <p>
-              <strong>Missing or qualifying context:</strong> {f.missingContext}
+              <span className={styles.pill}>{LENS_CATEGORY_LABEL[f.category]}</span>
+              <span className={styles.pill}>{EPISTEMIC_LABEL[f.epistemic]}</span>
+              <span className={styles.pill}>{f.basis.replace(/_/g, ' ').toLowerCase()}</span>
             </p>
-          )}
-          {f.materialityRationale && (
-            <p className={styles.muted}>Why it matters: {f.materialityRationale}</p>
-          )}
-          {f.evidence.map((e, i) => (
-            <blockquote key={`${f.id}-${i}`} className={styles.quote}>
-              “{e.quotation}”
-              <footer className={styles.muted}>
-                {sourceTitle(e.sourceId)} · verified verbatim in the preserved snapshot
-                (containment, not proof of support)
-              </footer>
-            </blockquote>
-          ))}
-          {f.clarification && (
-            <p>
-              <strong>Suggested clarification:</strong> {f.clarification}
-            </p>
-          )}
-          {f.uncertainty.map((u) => (
-            <p key={u.code} className={styles.muted}>
-              {u.message}
-            </p>
-          ))}
-          {onOpenInTrace && (
-            <button type="button" className="btn" onClick={() => onOpenInTrace(f.id)}>
-              Open in Trace
-            </button>
-          )}
-        </article>
-      ))}
+            <p>{f.explanation}</p>
+            {f.missingContext && (
+              <p>
+                <strong>Missing or qualifying context:</strong> {f.missingContext}
+              </p>
+            )}
+            {f.materialityRationale && (
+              <p className={styles.muted}>Why it matters: {f.materialityRationale}</p>
+            )}
+            {f.evidence.map((e, i) => (
+              <blockquote key={`${f.id}-${i}`} className={styles.quote}>
+                “{e.quotation}”
+                <footer className={styles.muted}>
+                  {sourceTitle(e.sourceId)} · verified verbatim in the preserved snapshot
+                  (containment, not proof of support)
+                </footer>
+              </blockquote>
+            ))}
+            {f.clarification && (
+              <p>
+                <strong>Suggested clarification:</strong> {f.clarification}
+              </p>
+            )}
+            {f.uncertainty.map((u) => (
+              <p key={u.code} className={styles.muted}>
+                {u.message}
+              </p>
+            ))}
+            {onOpenInTrace && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => onOpenInTrace(f.id)}
+              >
+                Open in Trace
+              </button>
+            )}
+          </article>
+        ))}
+      </div>
 
       <h3 className="section-title">Unresolved questions</h3>
       <p className={styles.muted}>Questions are prompts for the reader. They are not findings.</p>
-      {questions.length === 0 && <p className={styles.muted}>None.</p>}
-      <ul>
+      {questions.length === 0 && <p className="empty-state-box">None.</p>}
+      <ul className="lens-grid" style={{ paddingLeft: 0 }}>
         {questions.map((f) => (
-          <li key={f.id}>
+          <li key={f.id} className="lens-question-card">
             <span className={styles.pill}>{LENS_CATEGORY_LABEL[f.category]}</span>
             <span className={styles.pill}>{EPISTEMIC_LABEL[f.epistemic]}</span> {f.explanation}
             {f.evidence[0] && (
@@ -111,27 +117,31 @@ export function LensPanel({ lens, lensSource, sourceTitle, onOpenInTrace }: Prop
       </ul>
 
       <h3 className="section-title">What Lens checks</h3>
-      <dl aria-label="Lens category support" data-testid="lens-capabilities">
+      <dl
+        className="lens-capabilities-grid"
+        aria-label="Lens category support"
+        data-testid="lens-capabilities"
+      >
         {lensCapabilityGroups(lens).map((g) =>
           g.categories.length === 0 ? null : (
-            <React.Fragment key={g.key}>
+            <div key={g.key} className="lens-cap-box">
               <dt>{g.heading}</dt>
               <dd className={g.key === 'establishable' ? undefined : styles.muted}>
                 {g.categories.join('; ')}
               </dd>
-            </React.Fragment>
+            </div>
           ),
         )}
       </dl>
 
       <h3 className="section-title">Numerical reading</h3>
       {lens.computations.length === 0 && lens.quantities.length === 0 && (
-        <p className={styles.muted}>No figures were found in the submitted text.</p>
+        <p className="empty-state-box">No figures were found in the submitted text.</p>
       )}
       {lens.computations.length > 0 && (
-        <ul>
+        <ul className="lens-grid" style={{ paddingLeft: 0 }}>
           {lens.computations.map((c) => (
-            <li key={c.id}>
+            <li key={c.id} className="lens-calc-card">
               <strong>{c.method.replace(/_/g, ' ').toLowerCase()}:</strong> {c.explanation}{' '}
               <span className={styles.muted}>
                 Inputs: {c.inputs.map((i) => i.text).join(', ')} (from the submitted text). Assumes:{' '}

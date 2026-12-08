@@ -43,7 +43,7 @@ export function DeypthLogo({
       {variant !== 'symbol' && (
         <div className="deypth-text-group">
           <span className="deypth-wordmark">Deypth</span>
-          {showTagline && <span className="deypth-tagline">Go beyond the surface.</span>}
+          {showTagline && <span className="deypth-tagline">Beyond what is said.</span>}
         </div>
       )}
     </div>

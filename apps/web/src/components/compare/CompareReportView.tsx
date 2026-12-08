@@ -155,7 +155,11 @@ export function CompareReportView({
           <div>
             <p role="status">{report.summary}</p>
             <p>
-              <button type="button" className="btn" onClick={() => void copy()}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => void copy()}
+              >
                 Copy comparison
               </button>
             </p>
@@ -263,7 +267,7 @@ export function CompareReportView({
                         {cell.relationshipIds.length > 0 && cell.status !== 'ASSERTED' && (
                           <button
                             type="button"
-                            className="btn"
+                            className="btn btn-secondary btn-sm"
                             onClick={() => {
                               setSelected(cell.relationshipIds[0]!);
                               setTab('disagreements');
@@ -407,20 +411,24 @@ export function CompareReportView({
                         investigation.{' '}
                         <button
                           type="button"
-                          className="btn"
+                          className="btn btn-primary btn-sm"
                           disabled={isVerifying}
                           onClick={() => void verify(active.claimIds)}
                         >
                           {isVerifying ? 'Queuing…' : 'Start verification'}
                         </button>{' '}
-                        <button type="button" className="btn" onClick={() => setConfirming(null)}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => setConfirming(null)}
+                        >
                           Cancel
                         </button>
                       </p>
                     ) : (
                       <button
                         type="button"
-                        className="btn"
+                        className="btn btn-secondary btn-sm"
                         onClick={() => setConfirming([...active.claimIds])}
                       >
                         Verify externally…

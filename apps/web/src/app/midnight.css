@@ -5,51 +5,46 @@
    ========================================================================== */
 
 body {
-  background:
-    radial-gradient(1200px 700px at 78% -10%, rgba(56, 189, 248, 0.09), transparent 60%),
-    radial-gradient(900px 600px at -10% 20%, rgba(14, 116, 144, 0.1), transparent 60%), var(--mi-bg);
-  color: var(--mi-text);
+  background: var(--bg-primary);
+  color: var(--text-primary);
 }
 
 ::selection {
-  background: rgba(56, 189, 248, 0.3);
-  color: var(--mi-text);
+  background: var(--accent-primary-soft);
+  color: var(--text-primary);
 }
 
-/* Brand: the existing mark, recoloured toward the cyan identity without changing its shape. */
+/* Brand: preserve existing mark without cyan tinting. */
 .deypth-symbol-img {
-  filter: hue-rotate(-62deg) saturate(1.08) brightness(1.06);
+  filter: none;
 }
 
 /* Buttons ---------------------------------------------------------------- */
 .mi-site .btn-hero-primary,
 .mi-site .btn-header-cta {
-  background: linear-gradient(180deg, #4cc6fa, #22a8e6);
-  color: #04121f;
-  border: 1px solid rgba(125, 211, 252, 0.6);
-  box-shadow:
-    0 0 0 1px rgba(56, 189, 248, 0.12),
-    0 8px 28px -10px rgba(56, 189, 248, 0.55);
-  font-weight: 650;
+  background: var(--accent-primary);
+  color: var(--accent-primary-ink);
+  border: 1px solid var(--accent-primary);
+  box-shadow: var(--shadow-sm);
+  font-weight: 600;
   transition:
     transform 0.2s var(--mi-ease),
+    background-color 0.2s var(--mi-ease),
     box-shadow 0.2s var(--mi-ease);
 }
 .mi-site .btn-hero-primary:hover,
 .mi-site .btn-header-cta:hover {
   transform: translateY(-1px);
-  box-shadow:
-    0 0 0 1px rgba(56, 189, 248, 0.2),
-    0 12px 32px -10px rgba(56, 189, 248, 0.7);
+  background: var(--accent-primary-hover);
+  box-shadow: var(--shadow-md);
 }
 .mi-site .btn-hero-secondary {
-  background: var(--mi-glass);
-  border: 1px solid var(--mi-line);
-  color: var(--mi-text);
-  backdrop-filter: blur(10px);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-medium);
+  color: var(--text-primary);
 }
 .mi-site .btn-hero-secondary:hover {
-  border-color: rgba(56, 189, 248, 0.45);
+  border-color: var(--accent-primary);
 }
 
 /* Hero ------------------------------------------------------------------- */
@@ -750,12 +745,13 @@ body {
 /* Landing workspace section and footer ------------------------------------------ */
 .mi-site .workspace-section {
   margin-top: clamp(3rem, 7vw, 6rem);
-  border-radius: 24px;
-  border: 1px solid var(--mi-line);
-  background: linear-gradient(180deg, rgba(16, 28, 44, 0.7), rgba(7, 13, 23, 0.6));
+  border-radius: 16px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
 }
 .mi-site .workspace-subtitle a {
-  color: var(--mi-accent);
+  color: var(--accent-primary);
   text-decoration: underline;
 }
 .footer-meta-right {
@@ -770,23 +766,27 @@ body {
   flex-wrap: wrap;
 }
 .mi-app-nav .nav-link[aria-current='page'] {
-  color: var(--mi-accent);
+  color: var(--accent-primary);
 }
 .mi-app-title {
-  font-size: clamp(1.6rem, 3vw, 2.2rem);
-  letter-spacing: -0.02em;
+  font-family: var(--font-serif);
+  font-size: clamp(1.65rem, 3vw, 2.25rem);
+  letter-spacing: -0.025em;
   margin: 0.5rem 0 1rem;
+  color: var(--text-primary);
 }
 .mi-app main {
   line-height: 1.6;
 }
 .mi-app h2 {
+  font-family: var(--font-serif);
   font-size: 1.35rem;
-  margin: 1.5rem 0 0.75rem;
-  color: var(--mi-text);
+  margin: 1.25rem 0 0.65rem;
+  color: var(--text-primary);
 }
 .mi-app h3 {
-  color: var(--mi-text);
+  font-family: var(--font-serif);
+  color: var(--text-primary);
 }
 .mi-app p,
 .mi-app li {
@@ -799,42 +799,57 @@ body {
   margin: 0.75rem 0 1rem;
 }
 .mi-app [role='tab'] {
-  border: 1px solid var(--mi-line);
-  background: var(--mi-glass);
-  color: var(--mi-text-2);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
   border-radius: 999px;
-  padding: 0.4rem 0.95rem;
+  padding: 0.42rem 0.95rem;
+  font-weight: 500;
+  transition:
+    background-color 0.16s var(--mi-ease),
+    color 0.16s var(--mi-ease),
+    border-color 0.16s var(--mi-ease);
+}
+.mi-app [role='tab']:hover {
+  color: var(--text-primary);
+  border-color: var(--border-highlight);
 }
 .mi-app [role='tab'][aria-selected='true'] {
-  color: #04121f;
-  background: var(--mi-accent);
-  border-color: var(--mi-accent);
+  color: var(--accent-primary-ink);
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
 }
 .mi-app input,
 .mi-app select,
 .mi-app textarea {
   background: var(--bg-input);
-  color: var(--mi-text);
+  color: var(--text-primary);
   border: 1px solid var(--border-medium);
-  border-radius: 10px;
-  padding: 0.4rem 0.6rem;
+  border-radius: 8px;
+  padding: 0.5rem 0.7rem;
   max-width: 100%;
+  font: inherit;
 }
 .mi-app input:focus-visible,
 .mi-app select:focus-visible,
 .mi-app textarea:focus-visible {
-  border-color: var(--mi-accent);
+  border-color: var(--accent-primary);
+  outline: 2px solid var(--accent-primary-soft);
+  outline-offset: 1px;
 }
 .mi-app mark {
-  background: rgba(52, 211, 153, 0.18);
-  color: inherit;
+  background: var(--status-amber-bg);
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--accent-secondary);
+  padding: 0 0.15rem;
+  border-radius: 2px;
 }
 .mi-app [role='status'] {
-  color: var(--mi-text);
+  color: var(--text-primary);
 }
 .mi-app [role='alert'] {
-  border-left: 3px solid var(--status-amber-bright);
-  padding-left: 0.75rem;
+  border-left: 3px solid var(--accent-secondary);
+  padding-left: 0.85rem;
 }
 
 /* Responsive and reduced motion ----------------------------------------------------- */

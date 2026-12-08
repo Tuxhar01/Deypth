@@ -178,7 +178,11 @@ export function ChallengePanel({
           ))}
         </fieldset>
         {policy && (
-          <p className={styles.muted} role="note">
+          <p
+            className="discovery-box"
+            role="note"
+            style={{ marginTop: 0, marginBottom: '0.85rem' }}
+          >
             Cost before you start: one attempt from your daily allowance ({policy.dailyAttemptsUsed}{' '}
             of {policy.dailyAttemptLimit} used; a retry after a failure can use up to{' '}
             {policy.attemptsPerChallenge.max}). At most {policy.limits.maxQueries} searches in{' '}
@@ -189,7 +193,7 @@ export function ChallengePanel({
         )}
         <button
           type="button"
-          className="btn"
+          className="btn btn-primary"
           onClick={() => void start()}
           disabled={!claimId || exhausted || isStarting}
         >
@@ -200,7 +204,7 @@ export function ChallengePanel({
       </section>
 
       <h3 className="section-title">Challenges of this investigation</h3>
-      {challenges.length === 0 && <p className={styles.muted}>No Challenge has been run.</p>}
+      {challenges.length === 0 && <p className="empty-state-box">No Challenge has been run.</p>}
       <ul className={styles.list}>
         {challenges.map((c) => (
           <li key={c.challengeId} className={styles.card}>
@@ -228,17 +232,29 @@ export function ChallengePanel({
             </p>
             {c.summary && <p>{c.summary}</p>}
             {ACTIVE.has(c.state) && (
-              <button type="button" className="btn" onClick={() => void cancel(c.challengeId)}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => void cancel(c.challengeId)}
+              >
                 Cancel
               </button>
             )}
             {c.outcome && !c.integrityFailure && (
-              <button type="button" className="btn" onClick={() => void view(c.challengeId)}>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => void view(c.challengeId)}
+              >
                 View result
               </button>
             )}
             {c.outcome && onOpenInTrace && (
-              <button type="button" className="btn" onClick={() => onOpenInTrace(c.challengeId)}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => onOpenInTrace(c.challengeId)}
+              >
                 Open in Trace
               </button>
             )}
@@ -345,21 +361,23 @@ export function ChallengeResultView({
         request(s), {result.resources.fetches} fetch(es).{' '}
         {result.uncertainty.map((u) => u.message).join(' ')}
       </p>
-      <button
-        type="button"
-        className="btn"
-        onClick={() => {
-          void navigator.clipboard
-            ?.writeText(challengeLines(result).join('\n'))
-            .then(() => setCopied(true))
-            .catch(() => undefined);
-        }}
-      >
-        {copied ? 'Copied' : 'Copy Challenge result'}
-      </button>{' '}
-      <button type="button" className="btn" onClick={onClose}>
-        Close
-      </button>
+      <div className={styles.actionBar}>
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          onClick={() => {
+            void navigator.clipboard
+              ?.writeText(challengeLines(result).join('\n'))
+              .then(() => setCopied(true))
+              .catch(() => undefined);
+          }}
+        >
+          {copied ? 'Copied' : 'Copy Challenge result'}
+        </button>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>
+          Close
+        </button>
+      </div>
     </section>
   );
 }

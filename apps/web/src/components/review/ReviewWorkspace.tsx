@@ -342,7 +342,9 @@ export function ReviewWorkspace({
 
           <h3 className="section-title">Processing &amp; recent reviews</h3>
           {items.length === 0 && (
-            <p className={styles.muted}>No reviews yet. Submit a draft above to triage claims.</p>
+            <p className="empty-state-box">
+              No reviews yet. Submit a draft above to triage claims.
+            </p>
           )}
           <ul className={styles.list}>
             {items.map((i) => (
@@ -350,13 +352,17 @@ export function ReviewWorkspace({
                 <strong>{humanizeWorkspaceJob(i.state, i.resultStatus, 'REVIEW')}</strong> ·{' '}
                 {new Date(i.createdAt).toLocaleString()}
                 <div className={styles.actionBar}>
-                  <button type="button" className="btn" onClick={() => void open(i.reviewId)}>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => void open(i.reviewId)}
+                  >
                     Open
                   </button>
                   {ACTIVE.has(i.state) && (
                     <button
                       type="button"
-                      className="btn"
+                      className="btn btn-secondary btn-sm"
                       disabled={busyAction === i.reviewId}
                       onClick={() => void act(i.reviewId, '/cancel', 'POST')}
                     >
@@ -365,7 +371,7 @@ export function ReviewWorkspace({
                   )}
                   <button
                     type="button"
-                    className="btn"
+                    className="btn btn-danger btn-sm"
                     disabled={busyAction === i.reviewId}
                     onClick={() => void act(i.reviewId, '', 'DELETE')}
                   >
@@ -380,7 +386,11 @@ export function ReviewWorkspace({
         <div className={styles.card}>
           <div className={styles.workspaceHeaderRow}>
             <strong>{humanizeWorkspaceJob(loaded.status.state, null, 'REVIEW')}</strong>
-            <button type="button" className="btn" onClick={() => setLoaded(null)}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setLoaded(null)}
+            >
               ← All reviews &amp; new draft
             </button>
           </div>
@@ -390,7 +400,7 @@ export function ReviewWorkspace({
           {ACTIVE.has(loaded.status.state) && (
             <button
               type="button"
-              className="btn"
+              className="btn btn-secondary btn-sm"
               disabled={busyAction === loaded.reviewId}
               onClick={() => void act(loaded.reviewId, '/cancel', 'POST')}
             >
@@ -402,13 +412,32 @@ export function ReviewWorkspace({
         report &&
         view && (
           <div>
+            <ol className="step-flow" aria-label="Editorial review stages">
+              <li className="step-pill step-pill-active">1. Draft triaged</li>
+              <li
+                className={`step-pill ${!frozen || view.counts.checked === 0 ? 'step-pill-active' : ''}`}
+              >
+                2. Select claims &amp; verify
+              </li>
+              <li className={`step-pill ${view.counts.checked > 0 ? 'step-pill-active' : ''}`}>
+                3. Editorial recommendations ({pending.length} open)
+              </li>
+            </ol>
             <div className={styles.workspaceHeaderRow}>
               <h3 className="section-title">Draft overview and coverage</h3>
               <div className={styles.actionBar}>
-                <button type="button" className="btn" onClick={() => void copy()}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => void copy()}
+                >
                   Copy review summary
                 </button>
-                <button type="button" className="btn" onClick={() => setLoaded(null)}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setLoaded(null)}
+                >
                   ← All reviews &amp; new draft
                 </button>
               </div>
@@ -477,7 +506,7 @@ export function ReviewWorkspace({
                 {checks} daily attempt(s).{' '}
                 <button
                   type="button"
-                  className="btn"
+                  className="btn btn-secondary btn-sm"
                   disabled={busyAction === 'selection'}
                   onClick={() => void saveSelection(selected)}
                 >
@@ -490,20 +519,24 @@ export function ReviewWorkspace({
                     investigation. Checks beyond your active-job or daily limit are not queued.{' '}
                     <button
                       type="button"
-                      className="btn"
+                      className="btn btn-primary btn-sm"
                       disabled={isQueueing}
                       onClick={() => void saveSelection(selected).then(() => queueChecks(false))}
                     >
                       {isQueueing ? 'Queuing…' : 'Queue checks'}
                     </button>{' '}
-                    <button type="button" className="btn" onClick={() => setConfirming(false)}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => setConfirming(false)}
+                    >
                       Cancel
                     </button>
                   </span>
                 ) : (
                   <button
                     type="button"
-                    className="btn"
+                    className="btn btn-primary btn-sm"
                     disabled={selected.size === 0 || selected.size > max || isQueueing}
                     onClick={() => setConfirming(true)}
                   >
@@ -529,7 +562,7 @@ export function ReviewWorkspace({
                         {notQueuedCount} selected claim(s) have not been queued yet.{' '}
                         <button
                           type="button"
-                          className="btn"
+                          className="btn btn-primary btn-sm"
                           disabled={isQueueing}
                           onClick={() => void queueChecks(false)}
                         >
@@ -543,7 +576,7 @@ export function ReviewWorkspace({
                         another check.{' '}
                         <button
                           type="button"
-                          className="btn"
+                          className="btn btn-copper btn-sm"
                           disabled={isQueueing}
                           onClick={() => void queueChecks(true)}
                         >
