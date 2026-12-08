@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import type { ChallengeLimits, ChallengeResult } from '@ghostwriter/core';
+import type { ChallengeLimits, ChallengeResult, SourceTrustTier } from '@ghostwriter/core';
 import type { FrontendClaimResult } from '../../lib/api-types';
 import { CHALLENGE_OUTCOME_LABEL, RELATION_LABEL, challengeLines } from '../../lib/analysis-format';
+import { SOURCE_TRUST_TIER_META, humanizeEnumCode } from '../../lib/status-labels';
 import styles from './report.module.css';
 
 export interface ChallengeSummary {
@@ -72,7 +73,9 @@ export function ChallengePanel({
   const [mode, setMode] = useState('COUNTEREVIDENCE');
   const [message, setMessage] = useState<string | null>(null);
   const [open, setOpen] = useState<ChallengeResult | null>(null);
+  const [isStarting, setIsStarting] = useState(false);
   const keyRef = useRef<string | null>(null);
+  const startingRef = useRef(false);
 
   useEffect(() => {
     if (initialClaimId) setClaimId(initialClaimId);
@@ -86,21 +89,28 @@ export function ChallengePanel({
   }, [anyActive, onChanged]);
 
   const start = useCallback(async () => {
-    if (!investigationId || !claimId) return;
+    if (!investigationId || !claimId || startingRef.current) return;
+    startingRef.current = true;
+    setIsStarting(true);
     keyRef.current ??= crypto.randomUUID();
-    const res = await fetch(`/api/workspace/investigations/${investigationId}/challenges`, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': keyRef.current },
-      body: JSON.stringify({ claimId, mode, target: 'CLAIM' }),
-    });
-    const body = (await res.json().catch(() => null)) as { message?: string } | null;
-    if (res.status === 202 || res.status === 200) {
-      keyRef.current = null;
-      setMessage('Challenge queued. The original result will not change.');
-      onChanged();
-    } else {
-      setMessage(body?.message ?? 'The Challenge could not be started.');
+    try {
+      const res = await fetch(`/api/workspace/investigations/${investigationId}/challenges`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': keyRef.current },
+        body: JSON.stringify({ claimId, mode, target: 'CLAIM' }),
+      });
+      const body = (await res.json().catch(() => null)) as { message?: string } | null;
+      if (res.status === 202 || res.status === 200) {
+        keyRef.current = null;
+        setMessage('Challenge queued. The original result will not change.');
+        onChanged();
+      } else {
+        setMessage(body?.message ?? 'The Challenge could not be started.');
+      }
+    } finally {
+      startingRef.current = false;
+      setIsStarting(false);
     }
   }, [investigationId, claimId, mode, onChanged]);
 
@@ -148,7 +158,7 @@ export function ChallengePanel({
         >
           {claims.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.claimText.slice(0, 140)} ({c.factualStatus})
+              {c.claimText.slice(0, 140)} ({humanizeEnumCode(c.factualStatus)})
             </option>
           ))}
         </select>
@@ -181,9 +191,9 @@ export function ChallengePanel({
           type="button"
           className="btn"
           onClick={() => void start()}
-          disabled={!claimId || exhausted}
+          disabled={!claimId || exhausted || isStarting}
         >
-          Start Challenge
+          {isStarting ? 'Queuing…' : 'Start Challenge'}
         </button>
         {exhausted && <p className={styles.muted}>Your daily allowance is used up.</p>}
         {message && <p role="status">{message}</p>}
@@ -256,13 +266,15 @@ export function ChallengeResultView({
       </h3>
       <p>{result.summary}</p>
       <p>
-        Original assessment (unchanged): <strong>{result.originalAssessment.factualStatus}</strong>.
-        Evidence policy over the original and new evidence:{' '}
-        <strong>{result.combinedPolicyOutcome}</strong>.
+        Original assessment (unchanged):{' '}
+        <strong>{humanizeEnumCode(result.originalAssessment.factualStatus)}</strong>. Evidence
+        policy over the original and new evidence:{' '}
+        <strong>{humanizeEnumCode(result.combinedPolicyOutcome)}</strong>.
       </p>
       {result.proposedAssessment && (
         <p role="note">
-          <strong>Proposed assessment:</strong> {result.proposedAssessment.factualStatus}.{' '}
+          <strong>Proposed assessment:</strong>{' '}
+          {humanizeEnumCode(result.proposedAssessment.factualStatus)}.{' '}
           {result.proposedAssessment.basis}
         </p>
       )}
@@ -270,7 +282,11 @@ export function ChallengeResultView({
       <ul>
         {result.sources.map((s) => (
           <li key={s.sourceId}>
-            {s.title} <span className={styles.pill}>{s.trustTier}</span>
+            {s.title}{' '}
+            <span className={styles.pill}>
+              {SOURCE_TRUST_TIER_META[s.trustTier as SourceTrustTier]?.label ??
+                humanizeEnumCode(s.trustTier)}
+            </span>
             <span className={styles.pill}>{s.eligible ? 'eligible' : 'not eligible'}</span>
             <span className={styles.pill}>
               {s.origin === 'PARENT_INVESTIGATION' ? 'reused' : 'new'}

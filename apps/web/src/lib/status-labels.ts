@@ -375,3 +375,59 @@ export const STATEMENT_FRAMING_OUTCOME_META: Record<
     description: 'Framing assessment could not be deterministically verified.',
   },
 };
+
+export const PERSISTENCE_STATUS_LABEL: Record<string, string> = {
+  PERSISTED: 'Saved in private workspace',
+  TRANSIENT_NON_PERSISTED: 'Temporary session (not saved)',
+  PERSISTENCE_FAILED: 'Save failed (temporary session)',
+};
+
+export function humanizeEnumCode(code: string | null | undefined): string {
+  if (!code) return 'Not recorded';
+  const framing = FRAMING_STATUS_META[code as FramingStatus];
+  if (framing) return framing.label;
+  const factual = FACTUAL_STATUS_META[code as FactualStatus];
+  if (factual) return factual.label;
+  const outcome = STATEMENT_FRAMING_OUTCOME_META[code];
+  if (outcome) return outcome.label;
+  return code
+    .toLowerCase()
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+/**
+ * Translates durable workspace job execution states and module result statuses into plain,
+ * non-misleading language (e.g. Review triage finishing never reads as "Completed" verification).
+ */
+export function humanizeWorkspaceJob(
+  state: string,
+  resultStatus: string | null | undefined,
+  module: 'INVESTIGATION' | 'COMPARE' | 'REVIEW',
+): string {
+  if (state === 'QUEUED') return 'Queued';
+  if (state === 'RUNNING') return module === 'REVIEW' ? 'Triaging draft…' : 'Running…';
+  if (state === 'CANCELLED') return 'Cancelled';
+  if (state === 'INTERRUPTED') return 'Interrupted before finishing';
+  if (state === 'FAILED') return 'Failed';
+  if (state === 'PARTIAL_FAILURE') {
+    return module === 'REVIEW' ? 'Partial triage result' : 'Finished with partial errors';
+  }
+  if (state === 'COMPLETED') {
+    if (module === 'REVIEW') {
+      return resultStatus === 'PARTIAL'
+        ? 'Partial triage (select claims to check)'
+        : 'Triage ready (select claims to check)';
+    }
+    if (module === 'COMPARE') {
+      return resultStatus === 'PARTIAL'
+        ? 'Comparison finished (partial coverage)'
+        : 'Comparison ready';
+    }
+    if (resultStatus === 'EVALUATION_INCOMPLETE') return 'Finished · Evaluation incomplete';
+    if (resultStatus === 'INSUFFICIENT_EVIDENCE') return 'Finished · Insufficient evidence';
+    if (resultStatus === 'PARTIAL_FAILURE') return 'Finished · Partial result';
+    return 'Finished';
+  }
+  return humanizeEnumCode(state);
+}

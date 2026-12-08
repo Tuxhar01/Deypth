@@ -104,8 +104,10 @@ export function IngestionPanel({
   const [confirmed, setConfirmed] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const draftKey = useRef<string | null>(null);
+  const submittingRef = useRef(false);
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
@@ -266,36 +268,56 @@ export function IngestionPanel({
 
   const submitText = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!text.trim()) return;
+    if (!text.trim() || submittingRef.current) return;
+    submittingRef.current = true;
+    setIsSubmitting(true);
+    setError(null);
     draftKey.current ??= crypto.randomUUID();
-    const res = await submit({ text }, draftKey.current);
-    if (res.ok) {
-      setText('');
-      draftKey.current = null;
-    } else setError(res.message ?? 'The investigation could not be queued.');
+    try {
+      const res = await submit({ text }, draftKey.current);
+      if (res.ok) {
+        setText('');
+        draftKey.current = null;
+      } else {
+        setError(res.message ?? 'The investigation could not be queued.');
+      }
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
+    }
   };
 
   const submitDocument = async () => {
-    if (!doc || !confirmed) return;
+    if (!doc || !confirmed || submittingRef.current) return;
     const blockIds = doc.blocks.filter((b) => selected.has(b.id)).map((b) => b.id);
     if (blockIds.length === 0) return;
+    submittingRef.current = true;
+    setIsSubmitting(true);
+    setError(null);
     draftKey.current ??= crypto.randomUUID();
     const confirmedDoc = confirmDocument(doc);
-    const res = await submit(
-      {
-        ingestion: {
-          kind: doc.kind,
-          document: confirmedDoc,
-          ...(doc.kind === 'URL' && attestation ? { attestation } : {}),
-          selection: { blockIds },
+    try {
+      const res = await submit(
+        {
+          ingestion: {
+            kind: doc.kind,
+            document: confirmedDoc,
+            ...(doc.kind === 'URL' && attestation ? { attestation } : {}),
+            selection: { blockIds },
+          },
         },
-      },
-      draftKey.current,
-    );
-    if (res.ok) {
-      reset();
-      setFile(null);
-    } else setError(res.message ?? 'The investigation could not be queued.');
+        draftKey.current,
+      );
+      if (res.ok) {
+        reset();
+        setFile(null);
+      } else {
+        setError(res.message ?? 'The investigation could not be queued.');
+      }
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
+    }
   };
 
   const onPaste = (e: React.ClipboardEvent) => {
@@ -359,8 +381,8 @@ export function IngestionPanel({
               {text.length.toLocaleString()} / {MAX_SCOPE.toLocaleString()} characters. You can also
               paste a screenshot here.
             </p>
-            <button type="submit" className="btn" disabled={!text.trim()}>
-              {submitLabel}
+            <button type="submit" className="btn" disabled={!text.trim() || isSubmitting}>
+              {isSubmitting ? 'Queuing…' : submitLabel}
             </button>
           </form>
         )}
@@ -607,10 +629,10 @@ export function IngestionPanel({
           <button
             type="button"
             className="btn"
-            disabled={!confirmed || selected.size === 0 || overLimit}
+            disabled={!confirmed || selected.size === 0 || overLimit || isSubmitting}
             onClick={() => void submitDocument()}
           >
-            {submitLabel}
+            {isSubmitting ? 'Queuing…' : submitLabel}
           </button>{' '}
           <button type="button" className="btn" onClick={reset}>
             Discard

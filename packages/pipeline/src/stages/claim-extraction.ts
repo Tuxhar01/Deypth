@@ -22,10 +22,18 @@ interface ExtractionResponse {
   claims: ExtractedClaimItem[];
 }
 
+export interface ClaimExtractionRuntimeOptions {
+  /** Byte/char ranges excluded from verbatim quote binding (e.g. inline draft-context suffixes). */
+  excludeContextRanges?: Array<[number, number]>;
+}
+
 export class ClaimExtractionStage implements IClaimExtractor {
   constructor(private llmProvider: ILLMProvider) {}
 
-  async executeStage(input: ClaimExtractionInput): Promise<ClaimExtractionOutput> {
+  async executeStage(
+    input: ClaimExtractionInput,
+    runtimeOptions?: ClaimExtractionRuntimeOptions,
+  ): Promise<ClaimExtractionOutput> {
     const prompt = `You are a forensic claims extraction analyst for an investigation platform.
 Your task is to extract atomic, verifiable factual claims from the text below.
 Rules:
@@ -78,14 +86,18 @@ ${fenceUntrusted('INPUT_TEXT', input.rawContent)}`;
 
     const now = new Date().toISOString();
     const usedRanges: Array<[number, number]> = [];
+    const excludedRanges = runtimeOptions?.excludeContextRanges ?? [];
+    const isExcluded = (m: { startOffset: number; endOffset: number }) =>
+      excludedRanges.some(([s, e]) => m.startOffset >= s && m.endOffset <= e);
     const pickUnused = (
       matches: Array<{ startOffset: number; endOffset: number }>,
     ): { startOffset: number; endOffset: number } | undefined => {
-      if (matches.length === 0) return undefined;
-      const unused = matches.find(
+      const allowed = matches.filter((m) => !isExcluded(m));
+      if (allowed.length === 0) return undefined;
+      const unused = allowed.find(
         (m) => !usedRanges.some(([s, e]) => m.startOffset < e && m.endOffset > s),
       );
-      return unused ?? matches[0];
+      return unused ?? allowed[0];
     };
     const locateText = (needle: string): { startOffset: number; endOffset: number } | undefined => {
       const exactMatches = findAllExactOccurrences(input.rawContent, needle);

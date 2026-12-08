@@ -1,9 +1,11 @@
 'use client';
 
-import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { InvestigationResponse } from '../lib/api-types';
+import { humanizeWorkspaceJob } from '../lib/status-labels';
 import { IngestionPanel, type IngestionSubmitResult } from './IngestionPanel';
 import { ReportExperience } from './report/ReportExperience';
+import styles from './report/report.module.css';
 
 const CompareWorkspace = React.lazy(() =>
   import('./compare/CompareWorkspace').then((m) => ({ default: m.CompareWorkspace })),
@@ -54,15 +56,21 @@ interface JobItem {
 
 const ACTIVE = new Set(['QUEUED', 'RUNNING']);
 
-const STATE_LABEL: Record<string, string> = {
-  QUEUED: 'Queued',
-  RUNNING: 'Running',
-  COMPLETED: 'Completed',
-  PARTIAL_FAILURE: 'Partial result',
-  FAILED: 'Failed',
-  CANCELLED: 'Cancelled',
-  INTERRUPTED: 'Interrupted',
-};
+type WorkspaceMode = 'investigate' | 'compare' | 'review' | 'library';
+const MODES: Array<{ id: WorkspaceMode; label: string }> = [
+  { id: 'investigate', label: 'Investigate' },
+  { id: 'compare', label: 'Compare' },
+  { id: 'review', label: 'Review' },
+  { id: 'library', label: 'Library' },
+];
+
+function readModeFromLocation(): WorkspaceMode {
+  if (typeof window === 'undefined') return 'investigate';
+  const m = new URLSearchParams(window.location.search).get('mode');
+  return m === 'compare' || m === 'review' || m === 'library' || m === 'investigate'
+    ? m
+    : 'investigate';
+}
 
 async function api<T>(path: string, init?: RequestInit): Promise<{ status: number; body: T }> {
   const res = await fetch(path, { credentials: 'same-origin', ...init });
@@ -86,10 +94,35 @@ export function WorkspaceClient() {
   const [items, setItems] = useState<JobItem[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [report, setReport] = useState<InvestigationResponse | null>(null);
+  const [investigateSubView, setInvestigateSubView] = useState<'input' | 'report'>('input');
   const [shareLink, setShareLink] = useState<string | null>(null);
   const [details, setDetails] = useState<Record<string, JobItem>>({});
-  const [mode, setMode] = useState<'investigate' | 'compare' | 'review' | 'library'>('investigate');
+  const [mode, setModeState] = useState<WorkspaceMode>(readModeFromLocation);
   const [openId, setOpenId] = useState<string | undefined>(undefined);
+  const [busyJobId, setBusyJobId] = useState<string | null>(null);
+  const busyJobRef = useRef<string | null>(null);
+
+  const setMode = useCallback((next: WorkspaceMode) => {
+    setModeState(next);
+    if (typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        if (url.searchParams.get('mode') !== next) {
+          url.searchParams.set('mode', next);
+          window.history.pushState(null, '', `${url.pathname}${url.search}${url.hash}`);
+        }
+      } catch {
+        // Ignore history restrictions
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPop = () => setModeState(readModeFromLocation());
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
 
   const loadAccount = useCallback(async () => {
     const res = await api<AccountState>('/api/account');
@@ -154,7 +187,8 @@ export function WorkspaceClient() {
       body: JSON.stringify(body),
     });
     if (res.status === 202 || res.status === 200) {
-      setMessage('Queued. Progress updates below.');
+      setMessage('Queued. Track live stage progress below.');
+      setInvestigateSubView('input');
       await loadItems();
       await loadAccount();
       return { ok: true };
@@ -163,20 +197,47 @@ export function WorkspaceClient() {
   };
 
   const cancel = async (id: string) => {
-    await api(`/api/workspace/investigations/${id}/cancel`, { method: 'POST' });
-    await loadItems();
+    if (busyJobRef.current === id) return;
+    busyJobRef.current = id;
+    setBusyJobId(id);
+    try {
+      await api(`/api/workspace/investigations/${id}/cancel`, { method: 'POST' });
+      await loadItems();
+    } finally {
+      busyJobRef.current = null;
+      setBusyJobId(null);
+    }
   };
 
   const toggleSaved = async (id: string, saved: boolean) => {
-    await api(`/api/workspace/investigations/${id}/save`, { method: saved ? 'DELETE' : 'POST' });
-    await loadItems();
+    if (busyJobRef.current === id) return;
+    busyJobRef.current = id;
+    setBusyJobId(id);
+    try {
+      await api(`/api/workspace/investigations/${id}/save`, { method: saved ? 'DELETE' : 'POST' });
+      await loadItems();
+    } finally {
+      busyJobRef.current = null;
+      setBusyJobId(null);
+    }
   };
 
   const remove = async (id: string) => {
+    if (busyJobRef.current === id) return;
     if (!window.confirm('Delete this investigation, its evidence and any share links?')) return;
-    await api(`/api/workspace/investigations/${id}`, { method: 'DELETE' });
-    if (report?.investigationId === id) setReport(null);
-    await loadItems();
+    busyJobRef.current = id;
+    setBusyJobId(id);
+    try {
+      await api(`/api/workspace/investigations/${id}`, { method: 'DELETE' });
+      if (report?.investigationId === id) {
+        setReport(null);
+        setInvestigateSubView('input');
+      }
+      await loadItems();
+    } finally {
+      busyJobRef.current = null;
+      setBusyJobId(null);
+    }
   };
 
   const openReport = async (id: string) => {
@@ -186,21 +247,31 @@ export function WorkspaceClient() {
     if (res.status === 200) {
       setReport(res.body);
       setShareLink(null);
+      setMode('investigate');
+      setInvestigateSubView('report');
     } else setMessage(res.body?.message ?? 'The report is not available.');
   };
 
   const share = async (id: string) => {
-    const res = await api<{ sharePath?: string; expiresAt?: string; message?: string }>(
-      `/api/workspace/investigations/${id}/shares`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ lifetimeDays: 7 }),
-      },
-    );
-    if (res.status === 201 && res.body.sharePath) {
-      setShareLink(`${window.location.origin}${res.body.sharePath}`);
-    } else setMessage(res.body?.message ?? 'The share link could not be created.');
+    if (busyJobRef.current === id) return;
+    busyJobRef.current = id;
+    setBusyJobId(id);
+    try {
+      const res = await api<{ sharePath?: string; expiresAt?: string; message?: string }>(
+        `/api/workspace/investigations/${id}/shares`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lifetimeDays: 7 }),
+        },
+      );
+      if (res.status === 201 && res.body.sharePath) {
+        setShareLink(`${window.location.origin}${res.body.sharePath}`);
+      } else setMessage(res.body?.message ?? 'The share link could not be created.');
+    } finally {
+      busyJobRef.current = null;
+      setBusyJobId(null);
+    }
   };
 
   const deleteAccount = async () => {
@@ -255,180 +326,254 @@ export function WorkspaceClient() {
     );
   }
 
+  const activeCount = items.filter((i) => ACTIVE.has(i.state)).length;
+  const onModeKeyDown = (e: React.KeyboardEvent, idx: number) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    e.preventDefault();
+    const nextIdx =
+      e.key === 'ArrowRight' ? (idx + 1) % MODES.length : (idx - 1 + MODES.length) % MODES.length;
+    const nextMode = MODES[nextIdx]!.id;
+    setMode(nextMode);
+    document.getElementById(`workspace-mode-${nextMode}`)?.focus();
+  };
+
   return (
     <div>
-      <p>
-        Signed in as {account.user.email ?? account.user.name}.{' '}
-        {account.usage
-          ? `${account.usage.attemptsLast24h} of ${account.usage.dailyAttemptLimit} daily attempts used.`
-          : ''}{' '}
-        <button type="button" className="btn" onClick={() => void signOut()}>
-          Sign out
-        </button>
-      </p>
-      <p>
-        Private storage controls who can read a report. It does not make AI processing confidential:
-        your text is sent to the same AI and search providers as public demo runs.
-      </p>
-
-      <div role="tablist" aria-label="Workspace mode">
-        <button
-          type="button"
-          role="tab"
-          id="workspace-mode-investigate"
-          aria-selected={mode === 'investigate'}
-          className="btn"
-          onClick={() => setMode('investigate')}
-        >
-          Investigate a document
-        </button>{' '}
-        <button
-          type="button"
-          role="tab"
-          id="workspace-mode-compare"
-          aria-selected={mode === 'compare'}
-          className="btn"
-          onClick={() => setMode('compare')}
-        >
-          Compare documents
-        </button>{' '}
-        <button
-          type="button"
-          role="tab"
-          id="workspace-mode-review"
-          aria-selected={mode === 'review'}
-          className="btn"
-          onClick={() => setMode('review')}
-        >
-          Review a draft
-        </button>{' '}
-        <button
-          type="button"
-          role="tab"
-          id="workspace-mode-library"
-          aria-selected={mode === 'library'}
-          className="btn"
-          onClick={() => setMode('library')}
-        >
-          Library and dossiers
-        </button>
+      <div className={styles.workspaceHeaderRow}>
+        <p className={styles.muted}>
+          Signed in as <strong>{account.user.email ?? account.user.name}</strong>
+          {account.usage
+            ? ` · ${account.usage.attemptsLast24h} of ${account.usage.dailyAttemptLimit} daily attempts used`
+            : ''}
+          {activeCount > 0 ? ` · ${activeCount} investigation(s) active` : ''}
+        </p>
+        <div className={styles.actionBar}>
+          <button type="button" className="btn" onClick={() => void signOut()}>
+            Sign out
+          </button>
+          <details>
+            <summary className={styles.disclosureSummary}>Account &amp; privacy</summary>
+            <div className={styles.card}>
+              <p className={styles.muted}>
+                Private storage controls who can read a report. Your submitted text is sent to the
+                same AI and search providers as public runs.
+              </p>
+              <button type="button" className="btn" onClick={() => void deleteAccount()}>
+                Delete account and all data
+              </button>
+            </div>
+          </details>
+        </div>
       </div>
-      {mode === 'investigate' ? (
-        <IngestionPanel submit={submit} />
-      ) : mode === 'compare' ? (
-        <Suspense fallback={<p>Loading Compare…</p>}>
-          <CompareWorkspace
-            onOpenInvestigation={(id) => void openReport(id)}
-            {...(openId ? { initialId: openId } : {})}
-          />
-        </Suspense>
-      ) : mode === 'review' ? (
-        <Suspense fallback={<p>Loading Review…</p>}>
-          <ReviewWorkspace
-            onOpenInvestigation={(id) => void openReport(id)}
-            {...(openId ? { initialId: openId } : {})}
-          />
-        </Suspense>
-      ) : (
-        <Suspense fallback={<p>Loading library…</p>}>
-          <WorkspaceLibrary
-            onOpen={(id, module) => {
-              if (module === 'INVESTIGATION') {
-                void openReport(id);
-                return;
-              }
-              setOpenId(id);
-              setMode(module === 'COMPARE' ? 'compare' : 'review');
-            }}
-          />
-        </Suspense>
-      )}
+
+      <div role="tablist" aria-label="Workspace mode" className={styles.tabs}>
+        {MODES.map((m, idx) => (
+          <button
+            key={m.id}
+            type="button"
+            role="tab"
+            id={`workspace-mode-${m.id}`}
+            aria-selected={mode === m.id}
+            aria-controls={`workspace-panel-${m.id}`}
+            className={styles.tab}
+            onClick={() => setMode(m.id)}
+            onKeyDown={(e) => onModeKeyDown(e, idx)}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
+
       {message && <p role="status">{message}</p>}
-
-      <h2>Your investigations</h2>
-      {items.length === 0 && <p>No investigations yet.</p>}
-      <ul>
-        {items.map((item) => {
-          const detail = details[item.investigationId];
-          const line = stageLine(detail ?? item);
-          return (
-            <li key={item.investigationId}>
-              <strong>{STATE_LABEL[item.state] ?? item.state}</strong>
-              {item.cancelRequested && ACTIVE.has(item.state) ? ' (cancelling)' : ''}
-              {item.errorCode ? ` (${item.errorCode})` : ''} · {item.inputPreview}
-              {line && <div>{line}</div>}
-              <div>
-                {item.saved
-                  ? 'Saved: kept until you delete it.'
-                  : item.expiresAt
-                    ? `Not saved: deleted automatically after ${new Date(item.expiresAt).toLocaleDateString()}.`
-                    : ''}
-              </div>
-              <div>
-                {ACTIVE.has(item.state) && !item.cancelRequested && (
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => void cancel(item.investigationId)}
-                  >
-                    Cancel
-                  </button>
-                )}
-                {item.reportAvailable && (
-                  <>
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={() => void openReport(item.investigationId)}
-                    >
-                      Open report
-                    </button>
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={() => void share(item.investigationId)}
-                    >
-                      Share (7 days)
-                    </button>
-                  </>
-                )}
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => void toggleSaved(item.investigationId, !!item.saved)}
-                >
-                  {item.saved ? 'Unsave' : 'Save'}
-                </button>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => void remove(item.investigationId)}
-                >
-                  Delete
-                </button>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-
       {shareLink && (
         <p role="status">
           Share link (shown once, expires in 7 days): <code>{shareLink}</code>
         </p>
       )}
-      {report && (
-        <ReportExperience
-          response={report}
-          onReset={() => setReport(null)}
-          workspaceInvestigationId={report.investigationId}
-        />
-      )}
 
-      <h2>Account</h2>
-      <button type="button" className="btn" onClick={() => void deleteAccount()}>
-        Delete account and all data
-      </button>
+      <div
+        role="tabpanel"
+        id={`workspace-panel-${mode}`}
+        aria-labelledby={`workspace-mode-${mode}`}
+        className={styles.panel}
+      >
+        {mode === 'investigate' ? (
+          investigateSubView === 'report' && report ? (
+            <div>
+              <div className={styles.workspaceHeaderRow}>
+                <div className={styles.actionBar}>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => setInvestigateSubView('input')}
+                  >
+                    ← Back to Investigate
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      setReport(null);
+                      setInvestigateSubView('input');
+                    }}
+                  >
+                    Start new investigation
+                  </button>
+                </div>
+                <div className={styles.actionBar}>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={busyJobId === report.investigationId}
+                    onClick={() => void share(report.investigationId)}
+                  >
+                    Share (7 days)
+                  </button>
+                </div>
+              </div>
+              <ReportExperience
+                response={report}
+                onReset={() => {
+                  setReport(null);
+                  setInvestigateSubView('input');
+                }}
+                workspaceInvestigationId={report.investigationId}
+              />
+            </div>
+          ) : (
+            <div>
+              {report && (
+                <div className={styles.discoverStrip}>
+                  <span>
+                    Saved report open in session:{' '}
+                    <strong>{report.submittedText.slice(0, 80)}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => setInvestigateSubView('report')}
+                  >
+                    Resume open report →
+                  </button>
+                </div>
+              )}
+
+              <IngestionPanel submit={submit} />
+
+              <section aria-labelledby="investigations-history-heading">
+                <h2 id="investigations-history-heading">Processing &amp; recent investigations</h2>
+                {items.length === 0 && (
+                  <p className={styles.muted}>
+                    No investigations yet. Submit text, a URL, a PDF, or a screenshot above to
+                    begin.
+                  </p>
+                )}
+                <ul className={styles.list}>
+                  {items.map((item) => {
+                    const detail = details[item.investigationId];
+                    const line = stageLine(detail ?? item);
+                    const isBusy = busyJobId === item.investigationId;
+                    return (
+                      <li key={item.investigationId} className={styles.card}>
+                        <strong>
+                          {humanizeWorkspaceJob(item.state, item.reportStatus, 'INVESTIGATION')}
+                        </strong>
+                        {item.cancelRequested && ACTIVE.has(item.state) ? ' (cancelling)' : ''}
+                        {item.errorCode
+                          ? ` · ${item.errorCode.replace(/_/g, ' ').toLowerCase()}`
+                          : ''}{' '}
+                        · {item.inputPreview}
+                        {line && <div className={styles.muted}>{line}</div>}
+                        <div className={styles.muted}>
+                          {item.saved
+                            ? 'Saved: kept until you delete it.'
+                            : item.expiresAt
+                              ? `Temporary: removed automatically after ${new Date(item.expiresAt).toLocaleDateString()}.`
+                              : ''}
+                        </div>
+                        <div className={styles.actionBar}>
+                          {ACTIVE.has(item.state) && !item.cancelRequested && (
+                            <button
+                              type="button"
+                              className="btn"
+                              disabled={isBusy}
+                              onClick={() => void cancel(item.investigationId)}
+                            >
+                              Cancel
+                            </button>
+                          )}
+                          {item.reportAvailable && (
+                            <>
+                              <button
+                                type="button"
+                                className="btn"
+                                onClick={() => void openReport(item.investigationId)}
+                              >
+                                Open report
+                              </button>
+                              <button
+                                type="button"
+                                className="btn"
+                                disabled={isBusy}
+                                onClick={() => void share(item.investigationId)}
+                              >
+                                Share (7 days)
+                              </button>
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            className="btn"
+                            disabled={isBusy}
+                            onClick={() => void toggleSaved(item.investigationId, !!item.saved)}
+                          >
+                            {item.saved ? 'Unsave' : 'Save'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn"
+                            disabled={isBusy}
+                            onClick={() => void remove(item.investigationId)}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            </div>
+          )
+        ) : mode === 'compare' ? (
+          <Suspense fallback={<p>Loading Compare…</p>}>
+            <CompareWorkspace
+              onOpenInvestigation={(id) => void openReport(id)}
+              {...(openId ? { initialId: openId } : {})}
+            />
+          </Suspense>
+        ) : mode === 'review' ? (
+          <Suspense fallback={<p>Loading Review…</p>}>
+            <ReviewWorkspace
+              onOpenInvestigation={(id) => void openReport(id)}
+              {...(openId ? { initialId: openId } : {})}
+            />
+          </Suspense>
+        ) : (
+          <Suspense fallback={<p>Loading library…</p>}>
+            <WorkspaceLibrary
+              onOpen={(id, module) => {
+                if (module === 'INVESTIGATION') {
+                  void openReport(id);
+                  return;
+                }
+                setOpenId(id);
+                setMode(module === 'COMPARE' ? 'compare' : 'review');
+              }}
+            />
+          </Suspense>
+        )}
+      </div>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { humanizeEnumCode, humanizeWorkspaceJob } from '../../lib/status-labels';
 import styles from '../report/report.module.css';
 
 /**
@@ -60,7 +61,7 @@ const MODULE_LABEL: Record<Module, string> = {
 const STATE_LABEL: Record<string, string> = {
   QUEUED: 'Queued',
   RUNNING: 'Running',
-  COMPLETED: 'Completed',
+  COMPLETED: 'Finished',
   PARTIAL_FAILURE: 'Partial result',
   FAILED: 'Failed',
   CANCELLED: 'Cancelled',
@@ -197,9 +198,11 @@ export function WorkspaceLibrary({ onOpen }: { onOpen: (id: string, module: Modu
       <p>
         <strong>{item.title ?? item.preview.slice(0, 120) ?? 'Untitled'}</strong>{' '}
         <span className={styles.pill}>{MODULE_LABEL[item.module]}</span>{' '}
-        <span className={styles.pill}>{STATE_LABEL[item.state] ?? item.state}</span>{' '}
+        <span className={styles.pill}>
+          {humanizeWorkspaceJob(item.state, item.resultStatus, item.module)}
+        </span>{' '}
         {item.resultStatus && (
-          <span className={styles.pill}>{item.resultStatus.toLowerCase().replace(/_/g, ' ')}</span>
+          <span className={styles.pill}>{humanizeEnumCode(item.resultStatus)}</span>
         )}{' '}
         {item.versionOf && <span className={styles.pill}>rerun</span>}
       </p>

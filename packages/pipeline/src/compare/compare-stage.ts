@@ -37,6 +37,7 @@ import {
   compareScopes,
   containment,
   contentTokens,
+  isNegated,
   jaccard,
   oneSidedDimensions,
   type ClaimFeatures,
@@ -348,10 +349,14 @@ export class CompareStage {
           (!span && d.blocks.some((b) => b.lowConfidenceRanges.length > 0));
         const claimTokens = new Set(contentTokens(c.claimText));
         const sentenceTokens = new Set(contentTokens(sentence));
+        const claimNums = [...c.claimText.matchAll(/\b\d+(?:\.\d+)?\b/g)].map((m) => m[0]);
+        const sentenceNums = new Set([...sentence.matchAll(/\b\d+(?:\.\d+)?\b/g)].map((m) => m[0]));
         const groundedSubclaim =
           !lowConfidenceOcr &&
           Boolean(span) &&
           claimTokens.size > 0 &&
+          isNegated(c.claimText) === isNegated(sentence) &&
+          claimNums.every((n) => sentenceNums.has(n)) &&
           containment(claimTokens, sentenceTokens) >= 0.85;
         // Recover missing sentence subject/metric from narrow sub-spans, or isolate an atomic subclaim
         // out of a multi-claim sentence span without losing verbatim sentence grounding.

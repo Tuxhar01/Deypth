@@ -775,4 +775,49 @@ describe('Compare: semantic adjudication is qualification-gated', () => {
     );
     expect(periodDiff.type).toBe('TEMPORAL_DIFFERENCE');
   });
+
+  it('Phase 11.6 guard: refuses feature substitution when claimText alters polarity or figures vs verbatim sentence', async () => {
+    const pipeline = new InvestigationPipeline({
+      llmProvider: new MockLLMProvider({
+        structuredHandler: async (p) => {
+          const m = /<<UNTRUSTED:INPUT_TEXT:[^>]+>>\n?([\s\S]*?)\n?<<END_UNTRUSTED:INPUT_TEXT/.exec(
+            p,
+          );
+          const text = m?.[1] ?? '';
+          if (text.includes('Document A source')) {
+            return {
+              claims: [
+                {
+                  // Compromised claimText negates the sentence and swaps 1.4 -> 9.9
+                  claimText: 'India population was not 9.9 billion in 2023.',
+                  quoteInInput: 'India population stood at 1.4 billion in 2023.',
+                },
+              ],
+            };
+          }
+          return {
+            claims: [
+              {
+                claimText: 'India population stood at 1.4 billion in 2023.',
+                quoteInInput: 'India population stood at 1.4 billion in 2023.',
+              },
+            ],
+          };
+        },
+      }),
+      searchProvider: new MockSearchProvider({ defaultResults: [] }),
+      fetchProvider: new MockContentFetchProvider(),
+    });
+    const r = await pipeline.runCompare({
+      comparisonId: crypto.randomUUID(),
+      documents: [
+        doc(0, 'A', 'Document A source: India population stood at 1.4 billion in 2023.'),
+        doc(1, 'B', 'Document B source: India population stood at 1.4 billion in 2023.'),
+      ],
+      limits: DEFAULT_COMPARE_LIMITS,
+    });
+    // Must use verbatim span (1.4 billion, positive), NOT spoofed claimText ("not 9.9 billion")!
+    expect(r.report.relationships.every((x) => x.type !== 'DIRECT_CONTRADICTION')).toBe(true);
+    expect(r.report.relationships.every((x) => x.type !== 'NUMERICAL_INCONSISTENCY')).toBe(true);
+  });
 });

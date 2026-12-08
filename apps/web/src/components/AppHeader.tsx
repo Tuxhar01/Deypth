@@ -1,7 +1,7 @@
 import React from 'react';
 import { DeypthLogo } from './DeypthLogo';
 
-/** Header for the Workspace and shared-report pages: same identity as the landing page. */
+/** Header for the Workspace and shared-report pages: same identity and clear core workflows. */
 export function AppHeader({ current }: { current: 'workspace' | 'shared' }) {
   return (
     <header className="site-header" role="banner">
@@ -12,18 +12,24 @@ export function AppHeader({ current }: { current: 'workspace' | 'shared' }) {
           </a>
         </div>
         <nav className="mi-app-nav" aria-label="Main Navigation">
-          <a href="/#capabilities" className="nav-link">
-            Product
-          </a>
-          <a href="/#workspace" className="nav-link">
+          <a href="/workspace?mode=investigate" className="nav-link">
             Investigate
           </a>
+          <a href="/workspace?mode=compare" className="nav-link">
+            Compare
+          </a>
+          <a href="/workspace?mode=review" className="nav-link">
+            Review
+          </a>
           <a
-            href="/workspace"
+            href="/workspace?mode=library"
             className="nav-link"
             aria-current={current === 'workspace' ? 'page' : undefined}
           >
-            Workspace
+            Library
+          </a>
+          <a href="/#workspace" className="nav-link">
+            Public Demo
           </a>
         </nav>
       </div>

@@ -2,6 +2,7 @@
 
 import { CITATION_ROLE_META, citationStanceLabel } from '../lib/citation-roles';
 import React, { useState } from 'react';
+import type { LensAnalysis } from '@ghostwriter/core';
 import type { InvestigationResponse } from '../lib/api-types';
 import { claimRegionLabel, inputDocumentLines } from '../lib/input-document-format';
 import { lensLines, lineageLines } from '../lib/analysis-format';
@@ -9,7 +10,9 @@ import {
   INVESTIGATION_STATUS_META,
   FACTUAL_STATUS_META,
   FRAMING_STATUS_META,
+  PERSISTENCE_STATUS_LABEL,
   STATEMENT_FRAMING_OUTCOME_META,
+  humanizeEnumCode,
 } from '../lib/status-labels';
 import { ClaimAssessmentCard } from './ClaimAssessmentCard';
 import { EvidenceCitationCard } from './EvidenceCitationCard';
@@ -18,6 +21,14 @@ import { SourceCard } from './SourceCard';
 export interface InvestigationSummaryProps {
   response: InvestigationResponse;
   onReset: () => void;
+  lens?: LensAnalysis | null;
+  lensCounts?: { findings: number; questions: number; computations: number };
+  challengesCount?: number;
+  canChallenge?: boolean;
+  onOpenClaims?: () => void;
+  onOpenLens?: () => void;
+  onOpenChallenge?: (claimId?: string) => void;
+  onOpenTrace?: (refId: string) => void;
 }
 
 /** Labels for evidence-linked narrative sentences. Shared by the UI and the clipboard text. */
@@ -149,7 +160,18 @@ export function formatInvestigationSummaryText(response: InvestigationResponse):
     .join('\n');
 }
 
-export function InvestigationSummary({ response, onReset }: InvestigationSummaryProps) {
+export function InvestigationSummary({
+  response,
+  onReset,
+  lens,
+  lensCounts,
+  challengesCount = 0,
+  canChallenge = false,
+  onOpenClaims,
+  onOpenLens,
+  onOpenChallenge,
+  onOpenTrace,
+}: InvestigationSummaryProps) {
   const [copied, setCopied] = useState(false);
 
   const technicalNotices = response.technicalNotices ?? [];
@@ -391,6 +413,57 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
             </div>
 
             <p className="summary-paragraph">{response.summary}</p>
+
+            {(onOpenLens || onOpenChallenge || onOpenTrace || onOpenClaims) && (
+              <div
+                className="uncertainty-callout"
+                role="region"
+                aria-label="Contextual intelligence and next steps"
+                style={{ marginTop: '0.85rem' }}
+              >
+                <p style={{ margin: '0 0 0.5rem 0', fontWeight: 600 }}>
+                  Explore evidence and context (uses stored data; no new search unless you start a
+                  Challenge)
+                </p>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                  {onOpenClaims && (
+                    <button type="button" className="btn" onClick={onOpenClaims}>
+                      Inspect claims ({response.claims.length})
+                    </button>
+                  )}
+                  {onOpenLens && (
+                    <button type="button" className="btn" onClick={onOpenLens}>
+                      {lensCounts && (lensCounts.findings > 0 || lensCounts.computations > 0)
+                        ? `Missing context & math in Lens (${lensCounts.findings} finding(s), ${lensCounts.computations} calc(s))`
+                        : `Context & calculations in Lens (${lens?.findings.length ?? 0} item(s))`}
+                    </button>
+                  )}
+                  {onOpenChallenge && canChallenge && (
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() =>
+                        onOpenChallenge(
+                          response.claims.find((c) => c.factualStatus === 'UNVERIFIABLE')?.id ??
+                            response.claims[0]?.id,
+                        )
+                      }
+                    >
+                      Test counterevidence in Challenge ({challengesCount})
+                    </button>
+                  )}
+                  {onOpenTrace && response.claims[0] && (
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => onOpenTrace(response.claims[0]!.id)}
+                    >
+                      Explore graph in Trace
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Overall Statement Framing Section */}
@@ -419,7 +492,8 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
                   <span
                     className={`badge-status badge-framing-${response.statementFraming.framingClassification.toLowerCase()}`}
                   >
-                    {response.statementFraming.framingClassification.replace(/_/g, ' ')}
+                    {canonicalFramingMeta?.label ??
+                      humanizeEnumCode(response.statementFraming.framingClassification)}
                   </span>
                   <span
                     className="badge-status badge-info"
@@ -586,16 +660,21 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
             </div>
 
             {response.citations.length > 0 ? (
-              <div className="citations-list">
-                {response.citations.map((citation, idx) => (
-                  <EvidenceCitationCard
-                    key={citation.id}
-                    citation={citation}
-                    index={idx}
-                    isDemoExample={response.isDemoExample}
-                  />
-                ))}
-              </div>
+              <details>
+                <summary style={{ cursor: 'pointer', fontWeight: 600, marginBottom: '0.75rem' }}>
+                  {`Show ${response.citations.length} verified citation passage(s) and exact offsets`}
+                </summary>
+                <div className="citations-list">
+                  {response.citations.map((citation, idx) => (
+                    <EvidenceCitationCard
+                      key={citation.id}
+                      citation={citation}
+                      index={idx}
+                      isDemoExample={response.isDemoExample}
+                    />
+                  ))}
+                </div>
+              </details>
             ) : (
               <div className="no-citations-card">
                 <p className="no-citations-title">Zero Verified Citations</p>
@@ -690,16 +769,38 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
                 <strong>Duration:</strong> {`${durationSec}s`}
               </span>
               <span className="footnote-item">
-                <strong>Model:</strong> {modelProvenanceLabel(response.modelProvenance)}
-              </span>
-              <span className="footnote-item">
-                <strong>Persistence:</strong> {response.persistenceStatus}
+                <strong>Storage:</strong>{' '}
+                {PERSISTENCE_STATUS_LABEL[response.persistenceStatus] ??
+                  humanizeEnumCode(response.persistenceStatus)}
               </span>
               <span className="footnote-item">
                 <strong>Evidence Sufficient:</strong>{' '}
                 {response.hasSufficientEvidence ? 'Yes' : 'No'}
               </span>
             </div>
+            <details style={{ marginTop: '0.65rem' }}>
+              <summary style={{ cursor: 'pointer', fontSize: '0.85rem', opacity: 0.85 }}>
+                Technical metadata &amp; status codes
+              </summary>
+              <div className="metadata-footnote-row" style={{ marginTop: '0.45rem' }}>
+                <span className="footnote-item">
+                  <strong>Model:</strong> {modelProvenanceLabel(response.modelProvenance)}
+                </span>
+                <span className="footnote-item">
+                  <strong>Persistence:</strong> {response.persistenceStatus}
+                </span>
+                {primaryClaim && (
+                  <span className="footnote-item">
+                    <strong>Claim Code:</strong> {primaryClaim.factualStatus}
+                  </span>
+                )}
+                {canonicalFraming && (
+                  <span className="footnote-item">
+                    <strong>Framing Code:</strong> {canonicalFraming}
+                  </span>
+                )}
+              </div>
+            </details>
           </div>
 
           {/* Uncertainty & Limitations Notes */}
@@ -726,11 +827,16 @@ export function InvestigationSummary({ response, onReset }: InvestigationSummary
             </div>
 
             {response.sources.length > 0 ? (
-              <div className="sources-grid">
-                {response.sources.map((src, idx) => (
-                  <SourceCard key={src.id} source={src} index={idx} />
-                ))}
-              </div>
+              <details>
+                <summary style={{ cursor: 'pointer', fontWeight: 600, marginBottom: '0.75rem' }}>
+                  {`Show ${response.sources.length} retrieved source snapshot(s)`}
+                </summary>
+                <div className="sources-grid">
+                  {response.sources.map((src, idx) => (
+                    <SourceCard key={src.id} source={src} index={idx} />
+                  ))}
+                </div>
+              </details>
             ) : (
               <div className="no-sources-card">
                 <p className="no-sources-text">No public sources were retrieved.</p>

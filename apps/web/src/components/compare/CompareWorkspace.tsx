@@ -3,6 +3,7 @@
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { CompareReport, CompareVerification, TraceGraph } from '@ghostwriter/core';
 import type { NormalizedDocument } from '@ghostwriter/ingestion';
+import { humanizeWorkspaceJob } from '../../lib/status-labels';
 import { IngestionPanel, type IngestionSubmitResult } from '../IngestionPanel';
 import type { ComparisonDocumentText, VerificationPolicy } from './CompareReportView';
 import styles from '../report/report.module.css';
@@ -50,15 +51,6 @@ interface Loaded {
 }
 
 const ACTIVE = new Set(['QUEUED', 'RUNNING']);
-const STATE_LABEL: Record<string, string> = {
-  QUEUED: 'Queued',
-  RUNNING: 'Running',
-  COMPLETED: 'Completed',
-  PARTIAL_FAILURE: 'Partial result',
-  FAILED: 'Failed',
-  CANCELLED: 'Cancelled',
-  INTERRUPTED: 'Interrupted',
-};
 
 async function api<T>(path: string, init?: RequestInit): Promise<{ status: number; body: T }> {
   const res = await fetch(path, { credentials: 'same-origin', ...init });
@@ -102,7 +94,10 @@ export function CompareWorkspace({
   const [policy, setPolicy] = useState<Policy | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [busyActionId, setBusyActionId] = useState<string | null>(null);
   const draftKey = useRef<string | null>(null);
+  const submittingRef = useRef(false);
 
   const loadItems = useCallback(async () => {
     const res = await api<{ items: ComparisonItem[]; policy: Policy }>(
@@ -146,34 +141,48 @@ export function CompareWorkspace({
   };
 
   const submit = async () => {
+    if (!canSubmit || submittingRef.current) return;
+    submittingRef.current = true;
+    setIsSubmitting(true);
     draftKey.current ??= crypto.randomUUID();
-    const res = await api<{ message?: string; comparisonId?: string }>(
-      '/api/workspace/comparisons',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': draftKey.current },
-        body: JSON.stringify({
-          documents: slots.map((s) => ({ label: s.label.trim(), ingestion: s.ingestion })),
-        }),
-      },
-    );
-    if (res.status === 202 || res.status === 200) {
-      setMessage('Comparison queued. Progress updates below.');
-      setSlots([newSlot(1), newSlot(2)]);
-      draftKey.current = null;
-      await loadItems();
-    } else {
-      setMessage(res.body?.message ?? 'The comparison could not be queued.');
+    try {
+      const res = await api<{ message?: string; comparisonId?: string }>(
+        '/api/workspace/comparisons',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': draftKey.current },
+          body: JSON.stringify({
+            documents: slots.map((s) => ({ label: s.label.trim(), ingestion: s.ingestion })),
+          }),
+        },
+      );
+      if (res.status === 202 || res.status === 200) {
+        setMessage('Comparison queued. Track progress below.');
+        setSlots([newSlot(1), newSlot(2)]);
+        draftKey.current = null;
+        await loadItems();
+      } else {
+        setMessage(res.body?.message ?? 'The comparison could not be queued.');
+      }
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
     }
   };
 
   const act = async (id: string, path: string, method = 'POST', key?: string) => {
-    const res = await api<{ message?: string }>(`/api/workspace/comparisons/${id}${path}`, {
-      method,
-      headers: key ? { 'Idempotency-Key': key } : {},
-    });
-    if (res.status >= 400) setMessage(res.body?.message ?? 'The action failed.');
-    await loadItems();
+    if (busyActionId === id) return;
+    setBusyActionId(id);
+    try {
+      const res = await api<{ message?: string }>(`/api/workspace/comparisons/${id}${path}`, {
+        method,
+        headers: key ? { 'Idempotency-Key': key } : {},
+      });
+      if (res.status >= 400) setMessage(res.body?.message ?? 'The action failed.');
+      await loadItems();
+    } finally {
+      setBusyActionId(null);
+    }
   };
 
   const verify = async (claimIds: string[]): Promise<string | null> => {
@@ -194,182 +203,16 @@ export function CompareWorkspace({
   return (
     <section aria-labelledby="compare-heading">
       <h2 id="compare-heading">Compare documents</h2>
-      <p>
-        Compare two to four documents about the same subject: what they agree on, where their
-        assertions differ, whether a difference is one of scope, period or definition, and how they
-        present it. Agreement between documents does not establish truth, and a comparison does not
-        say which document is correct; you can verify selected claims externally afterwards.
-      </p>
-      <div className={styles.slots}>
-        {slots.map((s, i) => (
-          <div key={s.key} className={styles.card}>
-            <label htmlFor={`${s.key}-label`}>Label for document {i + 1}</label>{' '}
-            <input
-              id={`${s.key}-label`}
-              value={s.label}
-              maxLength={80}
-              onChange={(e) => setSlot(s.key, { label: e.target.value })}
-            />
-            {s.ingestion ? (
-              <p>
-                {s.summary}{' '}
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => setSlot(s.key, { ingestion: null, summary: null })}
-                >
-                  Replace
-                </button>
-              </p>
-            ) : (
-              <IngestionPanel
-                idPrefix={`compare-${s.key}`}
-                heading={`Document ${i + 1}`}
-                submitLabel="Use this document"
-                submit={async (body: unknown): Promise<IngestionSubmitResult> => {
-                  const b = body as { text?: string; ingestion?: unknown };
-                  const ingestion = b.ingestion ?? { kind: 'TEXT', text: b.text ?? '' };
-                  const tooLong =
-                    (ingestion as { kind: string; text?: string }).kind === 'TEXT' &&
-                    (b.text?.length ?? 0) > (policy?.limits.maxCharsPerDocument ?? 5000);
-                  if (tooLong)
-                    return {
-                      ok: false,
-                      message: `A document may have at most ${policy?.limits.maxCharsPerDocument ?? 5000} characters.`,
-                    };
-                  setSlot(s.key, { ingestion, summary: summarize(ingestion) });
-                  return { ok: true };
-                }}
-              />
-            )}
-            {slots.length > 2 && (
-              <button
-                type="button"
-                className="btn"
-                onClick={() => setSlots((prev) => prev.filter((x) => x.key !== s.key))}
-              >
-                Remove document {i + 1}
-              </button>
-            )}
-          </div>
-        ))}
-      </div>
-      {slots.length < (policy?.limits.maxDocuments ?? 4) && (
-        <button
-          type="button"
-          className="btn"
-          onClick={() => setSlots((prev) => [...prev, newSlot(prev.length + 1)])}
-        >
-          Add a document
-        </button>
-      )}
-      <div className={styles.card} aria-label="Resource estimate">
-        <h3 className="section-title">Before you start</h3>
-        <ul>
-          <li>
-            {slots.length} document(s): one claim-extraction request each (at most{' '}
-            {policy?.limits.maxClaimsPerDocument ?? 12} claims kept per document,{' '}
-            {policy?.limits.maxCandidatePairs ?? 48} candidate pairs evaluated).
-          </li>
-          <li>
-            Semantic adjudication of pairs: not run, because its prompt is not qualified for any
-            model. Pairs that need it stay unresolved.
-          </li>
-          <li>
-            No web search. Up to {policy?.reservedModelRequests ?? 11} model requests are reserved;
-            actual use is usually {slots.length}.
-          </li>
-          <li>
-            Counts as one daily attempt
-            {policy
-              ? ` (${policy.dailyAttemptsUsed} of ${policy.dailyAttemptLimit} used)`
-              : ''}. {policy?.note}
-          </li>
-        </ul>
-        <button type="button" className="btn" disabled={!canSubmit} onClick={() => void submit()}>
-          Queue comparison
-        </button>
-        {!canSubmit && (
-          <p className={styles.muted}>Add and confirm every document (two to four) to continue.</p>
-        )}
-      </div>
       {message && <p role="status">{message}</p>}
 
-      <h2>Your comparisons</h2>
-      {items.length === 0 && <p>No comparisons yet.</p>}
-      <ul>
-        {items.map((item) => (
-          <li key={item.comparisonId}>
-            <strong>{STATE_LABEL[item.state] ?? item.state}</strong>
-            {item.cancelRequested && ACTIVE.has(item.state) ? ' (cancelling)' : ''}
-            {item.errorCode ? ` (${item.errorCode})` : ''} · {item.labels.join(' / ')}
-            <div className={styles.muted}>
-              {item.saved
-                ? 'Saved: kept until you delete it.'
-                : item.expiresAt
-                  ? `Not saved: deleted automatically after ${new Date(item.expiresAt).toLocaleDateString()}.`
-                  : ''}
-            </div>
-            <div>
-              {ACTIVE.has(item.state) && !item.cancelRequested && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => void act(item.comparisonId, '/cancel')}
-                >
-                  Cancel
-                </button>
-              )}
-              {item.resultStatus && (
-                <button type="button" className="btn" onClick={() => void open(item.comparisonId)}>
-                  Open comparison
-                </button>
-              )}
-              {['FAILED', 'CANCELLED', 'INTERRUPTED', 'PARTIAL_FAILURE'].includes(item.state) && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => void act(item.comparisonId, '/retry', 'POST', crypto.randomUUID())}
-                >
-                  Retry
-                </button>
-              )}
-              <button
-                type="button"
-                className="btn"
-                onClick={() =>
-                  void api(`/api/workspace/investigations/${item.comparisonId}/save`, {
-                    method: item.saved ? 'DELETE' : 'POST',
-                  }).then(loadItems)
-                }
-              >
-                {item.saved ? 'Unsave' : 'Save'}
-              </button>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      'Delete this comparison, its documents and any linked verifications?',
-                    )
-                  ) {
-                    void act(item.comparisonId, '', 'DELETE').then(() =>
-                      setLoaded((l) => (l?.comparisonId === item.comparisonId ? null : l)),
-                    );
-                  }
-                }}
-              >
-                Delete
-              </button>
-            </div>
-          </li>
-        ))}
-      </ul>
-
-      {loaded?.report && (
+      {loaded?.report ? (
         <section aria-label="Comparison report">
-          <h2>Comparison: {loaded.report.documents.map((d) => d.label).join(' / ')}</h2>
+          <div className={styles.workspaceHeaderRow}>
+            <h3>Comparison: {loaded.report.documents.map((d) => d.label).join(' / ')}</h3>
+            <button type="button" className="btn" onClick={() => setLoaded(null)}>
+              ← All comparisons &amp; new setup
+            </button>
+          </div>
           <Suspense fallback={<p>Loading the comparison…</p>}>
             <CompareReportView
               report={loaded.report}
@@ -382,6 +225,208 @@ export function CompareWorkspace({
             />
           </Suspense>
         </section>
+      ) : (
+        <>
+          <p>
+            Compare two to four documents about the same subject: what they agree on, where their
+            assertions differ, whether a difference is one of scope, period or definition, and how
+            they present it. Agreement between documents does not establish truth, and a comparison
+            does not say which document is correct; you can verify selected claims externally
+            afterwards.
+          </p>
+          <div className={styles.slots}>
+            {slots.map((s, i) => (
+              <div key={s.key} className={styles.card}>
+                <label htmlFor={`${s.key}-label`}>Label for document {i + 1}</label>{' '}
+                <input
+                  id={`${s.key}-label`}
+                  value={s.label}
+                  maxLength={80}
+                  onChange={(e) => setSlot(s.key, { label: e.target.value })}
+                />
+                {s.ingestion ? (
+                  <p>
+                    {s.summary}{' '}
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => setSlot(s.key, { ingestion: null, summary: null })}
+                    >
+                      Replace
+                    </button>
+                  </p>
+                ) : (
+                  <IngestionPanel
+                    idPrefix={`compare-${s.key}`}
+                    heading={`Document ${i + 1}`}
+                    submitLabel="Use this document"
+                    submit={async (body: unknown): Promise<IngestionSubmitResult> => {
+                      const b = body as { text?: string; ingestion?: unknown };
+                      const ingestion = b.ingestion ?? { kind: 'TEXT', text: b.text ?? '' };
+                      const tooLong =
+                        (ingestion as { kind: string; text?: string }).kind === 'TEXT' &&
+                        (b.text?.length ?? 0) > (policy?.limits.maxCharsPerDocument ?? 5000);
+                      if (tooLong)
+                        return {
+                          ok: false,
+                          message: `A document may have at most ${policy?.limits.maxCharsPerDocument ?? 5000} characters.`,
+                        };
+                      setSlot(s.key, { ingestion, summary: summarize(ingestion) });
+                      return { ok: true };
+                    }}
+                  />
+                )}
+                {slots.length > 2 && (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => setSlots((prev) => prev.filter((x) => x.key !== s.key))}
+                  >
+                    Remove document {i + 1}
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+          {slots.length < (policy?.limits.maxDocuments ?? 4) && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setSlots((prev) => [...prev, newSlot(prev.length + 1)])}
+            >
+              Add a document
+            </button>
+          )}
+          <div className={styles.card} aria-label="Resource estimate">
+            <h3 className="section-title">Before you start</h3>
+            <ul>
+              <li>
+                {slots.length} document(s): one claim-extraction request each (at most{' '}
+                {policy?.limits.maxClaimsPerDocument ?? 12} claims kept per document,{' '}
+                {policy?.limits.maxCandidatePairs ?? 48} candidate pairs evaluated).
+              </li>
+              <li>
+                Semantic adjudication of pairs: not run, because its prompt is not qualified for any
+                model. Pairs that need it stay unresolved.
+              </li>
+              <li>
+                No web search. Up to {policy?.reservedModelRequests ?? 11} model requests are
+                reserved; actual use is usually {slots.length}.
+              </li>
+              <li>
+                Counts as one daily attempt
+                {policy ? ` (${policy.dailyAttemptsUsed} of ${policy.dailyAttemptLimit} used)` : ''}
+                . {policy?.note}
+              </li>
+            </ul>
+            <button
+              type="button"
+              className="btn"
+              disabled={!canSubmit || isSubmitting}
+              onClick={() => void submit()}
+            >
+              {isSubmitting ? 'Queuing…' : 'Queue comparison'}
+            </button>
+            {!canSubmit && (
+              <p className={styles.muted}>
+                Add and confirm every document (two to four) to continue.
+              </p>
+            )}
+          </div>
+
+          <h2>Processing &amp; recent comparisons</h2>
+          {items.length === 0 && (
+            <p className={styles.muted}>
+              No comparisons yet. Add two to four documents above to start.
+            </p>
+          )}
+          <ul className={styles.list}>
+            {items.map((item) => {
+              const isBusy = busyActionId === item.comparisonId;
+              return (
+                <li key={item.comparisonId} className={styles.card}>
+                  <strong>{humanizeWorkspaceJob(item.state, item.resultStatus, 'COMPARE')}</strong>
+                  {item.cancelRequested && ACTIVE.has(item.state) ? ' (cancelling)' : ''}
+                  {item.errorCode
+                    ? ` · ${item.errorCode.replace(/_/g, ' ').toLowerCase()}`
+                    : ''} · {item.labels.join(' / ')}
+                  <div className={styles.muted}>
+                    {item.saved
+                      ? 'Saved: kept until you delete it.'
+                      : item.expiresAt
+                        ? `Temporary: removed automatically after ${new Date(item.expiresAt).toLocaleDateString()}.`
+                        : ''}
+                  </div>
+                  <div className={styles.actionBar}>
+                    {ACTIVE.has(item.state) && !item.cancelRequested && (
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={isBusy}
+                        onClick={() => void act(item.comparisonId, '/cancel')}
+                      >
+                        Cancel
+                      </button>
+                    )}
+                    {item.resultStatus && (
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => void open(item.comparisonId)}
+                      >
+                        Open comparison
+                      </button>
+                    )}
+                    {['FAILED', 'CANCELLED', 'INTERRUPTED', 'PARTIAL_FAILURE'].includes(
+                      item.state,
+                    ) && (
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={isBusy}
+                        onClick={() =>
+                          void act(item.comparisonId, '/retry', 'POST', crypto.randomUUID())
+                        }
+                      >
+                        Retry
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={isBusy}
+                      onClick={() =>
+                        void api(`/api/workspace/investigations/${item.comparisonId}/save`, {
+                          method: item.saved ? 'DELETE' : 'POST',
+                        }).then(loadItems)
+                      }
+                    >
+                      {item.saved ? 'Unsave' : 'Save'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={isBusy}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            'Delete this comparison, its documents and any linked verifications?',
+                          )
+                        ) {
+                          void act(item.comparisonId, '', 'DELETE').then(() =>
+                            setLoaded((l) => (l?.comparisonId === item.comparisonId ? null : l)),
+                          );
+                        }
+                      }}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
     </section>
   );

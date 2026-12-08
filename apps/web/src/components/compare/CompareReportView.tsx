@@ -89,6 +89,7 @@ export function CompareReportView({
   const [filter, setFilter] = useState<'ALL' | CrossDocRelationType>('ALL');
   const [selected, setSelected] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string[] | null>(null);
+  const [isVerifying, setIsVerifying] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const label = (id: string) =>
     report.documents.find((d) => d.documentId === id)?.label ?? 'Document';
@@ -101,14 +102,19 @@ export function CompareReportView({
     report.relationships.filter((r) => t.includes(r.type)).length;
 
   const verify = async (claimIds: string[]) => {
-    if (!onVerify) return;
-    const id = await onVerify(claimIds);
-    setConfirming(null);
-    setMessage(
-      id
-        ? 'Verification queued as a separate investigation. Its status appears here.'
-        : 'The verification could not be queued.',
-    );
+    if (!onVerify || isVerifying) return;
+    setIsVerifying(true);
+    try {
+      const id = await onVerify(claimIds);
+      setConfirming(null);
+      setMessage(
+        id
+          ? 'Verification queued as a separate investigation. Its status appears here.'
+          : 'The verification could not be queued.',
+      );
+    } finally {
+      setIsVerifying(false);
+    }
   };
 
   const copy = async () => {
@@ -402,9 +408,10 @@ export function CompareReportView({
                         <button
                           type="button"
                           className="btn"
+                          disabled={isVerifying}
                           onClick={() => void verify(active.claimIds)}
                         >
-                          Start verification
+                          {isVerifying ? 'Queuing…' : 'Start verification'}
                         </button>{' '}
                         <button type="button" className="btn" onClick={() => setConfirming(null)}>
                           Cancel

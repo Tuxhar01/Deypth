@@ -83,10 +83,24 @@ export function ReportExperience({ response, onReset, workspaceInvestigationId }
     setTab('trace');
   };
 
+  const lensFindingsCount = lens?.findings.filter((f) => f.status === 'ESTABLISHED').length ?? 0;
+  const lensQuestionsCount =
+    lens?.findings.filter((f) => f.status === 'UNRESOLVED_QUESTION').length ?? 0;
+  const lensComputationsCount = lens?.computations.length ?? 0;
+  const onTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    e.preventDefault();
+    const nextIdx =
+      e.key === 'ArrowRight' ? (idx + 1) % TABS.length : (idx - 1 + TABS.length) % TABS.length;
+    const nextTab = TABS[nextIdx]!.id;
+    setTab(nextTab);
+    document.getElementById(`report-tab-${nextTab}`)?.focus();
+  };
+
   return (
     <div>
       <div role="tablist" aria-label="Report views" className={styles.tabs}>
-        {TABS.map((t) => (
+        {TABS.map((t, idx) => (
           <button
             key={t.id}
             type="button"
@@ -96,6 +110,7 @@ export function ReportExperience({ response, onReset, workspaceInvestigationId }
             aria-controls={`report-panel-${t.id}`}
             className={styles.tab}
             onClick={() => setTab(t.id)}
+            onKeyDown={(e) => onTabKeyDown(e, idx)}
           >
             {t.label}
           </button>
@@ -109,7 +124,27 @@ export function ReportExperience({ response, onReset, workspaceInvestigationId }
         aria-labelledby={`report-tab-${tab}`}
         className={styles.panel}
       >
-        {tab === 'overview' && <InvestigationSummary response={response} onReset={onReset} />}
+        {tab === 'overview' && (
+          <InvestigationSummary
+            response={response}
+            onReset={onReset}
+            lens={lens}
+            lensCounts={{
+              findings: lensFindingsCount,
+              questions: lensQuestionsCount,
+              computations: lensComputationsCount,
+            }}
+            challengesCount={analysis?.challenges.length ?? 0}
+            canChallenge={Boolean(workspaceInvestigationId)}
+            onOpenClaims={() => setTab('claims')}
+            onOpenLens={() => setTab('lens')}
+            onOpenChallenge={(claimId) => {
+              if (claimId) setChallengeClaim(claimId);
+              setTab('challenge');
+            }}
+            onOpenTrace={(refId) => openInTrace(refId)}
+          />
+        )}
 
         {tab === 'claims' && (
           <div>

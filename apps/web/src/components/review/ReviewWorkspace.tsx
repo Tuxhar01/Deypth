@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReviewRecommendation, ReviewTriageReport } from '@ghostwriter/core';
+import { humanizeEnumCode, humanizeWorkspaceJob } from '../../lib/status-labels';
 import { IngestionPanel, type IngestionSubmitResult } from '../IngestionPanel';
 import {
   CLAIM_STATUS_LABEL,
@@ -66,9 +67,7 @@ function Recommendation({
     <article className={styles.card} aria-label={RECOMMENDATION_LABEL[r.kind]}>
       <p>
         <span className={styles.pill}>{RECOMMENDATION_LABEL[r.kind]}</span>{' '}
-        <span className={styles.pill}>
-          Assessment: {r.factualStatus.replace(/_/g, ' ').toLowerCase()}
-        </span>{' '}
+        <span className={styles.pill}>Assessment: {humanizeEnumCode(r.factualStatus)}</span>{' '}
         <span className={styles.pill}>{r.state.toLowerCase()}</span>
       </p>
       <blockquote className={styles.quote}>
@@ -155,7 +154,10 @@ export function ReviewWorkspace({
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
+  const [isQueueing, setIsQueueing] = useState(false);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const queueingRef = useRef(false);
 
   const loadItems = useCallback(async () => {
     const res = await api<{ items: ReviewItem[]; policy: Policy }>('/api/workspace/reviews');
@@ -208,57 +210,82 @@ export function ReviewWorkspace({
   };
 
   const saveSelection = async (ids: Set<string>) => {
-    if (!loaded) return;
-    const res = await api<{ message?: string }>(
-      `/api/workspace/reviews/${loaded.reviewId}/selection`,
-      {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ claimIds: [...ids] }),
-      },
-    );
-    if (res.status !== 200) setMessage(res.body?.message ?? 'The selection could not be saved.');
-    await open(loaded.reviewId);
+    if (!loaded || busyAction === 'selection') return;
+    setBusyAction('selection');
+    try {
+      const res = await api<{ message?: string }>(
+        `/api/workspace/reviews/${loaded.reviewId}/selection`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ claimIds: [...ids] }),
+        },
+      );
+      if (res.status !== 200) setMessage(res.body?.message ?? 'The selection could not be saved.');
+      await open(loaded.reviewId);
+    } finally {
+      setBusyAction(null);
+    }
   };
 
   const queueChecks = async (retryIncomplete = false) => {
-    if (!loaded) return;
+    if (!loaded || queueingRef.current) return;
+    queueingRef.current = true;
+    setIsQueueing(true);
     setConfirming(false);
-    const res = await api<{ message?: string }>(
-      `/api/workspace/reviews/${loaded.reviewId}/checks`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Idempotency-Key': crypto.randomUUID(),
+    try {
+      const res = await api<{ message?: string }>(
+        `/api/workspace/reviews/${loaded.reviewId}/checks`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Idempotency-Key': crypto.randomUUID(),
+          },
+          body: JSON.stringify({ retryIncomplete }),
         },
-        body: JSON.stringify({ retryIncomplete }),
-      },
-    );
-    setMessage(res.body?.message ?? 'The checks could not be queued.');
-    await open(loaded.reviewId);
+      );
+      setMessage(res.body?.message ?? 'The checks could not be queued.');
+      await open(loaded.reviewId);
+    } finally {
+      queueingRef.current = false;
+      setIsQueueing(false);
+    }
   };
 
   const setState = async (recommendationId: string, state: string) => {
-    if (!loaded) return;
-    const res = await api<{ message?: string }>(
-      `/api/workspace/reviews/${loaded.reviewId}/recommendations`,
-      {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ recommendationId, state }),
-      },
-    );
-    if (res.status !== 200) setMessage(res.body?.message ?? 'The decision could not be saved.');
-    await open(loaded.reviewId);
+    if (!loaded || busyAction === recommendationId) return;
+    setBusyAction(recommendationId);
+    try {
+      const res = await api<{ message?: string }>(
+        `/api/workspace/reviews/${loaded.reviewId}/recommendations`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ recommendationId, state }),
+        },
+      );
+      if (res.status !== 200) setMessage(res.body?.message ?? 'The decision could not be saved.');
+      await open(loaded.reviewId);
+    } finally {
+      setBusyAction(null);
+    }
   };
 
   const act = async (id: string, path: string, method: string) => {
-    const res = await api<{ message?: string }>(`/api/workspace/reviews/${id}${path}`, { method });
-    if (res.status >= 400) setMessage(res.body?.message ?? 'The action failed.');
-    if (method === 'DELETE' && loaded?.reviewId === id) setLoaded(null);
-    else if (loaded?.reviewId === id) await open(id);
-    await loadItems();
+    if (busyAction === id) return;
+    setBusyAction(id);
+    try {
+      const res = await api<{ message?: string }>(`/api/workspace/reviews/${id}${path}`, {
+        method,
+      });
+      if (res.status >= 400) setMessage(res.body?.message ?? 'The action failed.');
+      if (method === 'DELETE' && loaded?.reviewId === id) setLoaded(null);
+      else if (loaded?.reviewId === id) await open(id);
+      await loadItems();
+    } finally {
+      setBusyAction(null);
+    }
   };
 
   const copy = async () => {
@@ -285,224 +312,280 @@ export function ReviewWorkspace({
   return (
     <section aria-labelledby="review-heading">
       <h2 id="review-heading">Editorial review</h2>
-      <p>
-        Triage a draft into claims, choose which to check, and get evidence-linked editorial
-        recommendations. Only the claims you select are checked. A review never rewrites the draft
-        and never says it is accurate or ready to publish.
-      </p>
-      {policy && (
-        <p className={styles.muted}>
-          Up to {policy.limits.maxSelectedChars.toLocaleString()} selected characters,{' '}
-          {policy.limits.maxClaims} listed claims and {policy.limits.maxSelectedClaims} checked
-          claims. Triage reserves up to {policy.triageReservedModelRequests} model requests and
-          makes no search; each check of up to {policy.limits.claimsPerCheck} claims is an
-          investigation (up to {policy.checkReservedModelRequests} model requests, web searches, one
-          daily attempt). Daily attempts used: {policy.dailyAttemptsUsed} of{' '}
-          {policy.dailyAttemptLimit}. {policy.note}
-        </p>
-      )}
-      <IngestionPanel
-        idPrefix="review"
-        heading="Draft to review"
-        submitLabel="Start triage"
-        maxScope={policy?.limits.maxSelectedChars ?? 20000}
-        submit={submit}
-      />
       {message && <p role="status">{message}</p>}
 
-      <h3 className="section-title">Your reviews</h3>
-      {items.length === 0 && <p>No reviews yet.</p>}
-      <ul>
-        {items.map((i) => (
-          <li key={i.reviewId}>
-            <strong>{i.state.toLowerCase().replace(/_/g, ' ')}</strong> ·{' '}
-            {new Date(i.createdAt).toLocaleString()}{' '}
-            <button type="button" className="btn" onClick={() => void open(i.reviewId)}>
-              Open
-            </button>{' '}
-            <button
-              type="button"
-              className="btn"
-              onClick={() => void act(i.reviewId, '/cancel', 'POST')}
-            >
-              Cancel
-            </button>{' '}
-            <button
-              type="button"
-              className="btn"
-              onClick={() => void act(i.reviewId, '', 'DELETE')}
-            >
-              Delete
-            </button>
-          </li>
-        ))}
-      </ul>
-
-      {loaded && !report && <p>Triage has not finished ({loaded.status.state.toLowerCase()}).</p>}
-      {report && view && (
-        <div>
-          <h3 className="section-title">Draft overview and coverage</h3>
-          <p role="status">{view.coverageStatement}</p>
-          <ul className={styles.muted}>
-            <li>
-              {report.coverage.charactersSelected.toLocaleString()} characters selected in{' '}
-              {report.coverage.segmentsTotal} segment(s) ({report.coverage.segmentsExtracted}{' '}
-              triaged); {report.coverage.charactersNotSelected.toLocaleString()} not selected.
-            </li>
-            <li>
-              {view.counts.extracted} extracted · {view.counts.listed} listed ·{' '}
-              {view.counts.selected} selected · {view.counts.checked} checked ·{' '}
-              {view.counts.checkIncomplete} check incomplete · {view.counts.notSelected} not
-              selected (unchecked) · {view.counts.unlocated} not located
-            </li>
-            {report.coverage.limitations.map((l) => (
-              <li key={l}>{l}</li>
-            ))}
-            {report.notices.map((n) => (
-              <li key={n}>{n}</li>
-            ))}
-          </ul>
+      {!loaded ? (
+        <>
           <p>
-            <button type="button" className="btn" onClick={() => void copy()}>
-              Copy review summary
-            </button>
+            Triage a draft into claims, choose which to check, and get evidence-linked editorial
+            recommendations. Only the claims you select are checked. A review never rewrites the
+            draft and never says it is accurate or ready to publish.
           </p>
+          {policy && (
+            <p className={styles.muted}>
+              Up to {policy.limits.maxSelectedChars.toLocaleString()} selected characters,{' '}
+              {policy.limits.maxClaims} listed claims and {policy.limits.maxSelectedClaims} checked
+              claims. Triage reserves up to {policy.triageReservedModelRequests} model requests and
+              makes no search; each check of up to {policy.limits.claimsPerCheck} claims is an
+              investigation (up to {policy.checkReservedModelRequests} model requests, web searches,
+              one daily attempt). Daily attempts used: {policy.dailyAttemptsUsed} of{' '}
+              {policy.dailyAttemptLimit}. {policy.note}
+            </p>
+          )}
+          <IngestionPanel
+            idPrefix="review-draft"
+            heading="Draft to review"
+            submitLabel="Start triage"
+            maxScope={policy?.limits.maxSelectedChars ?? 20000}
+            submit={submit}
+          />
 
-          <h3 className="section-title">Claims</h3>
-          <ol>
-            {view.claims.map((v) => (
-              <li key={v.claim.id}>
-                <label>
-                  <input
-                    type="checkbox"
-                    disabled={frozen || !v.claim.selectable}
-                    checked={selected.has(v.claim.id)}
-                    onChange={(e) => {
-                      const next = new Set(selected);
-                      if (e.target.checked) next.add(v.claim.id);
-                      else next.delete(v.claim.id);
-                      setSelected(next);
-                    }}
-                  />{' '}
-                  “{v.claim.span?.quote ?? v.claim.text}”
-                </label>
-                <div className={styles.muted}>
-                  {CLAIM_STATUS_LABEL[v.status]} · priority {v.claim.priority.score}
-                  {v.claim.priority.reasons.length > 0 &&
-                    ` (${v.claim.priority.reasons.map((r) => PRIORITY_REASON_LABEL[r] ?? r).join(', ')})`}
-                  {v.note ? ` · ${v.note}` : ''}
-                </div>
-                {v.assessments.map((a) => (
-                  <div key={a.investigationClaimId} className={styles.muted}>
-                    Assessment: {a.factualStatus.replace(/_/g, ' ').toLowerCase()} ·{' '}
-                    {a.supporting.length} supporting, {a.contradicting.length} contradicting
-                    passage(s)
-                    {a.questions.length > 0 && ` · questions: ${a.questions.join(' ')}`}
-                    {a.computations.length > 0 && ` · computations: ${a.computations.join(' ')}`}
-                  </div>
-                ))}
-              </li>
-            ))}
-          </ol>
-          {!frozen ? (
-            <p>
-              {selected.size} selected (at most {max}) → {checks} check(s), up to{' '}
-              {checks * (loaded?.policy.checkReservedModelRequests ?? 0)} model requests and{' '}
-              {checks} daily attempt(s).{' '}
-              <button type="button" className="btn" onClick={() => void saveSelection(selected)}>
-                Save selection
-              </button>{' '}
-              {confirming ? (
-                <span role="alert">
-                  This saves the selection and queues {checks} investigation(s) of the selected
-                  claims’ original wording, sent to the same AI and search providers as an
-                  investigation. Checks beyond your active-job or daily limit are not queued.{' '}
+          <h3 className="section-title">Processing &amp; recent reviews</h3>
+          {items.length === 0 && (
+            <p className={styles.muted}>No reviews yet. Submit a draft above to triage claims.</p>
+          )}
+          <ul className={styles.list}>
+            {items.map((i) => (
+              <li key={i.reviewId} className={styles.card}>
+                <strong>{humanizeWorkspaceJob(i.state, i.resultStatus, 'REVIEW')}</strong> ·{' '}
+                {new Date(i.createdAt).toLocaleString()}
+                <div className={styles.actionBar}>
+                  <button type="button" className="btn" onClick={() => void open(i.reviewId)}>
+                    Open
+                  </button>
+                  {ACTIVE.has(i.state) && (
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={busyAction === i.reviewId}
+                      onClick={() => void act(i.reviewId, '/cancel', 'POST')}
+                    >
+                      Cancel
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="btn"
-                    onClick={() => void saveSelection(selected).then(() => queueChecks(false))}
+                    disabled={busyAction === i.reviewId}
+                    onClick={() => void act(i.reviewId, '', 'DELETE')}
                   >
-                    Queue checks
-                  </button>{' '}
-                  <button type="button" className="btn" onClick={() => setConfirming(false)}>
-                    Cancel
+                    Delete
                   </button>
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={selected.size === 0 || selected.size > max}
-                  onClick={() => setConfirming(true)}
-                >
-                  Check selected claims…
-                </button>
-              )}
-            </p>
-          ) : (
-            (() => {
-              const notQueuedCount = view.claims.filter((c) => c.status === 'SELECTED').length;
-              const inProgressCount = view.claims.filter(
-                (c) => c.status === 'CHECK_QUEUED' || c.status === 'CHECK_RUNNING',
-              ).length;
-              return (
-                <>
-                  {inProgressCount > 0 && (
-                    <p className={styles.muted}>
-                      Checks in progress ({inProgressCount} selected claim(s) queued or running)…
-                    </p>
-                  )}
-                  {notQueuedCount > 0 && (
-                    <p>
-                      {notQueuedCount} selected claim(s) have not been queued yet.{' '}
-                      <button type="button" className="btn" onClick={() => void queueChecks(false)}>
-                        Queue remaining checks
-                      </button>
-                    </p>
-                  )}
-                  {view.counts.checkIncomplete > 0 && inProgressCount === 0 && (
-                    <p>
-                      {view.counts.checkIncomplete} checked claim(s) ended incomplete and need
-                      another check.{' '}
-                      <button type="button" className="btn" onClick={() => void queueChecks(true)}>
-                        Retry incomplete checks
-                      </button>
-                    </p>
-                  )}
-                </>
-              );
-            })()
-          )}
-
-          <h3 className="section-title">Editorial findings ({pending.length} unresolved)</h3>
-          {pending.length === 0 && <p className={styles.muted}>No unresolved recommendation.</p>}
-          {pending.map((r) => (
-            <Recommendation
-              key={r.id}
-              r={r}
-              onState={(id, s) => void setState(id, s)}
-              {...(onOpenInvestigation ? { onOpenInvestigation } : {})}
-            />
-          ))}
-          <h3 className="section-title">Resolved items ({resolved.length})</h3>
-          {resolved.map((r) => (
-            <Recommendation
-              key={r.id}
-              r={r}
-              onState={(id, s) => void setState(id, s)}
-              {...(onOpenInvestigation ? { onOpenInvestigation } : {})}
-            />
-          ))}
-
-          <h3 className="section-title">Review checklist</h3>
-          <ul>
-            {view.checklist.map((c) => (
-              <li key={c.item}>
-                {c.done ? '☑' : '☐'} {c.item}
+                </div>
               </li>
             ))}
           </ul>
+        </>
+      ) : !report ? (
+        <div className={styles.card}>
+          <div className={styles.workspaceHeaderRow}>
+            <strong>{humanizeWorkspaceJob(loaded.status.state, null, 'REVIEW')}</strong>
+            <button type="button" className="btn" onClick={() => setLoaded(null)}>
+              ← All reviews &amp; new draft
+            </button>
+          </div>
+          <p className={styles.muted}>
+            Claim triage has not finished yet. Active runs update automatically every few seconds.
+          </p>
+          {ACTIVE.has(loaded.status.state) && (
+            <button
+              type="button"
+              className="btn"
+              disabled={busyAction === loaded.reviewId}
+              onClick={() => void act(loaded.reviewId, '/cancel', 'POST')}
+            >
+              Cancel triage
+            </button>
+          )}
         </div>
+      ) : (
+        report &&
+        view && (
+          <div>
+            <div className={styles.workspaceHeaderRow}>
+              <h3 className="section-title">Draft overview and coverage</h3>
+              <div className={styles.actionBar}>
+                <button type="button" className="btn" onClick={() => void copy()}>
+                  Copy review summary
+                </button>
+                <button type="button" className="btn" onClick={() => setLoaded(null)}>
+                  ← All reviews &amp; new draft
+                </button>
+              </div>
+            </div>
+            <p role="status">{view.coverageStatement}</p>
+            <ul className={styles.muted}>
+              <li>
+                {report.coverage.charactersSelected.toLocaleString()} characters selected in{' '}
+                {report.coverage.segmentsTotal} segment(s) ({report.coverage.segmentsExtracted}{' '}
+                triaged); {report.coverage.charactersNotSelected.toLocaleString()} not selected.
+              </li>
+              <li>
+                {view.counts.extracted} extracted · {view.counts.listed} listed ·{' '}
+                {view.counts.selected} selected · {view.counts.checked} checked ·{' '}
+                {view.counts.checkIncomplete} check incomplete · {view.counts.notSelected} not
+                selected (unchecked) · {view.counts.unlocated} not located
+              </li>
+              {report.coverage.limitations.map((l) => (
+                <li key={l}>{l}</li>
+              ))}
+              {report.notices.map((n) => (
+                <li key={n}>{n}</li>
+              ))}
+            </ul>
+
+            <h3 className="section-title">Claims</h3>
+            <ol>
+              {view.claims.map((v) => (
+                <li key={v.claim.id}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      disabled={frozen || !v.claim.selectable}
+                      checked={selected.has(v.claim.id)}
+                      onChange={(e) => {
+                        const next = new Set(selected);
+                        if (e.target.checked) next.add(v.claim.id);
+                        else next.delete(v.claim.id);
+                        setSelected(next);
+                      }}
+                    />{' '}
+                    “{v.claim.span?.quote ?? v.claim.text}”
+                  </label>
+                  <div className={styles.muted}>
+                    {CLAIM_STATUS_LABEL[v.status]} · priority {v.claim.priority.score}
+                    {v.claim.priority.reasons.length > 0 &&
+                      ` (${v.claim.priority.reasons.map((r) => PRIORITY_REASON_LABEL[r] ?? r).join(', ')})`}
+                    {v.note ? ` · ${v.note}` : ''}
+                  </div>
+                  {v.assessments.map((a) => (
+                    <div key={a.investigationClaimId} className={styles.muted}>
+                      Assessment: {a.factualStatus.replace(/_/g, ' ').toLowerCase()} ·{' '}
+                      {a.supporting.length} supporting, {a.contradicting.length} contradicting
+                      passage(s)
+                      {a.questions.length > 0 && ` · questions: ${a.questions.join(' ')}`}
+                      {a.computations.length > 0 && ` · computations: ${a.computations.join(' ')}`}
+                    </div>
+                  ))}
+                </li>
+              ))}
+            </ol>
+            {!frozen ? (
+              <p>
+                {selected.size} selected (at most {max}) → {checks} check(s), up to{' '}
+                {checks * (loaded?.policy.checkReservedModelRequests ?? 0)} model requests and{' '}
+                {checks} daily attempt(s).{' '}
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busyAction === 'selection'}
+                  onClick={() => void saveSelection(selected)}
+                >
+                  Save selection
+                </button>{' '}
+                {confirming ? (
+                  <span role="alert">
+                    This saves the selection and queues {checks} investigation(s) of the selected
+                    claims’ original wording, sent to the same AI and search providers as an
+                    investigation. Checks beyond your active-job or daily limit are not queued.{' '}
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={isQueueing}
+                      onClick={() => void saveSelection(selected).then(() => queueChecks(false))}
+                    >
+                      {isQueueing ? 'Queuing…' : 'Queue checks'}
+                    </button>{' '}
+                    <button type="button" className="btn" onClick={() => setConfirming(false)}>
+                      Cancel
+                    </button>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={selected.size === 0 || selected.size > max || isQueueing}
+                    onClick={() => setConfirming(true)}
+                  >
+                    Check selected claims…
+                  </button>
+                )}
+              </p>
+            ) : (
+              (() => {
+                const notQueuedCount = view.claims.filter((c) => c.status === 'SELECTED').length;
+                const inProgressCount = view.claims.filter(
+                  (c) => c.status === 'CHECK_QUEUED' || c.status === 'CHECK_RUNNING',
+                ).length;
+                return (
+                  <>
+                    {inProgressCount > 0 && (
+                      <p className={styles.muted}>
+                        Checks in progress ({inProgressCount} selected claim(s) queued or running)…
+                      </p>
+                    )}
+                    {notQueuedCount > 0 && (
+                      <p>
+                        {notQueuedCount} selected claim(s) have not been queued yet.{' '}
+                        <button
+                          type="button"
+                          className="btn"
+                          disabled={isQueueing}
+                          onClick={() => void queueChecks(false)}
+                        >
+                          {isQueueing ? 'Queuing…' : 'Queue remaining checks'}
+                        </button>
+                      </p>
+                    )}
+                    {view.counts.checkIncomplete > 0 && inProgressCount === 0 && (
+                      <p>
+                        {view.counts.checkIncomplete} checked claim(s) ended incomplete and need
+                        another check.{' '}
+                        <button
+                          type="button"
+                          className="btn"
+                          disabled={isQueueing}
+                          onClick={() => void queueChecks(true)}
+                        >
+                          {isQueueing ? 'Queuing…' : 'Retry incomplete checks'}
+                        </button>
+                      </p>
+                    )}
+                  </>
+                );
+              })()
+            )}
+
+            <h3 className="section-title">Editorial findings ({pending.length} unresolved)</h3>
+            {pending.length === 0 && <p className={styles.muted}>No unresolved recommendation.</p>}
+            {pending.map((r) => (
+              <Recommendation
+                key={r.id}
+                r={r}
+                onState={(id, s) => void setState(id, s)}
+                {...(onOpenInvestigation ? { onOpenInvestigation } : {})}
+              />
+            ))}
+            <h3 className="section-title">Resolved items ({resolved.length})</h3>
+            {resolved.map((r) => (
+              <Recommendation
+                key={r.id}
+                r={r}
+                onState={(id, s) => void setState(id, s)}
+                {...(onOpenInvestigation ? { onOpenInvestigation } : {})}
+              />
+            ))}
+
+            <h3 className="section-title">Review checklist</h3>
+            <ul>
+              {view.checklist.map((c) => (
+                <li key={c.item}>
+                  {c.done ? '☑' : '☐'} {c.item}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )
       )}
     </section>
   );

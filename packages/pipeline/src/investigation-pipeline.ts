@@ -526,12 +526,23 @@ export class InvestigationPipeline {
       if (isPrioritizedProvider(this.llmProvider)) {
         this.llmProvider.setPriority('PRELIMINARY');
       }
+      const excludeContextRanges: Array<[number, number]> = [];
+      for (const blk of runOptions.reviewCheckBlocks ?? []) {
+        const rawBlock = document.rawContent.slice(blk.scopeStart, blk.scopeEnd);
+        const marker = rawBlock.indexOf(' [Draft context:');
+        if (marker >= 0) {
+          excludeContextRanges.push([blk.scopeStart + marker, blk.scopeEnd]);
+        }
+      }
       const claimStage = new ClaimExtractionStage(this.llmProvider);
       const { claims: extractedClaims } = await recordStage('CLAIM_EXTRACTION', async () =>
-        claimStage.executeStage({
-          documentId: document.id,
-          rawContent: document.rawContent,
-        }),
+        claimStage.executeStage(
+          {
+            documentId: document.id,
+            rawContent: document.rawContent,
+          },
+          excludeContextRanges.length > 0 ? { excludeContextRanges } : undefined,
+        ),
       );
       const claims = [...extractedClaims];
       if (runOptions.reviewCheckBlocks && runOptions.reviewCheckBlocks.length > 0) {

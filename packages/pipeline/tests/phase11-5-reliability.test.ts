@@ -242,4 +242,35 @@ describe('Phase 11.5: Discovery relevance, snapshot quality, credibility, Lens &
     expect(lens.notice).toMatch(/^Insufficient contextual evidence/i);
     expect(lens.notice).not.toMatch(/^No material omission identified/);
   });
+
+  it('Phase 11.6 guard: ClaimExtractionStage excludes [Draft context: ...] ranges so sibling fragments cannot cross-attribute', async () => {
+    const sent = 'The Titanic carried 20 lifeboats, exceeding Board of Trade rules.';
+    const frag1 = 'The Titanic carried 20 lifeboats';
+    const frag2 = 'exceeding Board of Trade rules';
+    const block1 = `${frag1} [Draft context: ${sent}]`;
+    const block2 = `${frag2} [Draft context: ${sent}]`;
+    const rawContent = `${block1}\n\n${block2}`;
+    const excludeStart = rawContent.indexOf(' [Draft context:', block1.length + 2);
+    const excludeContextRanges: Array<[number, number]> = [[excludeStart, rawContent.length]];
+
+    const { ClaimExtractionStage } = await import('../src/stages/claim-extraction');
+    const stage = new ClaimExtractionStage(
+      new MockLLMProvider({
+        structuredHandler: async () => ({
+          claims: [
+            { claimText: frag1, quoteInInput: frag1 },
+            // Second item quotes frag1 again — must NOT bind inside block2's [Draft context: ...] suffix!
+            { claimText: frag1, quoteInInput: frag1 },
+          ],
+        }),
+      }),
+    );
+    const out = await stage.executeStage(
+      { documentId: crypto.randomUUID(), rawContent },
+      { excludeContextRanges },
+    );
+    // First binds inside block1 prefix; second also falls back cleanly to block1 prefix (never block2's context range!).
+    expect(out.claims[0]!.span?.startOffset).toBe(0);
+    expect(out.claims[1]!.span?.endOffset).toBeLessThanOrEqual(block1.length);
+  });
 });

@@ -873,7 +873,7 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
     expect(html).toContain('Overall Statement Framing');
     expect(html).toContain('DOCUMENT-LEVEL FRAMING SYNTHESIS');
     expect(html).toContain('badge-framing-misleading_omission');
-    expect(html).toContain('MISLEADING OMISSION');
+    expect(html).toContain('Misleading Omission');
     expect(html).toContain('Cryptographically Verified');
     expect(html).toContain('Quotation verified against captured source');
     expect(html).toContain(
