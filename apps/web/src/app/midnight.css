@@ -542,9 +542,28 @@ body {
 .mi-span-wide {
   grid-column: span 4;
 }
-.mi-span-tall {
-  grid-column: span 2;
-  grid-row: span 2;
+.mi-bento-links {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+}
+.mi-bento-links .mi-bento-link {
+  margin-top: 0;
+}
+.mi-cta-link {
+  display: inline-block;
+  margin: 0.85rem 0 1.25rem;
+  color: var(--mi-accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mi-hero .hero-actions {
+  flex-wrap: nowrap;
+}
+.mi-hero .hero-actions .btn {
+  white-space: nowrap;
 }
 .mi-bento-light {
   position: absolute;
@@ -826,14 +845,15 @@ body {
   .mi-bento {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .mi-bento-card,
-  .mi-span-wide,
-  .mi-span-tall {
+  .mi-bento-card {
     grid-column: span 1;
-    grid-row: auto;
   }
-  .mi-span-wide {
+  .mi-span-wide,
+  .mi-bento-card:last-child {
     grid-column: span 2;
+  }
+  .mi-hero .hero-actions {
+    flex-wrap: wrap;
   }
   .mi-trust-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -878,7 +898,8 @@ body {
   .mi-trust-grid {
     grid-template-columns: 1fr;
   }
-  .mi-span-wide {
+  .mi-span-wide,
+  .mi-bento-card:last-child {
     grid-column: span 1;
   }
   .mi-mini-cols {

@@ -52,13 +52,10 @@ export function HeroSection() {
           >
             <span>Investigate a Claim</span>
           </button>
-          <a
-            href="/?demo=d0000001-0000-4000-8000-000000000001#workspace"
-            className="btn btn-hero-secondary"
-          >
-            <span>View a sample report</span>
-          </a>
         </div>
+        <a href="/?demo=d0000001-0000-4000-8000-000000000001#workspace" className="mi-cta-link">
+          or view a sample report <span aria-hidden="true">→</span>
+        </a>
 
         <ul className="hero-trust-strip mi-proof" aria-label="What every report shows">
           <li className="trust-item">

@@ -112,3 +112,9 @@ The evaluation labels in `docs/evaluation-owner-review-v2.md` have not been revi
 - The library UI was not checked in a browser.
 - Search for comparisons and reviews covers titles and labels only.
 - PDF output uses the browser's print to PDF.
+
+## 12. Phase 13 release acceptance
+
+- **Live runs** (production configuration; JWST, Titanic and India): fail-closed and correct. Every run exhausted the 19-request budget. One decisive Titanic citation verified by containment did not semantically state its claim (a comparison-model weakness, related to blocker 3). See `docs/phase-13-acceptance-report.md`.
+- **Production database** is at migration 007; 008–012 are pending. Apply them with a backup before deploying the Workspace modules.
+- **Recommendation:** CONDITIONAL GO.

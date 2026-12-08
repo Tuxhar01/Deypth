@@ -549,7 +549,7 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
     expect(html).toContain('Open Workspace');
     expect(html).toContain('href="/workspace"');
     expect(html).toContain('Investigate a Claim');
-    expect(html).toContain('View a sample report');
+    expect(html).toContain('or view a sample report');
     expect(html).toContain('href="/?demo=d0000001-0000-4000-8000-000000000001#workspace"');
     // The Evidence Deconstruction sequence is labelled illustrative, never a live result.
     expect(html).toContain('Illustrative sequence');

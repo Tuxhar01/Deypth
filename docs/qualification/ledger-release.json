@@ -1,0 +1,26 @@
+{
+  "ceilings": {
+    "screening": 95,
+    "qualification": 180,
+    "e2e": 95,
+    "search": 40,
+    "final": 60
+  },
+  "inference": {
+    "screening": 0,
+    "qualification": 0,
+    "e2e": 47,
+    "final": 0
+  },
+  "search": 24,
+  "byProvider": {
+    "gemini": 47,
+    "tavily": 23,
+    "serper": 1
+  },
+  "byModel": {
+    "gemini:gemini-3.1-flash-lite": 47,
+    "tavily:search": 23,
+    "serper:search": 1
+  }
+}

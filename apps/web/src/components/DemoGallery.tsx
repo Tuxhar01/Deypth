@@ -26,12 +26,12 @@ export function DemoGallery({ onSelectReport, isLoading }: DemoGalleryProps) {
         <div className="demo-gallery-title-row">
           <span className="demo-gallery-badge">Offline Demonstration Archive</span>
           <h3 id="demo-gallery-heading" className="demo-gallery-title">
-            Curated Historical &amp; Epistemic Case Studies
+            Sample reports
           </h3>
         </div>
         <p className="demo-gallery-subtitle">
-          Explore deterministic case studies without consuming live provider quota. These examples
-          are offline illustrative fixtures for UI evaluation.
+          Open a sample report without running a live investigation. Each one is an offline,
+          manually constructed fixture and is labelled as such.
         </p>
       </div>
 

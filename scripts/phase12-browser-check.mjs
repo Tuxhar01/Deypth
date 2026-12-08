@@ -66,7 +66,12 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH,
   check('stage pauses offscreen', (await page.locator('.mi-stage.is-paused').count()) === 1);
 
   await page.locator('#capabilities').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(500);
+  // Cards reveal as they enter the viewport; scroll through to the last one.
+  await page.locator('.mi-bento-card').last().scrollIntoViewIfNeeded();
   await page.waitForTimeout(900);
+  await page.locator('#capabilities').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
   const revealed = await page.locator('.mi-bento-card.is-revealed').count();
   check('all seven capability cards reveal', revealed === 7, `${revealed}`);
   const links = await page
@@ -77,6 +82,8 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH,
     links.every((h) => h === '#workspace' || h === '/workspace'),
   );
   const card = page.locator('.mi-bento-card').nth(1);
+  await card.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(200);
   const cb = await card.boundingBox();
   await page.mouse.move(cb.x + cb.width * 0.8, cb.y + cb.height * 0.3);
   await page.waitForTimeout(150);

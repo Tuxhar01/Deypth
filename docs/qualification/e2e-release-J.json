@@ -1,0 +1,855 @@
+{
+  "generatedAt": "2026-12-08T08:24:24.017Z",
+  "case": {
+    "id": "J",
+    "name": "JWST launch (Phase 13 release acceptance)",
+    "text": "The James Webb Space Telescope launched on December 25, 2021, aboard an Ariane 5 rocket from Kourou, French Guiana.",
+    "expected": "Atomic claims (launch date; Ariane 5; Kourou) FACTUALLY_ACCURATE when an established source or two verified secondary sources are retrieved; otherwise UNVERIFIABLE with disclosed reasons. No framing finding."
+  },
+  "httpStatus": 200,
+  "wallMs": 72403,
+  "calls": [
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1282,
+      "tokens": 811
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1320,
+      "tokens": 405
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1593,
+      "tokens": 738
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 831
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1787
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 2242
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 3641
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1189
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1418
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2475,
+      "tokens": 442
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 743
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1671
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 786
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1930,
+      "tokens": 7763
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 3048,
+      "tokens": 5828
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2155,
+      "tokens": 5031
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1677,
+      "tokens": 5845
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2222,
+      "tokens": 4870
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1530,
+      "tokens": 5860
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2279,
+      "tokens": 4909
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1896,
+      "tokens": 4915
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1852,
+      "tokens": 4974
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 7014,
+      "tokens": 4879
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 3887,
+      "tokens": 48938
+    }
+  ],
+  "response": {
+    "schemaVersion": "2.0.0",
+    "requestId": "acceptance-J",
+    "investigationId": "4a5c06ba-f71b-4eda-8b51-5bb0c23ebe86",
+    "status": "COMPLETED",
+    "submittedText": "The James Webb Space Telescope launched on December 25, 2021, aboard an Ariane 5 rocket from Kourou, French Guiana.",
+    "generatedAt": "2026-12-08T08:24:23.740Z",
+    "durationMs": 72340,
+    "modelProvenance": {
+      "requestedModel": "gemini-3.1-flash-lite",
+      "actualModel": "gemini-3.1-flash-lite",
+      "providersUsed": [
+        "gemini:gemini-3.1-flash-lite"
+      ]
+    },
+    "summary": "Investigation concluded across 3 claim(s) with 4 deterministically verified evidence citation(s). Findings: 2 confirmed accurate, 0 confirmed inaccurate, 1 unverifiable. This investigation was technically incomplete; findings reflect only the evidence that could be evaluated (see technical notices).",
+    "claims": [
+      {
+        "id": "dfa1406d-5884-4e26-95ab-acc600c61d89",
+        "claimText": "The James Webb Space Telescope launched on December 25, 2021.",
+        "factualStatus": "FACTUALLY_ACCURATE",
+        "framingStatus": "ACCURATELY_FRAMED",
+        "contextNotes": "Temporal uncertainty: One or more evidence sources lack a documented publication date; assertions may be outdated or superseded.",
+        "uncertaintyReasons": [
+          {
+            "code": "TEMPORAL_UNCERTAINTY",
+            "message": "Temporal uncertainty: One or more evidence sources lack a documented publication date; assertions may be outdated or superseded."
+          }
+        ],
+        "hasEvaluatedEvidence": true
+      },
+      {
+        "id": "b016bbc8-1f52-486f-86cc-d14bab3ba973",
+        "claimText": "The James Webb Space Telescope launched aboard an Ariane 5 rocket.",
+        "factualStatus": "FACTUALLY_ACCURATE",
+        "framingStatus": "ACCURATELY_FRAMED",
+        "contextNotes": "Temporal uncertainty: One or more evidence sources lack a documented publication date; assertions may be outdated or superseded.",
+        "uncertaintyReasons": [
+          {
+            "code": "TEMPORAL_UNCERTAINTY",
+            "message": "Temporal uncertainty: One or more evidence sources lack a documented publication date; assertions may be outdated or superseded."
+          }
+        ],
+        "hasEvaluatedEvidence": true
+      },
+      {
+        "id": "e8f2a227-73a4-4acd-b001-7ba9e7723ab1",
+        "claimText": "The James Webb Space Telescope launched from Kourou, French Guiana.",
+        "factualStatus": "UNVERIFIABLE",
+        "framingStatus": "UNDETERMINED",
+        "contextNotes": "Retrieved quotations are tangential, irrelevant, or do not substantiate the claim.",
+        "uncertaintyReasons": [
+          {
+            "code": "EVIDENCE_TANGENTIAL",
+            "message": "Retrieved quotations are tangential, irrelevant, or do not substantiate the claim."
+          }
+        ],
+        "hasEvaluatedEvidence": true
+      }
+    ],
+    "sources": [
+      {
+        "id": "2227a8aa-49f7-4fe3-a2b8-ff504e81273d",
+        "url": "https://airandspace.si.edu/stories/editorial/what-happens-after-james-webb-space-telescope-launches",
+        "title": "What happens after the James Webb Space Telescope launches? | National Air and Space Museum",
+        "trustTier": "PRIMARY_OFFICIAL",
+        "snapshotHashSha256": "f083e0356b5675fd8d699454c60c282fd66a8179040b5c46acf1b13518bbce43",
+        "retrievedAt": "2026-12-08T08:23:33.458Z",
+        "evaluationStatus": "EVALUATED",
+        "perClaimStatus": {
+          "b016bbc8-1f52-486f-86cc-d14bab3ba973": "EVALUATED",
+          "dfa1406d-5884-4e26-95ab-acc600c61d89": "EVALUATED",
+          "e8f2a227-73a4-4acd-b001-7ba9e7723ab1": "EVALUATED"
+        }
+      },
+      {
+        "id": "159f3865-3020-434d-945e-e9374ad751e4",
+        "url": "https://www.bbc.com/news/science-environment-59201590",
+        "title": "&#x27;Perfect&#x27; James Webb telescope on track for launch",
+        "trustTier": "REPUTABLE_NEWS_AGENCY",
+        "snapshotHashSha256": "f1a9d505f80d1b2ba37da11a83f312fc3ac910d577899b104c41c35a7542ab2d",
+        "retrievedAt": "2026-12-08T08:23:33.575Z",
+        "evaluationStatus": "PARTIALLY_EVALUATED",
+        "perClaimStatus": {
+          "b016bbc8-1f52-486f-86cc-d14bab3ba973": "EVALUATED",
+          "dfa1406d-5884-4e26-95ab-acc600c61d89": "EVALUATED",
+          "e8f2a227-73a4-4acd-b001-7ba9e7723ab1": "BUDGET_SKIPPED"
+        }
+      },
+      {
+        "id": "bf1fe650-7e9d-485d-9636-25437e761bd4",
+        "url": "https://www.planetary.org/articles/cost-of-the-jwst",
+        "title": "How much does the James Webb Space Telescope… | The Planetary Society",
+        "trustTier": "UNKNOWN_UNVERIFIED",
+        "snapshotHashSha256": "31914ba3a1e3062a21c61446b166edb0a3f4bcf47f1da8366af68586d75d2647",
+        "retrievedAt": "2026-12-08T08:23:34.128Z",
+        "evaluationStatus": "BUDGET_SKIPPED",
+        "perClaimStatus": {
+          "dfa1406d-5884-4e26-95ab-acc600c61d89": "BUDGET_SKIPPED",
+          "b016bbc8-1f52-486f-86cc-d14bab3ba973": "BUDGET_SKIPPED",
+          "e8f2a227-73a4-4acd-b001-7ba9e7723ab1": "BUDGET_SKIPPED"
+        }
+      },
+      {
+        "id": "d660a5ac-e149-447d-ae81-a54a5b268d24",
+        "url": "https://www.theglobalstatistics.com/james-webb-space-telescope-statistics/",
+        "title": "James Webb Space Telescope Statistics 2026 | Discoveries & Facts – The Global Statistics",
+        "trustTier": "UNKNOWN_UNVERIFIED",
+        "snapshotHashSha256": "4662b7d0acb4ad410a3f96a8d18c34bbb08867f7866f38dc7b111bb2feb6293a",
+        "retrievedAt": "2026-12-08T08:23:34.212Z",
+        "evaluationStatus": "BUDGET_SKIPPED",
+        "perClaimStatus": {
+          "dfa1406d-5884-4e26-95ab-acc600c61d89": "BUDGET_SKIPPED",
+          "b016bbc8-1f52-486f-86cc-d14bab3ba973": "BUDGET_SKIPPED",
+          "e8f2a227-73a4-4acd-b001-7ba9e7723ab1": "BUDGET_SKIPPED"
+        }
+      },
+      {
+        "id": "3c341036-0088-4e0c-80dc-7d44d5144674",
+        "url": "https://science.nasa.gov/mission/webb/launch/",
+        "title": "Launch - NASA Science",
+        "trustTier": "PRIMARY_OFFICIAL",
+        "snapshotHashSha256": "0d743e655069166f72e0c6190aca460cac0feebd96f0c024d333f1cdbf3c0402",
+        "retrievedAt": "2026-12-08T08:23:34.254Z",
+        "evaluationStatus": "EVALUATED",
+        "perClaimStatus": {
+          "b016bbc8-1f52-486f-86cc-d14bab3ba973": "EVALUATED",
+          "dfa1406d-5884-4e26-95ab-acc600c61d89": "EVALUATED",
+          "e8f2a227-73a4-4acd-b001-7ba9e7723ab1": "EVALUATED"
+        }
+      },
+      {
+        "id": "936b489c-82d3-4a35-8184-d6f426833306",
+        "url": "https://science.nasa.gov/mission/webb/webb-mission-timeline/",
+        "title": "Webb Mission Timeline - NASA Science",
+        "trustTier": "PRIMARY_OFFICIAL",
+        "snapshotHashSha256": "14ee9c3bf633cc2b87ad658385fb9ada1744d1114ebdb5464c1402463a298670",
+        "retrievedAt": "2026-12-08T08:23:35.098Z",
+        "evaluationStatus": "PARTIALLY_EVALUATED",
+        "perClaimStatus": {
+          "e8f2a227-73a4-4acd-b001-7ba9e7723ab1": "BUDGET_SKIPPED",
+          "dfa1406d-5884-4e26-95ab-acc600c61d89": "EVALUATED",
+          "b016bbc8-1f52-486f-86cc-d14bab3ba973": "BUDGET_SKIPPED"
+        }
+      },
+      {
+        "id": "ab39b31b-0abb-4f32-a01d-12aa6a8ee55c",
+        "url": "https://www.nasa.gov/news-release/nasa-readies-james-webb-space-telescope-for-december-launch/",
+        "title": "NASA Readies James Webb Space Telescope for December Launch - NASA",
+        "trustTier": "PRIMARY_OFFICIAL",
+        "snapshotHashSha256": "6ed3ce4b6491969ad52fe3af5d063650643114b928e79402e6b8f0c0c464fce4",
+        "retrievedAt": "2026-12-08T08:23:35.607Z",
+        "evaluationStatus": "PARTIALLY_EVALUATED",
+        "perClaimStatus": {
+          "dfa1406d-5884-4e26-95ab-acc600c61d89": "BUDGET_SKIPPED",
+          "b016bbc8-1f52-486f-86cc-d14bab3ba973": "BUDGET_SKIPPED",
+          "e8f2a227-73a4-4acd-b001-7ba9e7723ab1": "EVALUATED"
+        }
+      },
+      {
+        "id": "9931b287-187a-45b3-835c-34bf7a4eddb9",
+        "url": "https://zeba.academy/",
+        "title": "Zeba Academy | education, empowerment.",
+        "trustTier": "UNKNOWN_UNVERIFIED",
+        "snapshotHashSha256": "452b17c4c6b19fc3deb1084a030b30ad8592fec8b81082f9d4aa3cac92c73ad0",
+        "retrievedAt": "2026-12-08T08:23:37.165Z",
+        "evaluationStatus": "BUDGET_SKIPPED",
+        "perClaimStatus": {
+          "dfa1406d-5884-4e26-95ab-acc600c61d89": "BUDGET_SKIPPED",
+          "b016bbc8-1f52-486f-86cc-d14bab3ba973": "BUDGET_SKIPPED",
+          "e8f2a227-73a4-4acd-b001-7ba9e7723ab1": "BUDGET_SKIPPED"
+        }
+      }
+    ],
+    "citations": [
+      {
+        "id": "f5c3aa63-1eeb-4acd-9af8-6bb1115c9d24",
+        "claimId": "dfa1406d-5884-4e26-95ab-acc600c61d89",
+        "sourceId": "936b489c-82d3-4a35-8184-d6f426833306",
+        "sourceUrl": "https://science.nasa.gov/mission/webb/webb-mission-timeline/",
+        "sourceTitle": "Webb Mission Timeline - NASA Science",
+        "quotation": "At 7:20 a.m. EST (1220 GMT) on December 25, 2021, Webb launched from CSG.",
+        "offsets": {
+          "startOffset": 11176,
+          "endOffset": 11249
+        },
+        "spanHashSha256": "8e2f430a26b77b16140c1b7fc54378833bfc95794250e3ab4143863dbe6151bb",
+        "verificationStatus": "EXACT_MATCH_VERIFIED",
+        "evidenceSpanId": "983cad3d-9d91-4c6a-91b2-03cccbba7e8a",
+        "stance": "SUPPORTS",
+        "verdictRole": "ESTABLISHED_VERDICT",
+        "evidenceClass": "ESTABLISHED",
+        "isContextualSource": false
+      },
+      {
+        "id": "419f2520-21c1-491b-9767-fa6f82e86fab",
+        "claimId": "b016bbc8-1f52-486f-86cc-d14bab3ba973",
+        "sourceId": "3c341036-0088-4e0c-80dc-7d44d5144674",
+        "sourceUrl": "https://science.nasa.gov/mission/webb/launch/",
+        "sourceTitle": "Launch - NASA Science",
+        "quotation": "The James Webb Space Telescope was launched on an Ariane 5 rocket.",
+        "offsets": {
+          "startOffset": 7948,
+          "endOffset": 8014
+        },
+        "spanHashSha256": "70160a2ab8e729b0a0af747887faf1ee64883521a9b2e43b03ac5681d72c9615",
+        "verificationStatus": "EXACT_MATCH_VERIFIED",
+        "evidenceSpanId": "50a74480-5e8d-49f6-b723-4df06c55e421",
+        "stance": "SUPPORTS",
+        "verdictRole": "ESTABLISHED_VERDICT",
+        "evidenceClass": "ESTABLISHED",
+        "isContextualSource": false
+      },
+      {
+        "id": "59153172-c539-4387-a64e-1ae89d82a7b1",
+        "claimId": "b016bbc8-1f52-486f-86cc-d14bab3ba973",
+        "sourceId": "2227a8aa-49f7-4fe3-a2b8-ff504e81273d",
+        "sourceUrl": "https://airandspace.si.edu/stories/editorial/what-happens-after-james-webb-space-telescope-launches",
+        "sourceTitle": "What happens after the James Webb Space Telescope launches? | National Air and Space Museum",
+        "quotation": "The telescope has been on board the Ariane 5 launch vehicle awaiting the right moment.",
+        "offsets": {
+          "startOffset": 2943,
+          "endOffset": 3029
+        },
+        "spanHashSha256": "7d22d87a3fa16af689dc2b931580d073811c72e96eca31b5820ac79ac1b947be",
+        "verificationStatus": "EXACT_MATCH_VERIFIED",
+        "evidenceSpanId": "8edd0e13-847f-40bd-b8d4-4a2d3a3ba5ab",
+        "stance": "SUPPORTS",
+        "verdictRole": "ESTABLISHED_VERDICT",
+        "evidenceClass": "ESTABLISHED",
+        "isContextualSource": false
+      },
+      {
+        "id": "bc82dd0c-96d0-43d1-8ad0-663dbf5a310d",
+        "claimId": "b016bbc8-1f52-486f-86cc-d14bab3ba973",
+        "sourceId": "159f3865-3020-434d-945e-e9374ad751e4",
+        "sourceUrl": "https://www.bbc.com/news/science-environment-59201590",
+        "sourceTitle": "&#x27;Perfect&#x27; James Webb telescope on track for launch",
+        "quotation": "Webb will be sent to orbit on an Ariane rocket from French Guiana.",
+        "offsets": {
+          "startOffset": 908,
+          "endOffset": 974
+        },
+        "spanHashSha256": "df80ed12190842f79bdda0e8e4bad9f3dac95a741de4d58ac19901ec856e78b5",
+        "verificationStatus": "EXACT_MATCH_VERIFIED",
+        "evidenceSpanId": "dd46b898-6ffd-4673-83c6-1953d7ab16b7",
+        "stance": "SUPPORTS",
+        "verdictRole": "ESTABLISHED_VERDICT",
+        "evidenceClass": "ESTABLISHED",
+        "isContextualSource": false
+      }
+    ],
+    "uncertaintyNotes": "Coverage notice: 12 candidate comparison(s) were omitted due to budget constraints (12 comparisons performed, max 4 per claim). Temporal uncertainty: One or more evidence sources lack publication dates, which may affect timeliness.",
+    "technicalNotices": [
+      {
+        "code": "TIME_RESERVED",
+        "message": "Coverage notice: 2 candidate comparison(s) were not run to keep wall-clock time for statement framing. The investigation deadline itself was not reached.",
+        "count": 2
+      },
+      {
+        "code": "FETCH_INCOMPLETE",
+        "message": "Technical notice: 6 candidate source page(s) could not be retrieved, so evidence coverage may be incomplete.",
+        "count": 6
+      }
+    ],
+    "evidenceCoverage": {
+      "totalDiscoveredSources": 8,
+      "atomicSourcesCount": 5,
+      "contextualSourcesCount": 3,
+      "evaluatedSources": 5,
+      "skippedComparisons": 14,
+      "isBudgetExhausted": true,
+      "deadlineSkippedComparisons": 2,
+      "budgetSkippedComparisons": 0,
+      "unevaluatedClaims": 0,
+      "framingEvaluated": true,
+      "retrieval": {
+        "candidatesDiscovered": 15,
+        "reserveCandidates": 12,
+        "fetchesAttempted": 14,
+        "fetchesSucceeded": 8,
+        "fetchesFailed": 6,
+        "establishedSourcesRetrieved": 5,
+        "recoveryFetchesAttempted": 0,
+        "recoveryFetchesSucceeded": 0,
+        "corroborationClaimsTriggered": 0,
+        "corroborationSearchesRun": 0,
+        "corroborationSourcesFetched": 0,
+        "corroborationNotFound": 0,
+        "corroborationNotRun": 0
+      },
+      "isComplete": false,
+      "perClaimMetrics": {
+        "dfa1406d-5884-4e26-95ab-acc600c61d89": {
+          "claimId": "dfa1406d-5884-4e26-95ab-acc600c61d89",
+          "eligibleCandidates": 8,
+          "scheduledComparisons": 4,
+          "completedComparisons": 4,
+          "failedComparisons": 0,
+          "skippedComparisons": 4,
+          "budgetExcludedComparisons": 4,
+          "hasEvaluatedEvidence": true,
+          "budgetReservedCount": 0
+        },
+        "b016bbc8-1f52-486f-86cc-d14bab3ba973": {
+          "claimId": "b016bbc8-1f52-486f-86cc-d14bab3ba973",
+          "eligibleCandidates": 8,
+          "scheduledComparisons": 4,
+          "completedComparisons": 3,
+          "failedComparisons": 0,
+          "skippedComparisons": 5,
+          "budgetExcludedComparisons": 5,
+          "hasEvaluatedEvidence": true,
+          "budgetReservedCount": 0,
+          "deadlineSkippedComparisons": 1
+        },
+        "e8f2a227-73a4-4acd-b001-7ba9e7723ab1": {
+          "claimId": "e8f2a227-73a4-4acd-b001-7ba9e7723ab1",
+          "eligibleCandidates": 8,
+          "scheduledComparisons": 4,
+          "completedComparisons": 3,
+          "failedComparisons": 0,
+          "skippedComparisons": 5,
+          "budgetExcludedComparisons": 5,
+          "hasEvaluatedEvidence": true,
+          "budgetReservedCount": 0,
+          "deadlineSkippedComparisons": 1
+        }
+      }
+    },
+    "statementFraming": {
+      "id": "f94dc2ae-f917-4884-9867-e565bf8e0643",
+      "statement": "The James Webb Space Telescope launched on December 25, 2021, aboard an Ariane 5 rocket from Kourou, French Guiana.",
+      "proposedFraming": "ACCURATELY_FRAMED",
+      "materialImplication": "The statement provides a factual summary of the launch date, vehicle, and location of the James Webb Space Telescope.",
+      "evidenceOutcome": "NO_OMISSION_OBSERVED",
+      "supportingSourceIds": [
+        "936b489c-82d3-4a35-8184-d6f426833306",
+        "3c341036-0088-4e0c-80dc-7d44d5144674",
+        "2227a8aa-49f7-4fe3-a2b8-ff504e81273d",
+        "159f3865-3020-434d-945e-e9374ad751e4"
+      ],
+      "contextualSourceIds": [
+        "bf1fe650-7e9d-485d-9636-25437e761bd4",
+        "d660a5ac-e149-447d-ae81-a54a5b268d24",
+        "9931b287-187a-45b3-835c-34bf7a4eddb9"
+      ],
+      "verifiedSpans": [],
+      "framingClassification": "ACCURATELY_FRAMED",
+      "explanation": "The statement accurately reports the launch date, the launch vehicle, and the launch site of the James Webb Space Telescope. There is no material omission or framing distortion present. (within evaluated sample of contextual evidence). (Note: Subclaim(s) \"The James Webb Space Telescope launched from Kourou, French Guiana.\" remained unverifiable due to limited corroborating evidence.)",
+      "uncertaintyNotes": "Framing evaluation observed no material omissions in the evaluated sample, though one or more underlying atomic premises remained unverifiable from authoritative sources.",
+      "isVerified": false,
+      "semanticSupportVerified": false,
+      "contextualCoverageStatus": "ADEQUATE",
+      "contextualConflictDetected": false,
+      "narrativeSegments": [
+        {
+          "field": "explanation",
+          "kind": "INTERPRETATION",
+          "text": "The statement accurately reports the launch date, the launch vehicle, and the launch site of the James Webb Space Telescope.",
+          "spanIds": [
+            "V2",
+            "C1_1",
+            "C1_11",
+            "C1_12",
+            "C1_13",
+            "C1_15",
+            "C1_58",
+            "C5_63",
+            "C5_68",
+            "C5_69",
+            "C5_73",
+            "C5_81",
+            "C5_86",
+            "C6_27",
+            "C6_38",
+            "C6_80",
+            "C6_81",
+            "C6_86",
+            "C7_1",
+            "C7_54",
+            "C7_55",
+            "C7_56",
+            "C4_19"
+          ]
+        },
+        {
+          "field": "explanation",
+          "kind": "UNVERIFIED",
+          "text": "These facts are well-documented and supported by multiple official sources, including NASA and the European Space Agency.",
+          "spanIds": []
+        },
+        {
+          "field": "explanation",
+          "kind": "INTERPRETATION",
+          "text": "There is no material omission or framing distortion present.",
+          "spanIds": []
+        },
+        {
+          "field": "materialImplication",
+          "kind": "INTERPRETATION",
+          "text": "The statement provides a factual summary of the launch date, vehicle, and location of the James Webb Space Telescope.",
+          "spanIds": [
+            "V2",
+            "C1_1",
+            "C1_11",
+            "C1_12",
+            "C1_13",
+            "C1_15",
+            "C1_58",
+            "C5_63",
+            "C5_68",
+            "C5_69",
+            "C5_73",
+            "C5_81",
+            "C5_86",
+            "C6_27",
+            "C6_80",
+            "C6_81",
+            "C6_86",
+            "C7_1",
+            "C7_54",
+            "C7_55",
+            "C7_56",
+            "C3_46",
+            "C4_19"
+          ]
+        }
+      ],
+      "unsupportedAssertionsRemoved": 1
+    },
+    "hasSufficientEvidence": true,
+    "persisted": false,
+    "persistenceStatus": "TRANSIENT_NON_PERSISTED",
+    "accessToken": "310d907a10e1415e90ab6e7372cfc197b71c80693574401f81aeb9c38fa6a52c",
+    "lens": {
+      "version": "lens/1",
+      "status": "NO_ELIGIBLE_FINDINGS",
+      "findings": [],
+      "quantities": [],
+      "computations": [],
+      "framing": {
+        "evaluated": true,
+        "classification": "ACCURATELY_FRAMED",
+        "evidenceOutcome": "NO_OMISSION_OBSERVED",
+        "verified": false
+      },
+      "coverage": {
+        "contextualSourcesEvaluated": 0,
+        "eligibleContextualPassages": 0,
+        "modelProposedGapsConsidered": 0,
+        "limitations": [
+          "Lens examines only the evidence this investigation retrieved and verified. It is not a search for every possible omission.",
+          "Lens does not infer intent, bias or deception.",
+          "Unresolved questions are prompts for the reader, not findings."
+        ]
+      },
+      "notice": "No material omission identified within the investigated evidence (0 eligible contextual passage(s) evaluated). This is a limited observation, not a finding that nothing was omitted.",
+      "capabilities": {
+        "establishable": [
+          "MISSING_DENOMINATOR",
+          "MISSING_BASELINE",
+          "SELECTIVE_TIMEFRAME",
+          "PERCENTAGE_POINT_CONFUSION",
+          "OMITTED_QUALIFICATION",
+          "MISLEADING_QUOTATION_CONTEXT"
+        ],
+        "questionOnly": [
+          "ABSOLUTE_VS_RELATIVE",
+          "NOMINAL_VS_REAL",
+          "CORRELATION_AS_CAUSATION"
+        ],
+        "notAnalyzed": [
+          "SCOPE_MISMATCH",
+          "SELECTIVE_EVIDENCE",
+          "UNSUPPORTED_GENERALIZATION",
+          "UNREPRESENTATIVE_EXAMPLE",
+          "AMBIGUOUS_DEFINITION"
+        ]
+      }
+    },
+    "sourceLineage": {
+      "version": "lineage/1",
+      "sources": [
+        {
+          "sourceId": "2227a8aa-49f7-4fe3-a2b8-ff504e81273d",
+          "registeredDomain": "si.edu",
+          "canonicalUrlDeclared": "https://airandspace.si.edu/stories/editorial/what-happens-after-james-webb-space-telescope-launches",
+          "linksToSourceIds": []
+        },
+        {
+          "sourceId": "159f3865-3020-434d-945e-e9374ad751e4",
+          "registeredDomain": "bbc.com",
+          "canonicalUrlDeclared": "https://www.bbc.com/news/science-environment-59201590",
+          "linksToSourceIds": []
+        },
+        {
+          "sourceId": "bf1fe650-7e9d-485d-9636-25437e761bd4",
+          "registeredDomain": "planetary.org",
+          "canonicalUrlDeclared": "https://www.planetary.org/articles/cost-of-the-jwst",
+          "linksToSourceIds": []
+        },
+        {
+          "sourceId": "d660a5ac-e149-447d-ae81-a54a5b268d24",
+          "registeredDomain": "theglobalstatistics.com",
+          "canonicalUrlDeclared": "https://www.theglobalstatistics.com/james-webb-space-telescope-statistics/",
+          "linksToSourceIds": []
+        },
+        {
+          "sourceId": "3c341036-0088-4e0c-80dc-7d44d5144674",
+          "registeredDomain": "nasa.gov",
+          "canonicalUrlDeclared": "https://science.nasa.gov/mission/webb/launch/",
+          "linksToSourceIds": []
+        },
+        {
+          "sourceId": "936b489c-82d3-4a35-8184-d6f426833306",
+          "registeredDomain": "nasa.gov",
+          "canonicalUrlDeclared": "https://science.nasa.gov/mission/webb/webb-mission-timeline/",
+          "linksToSourceIds": []
+        },
+        {
+          "sourceId": "ab39b31b-0abb-4f32-a01d-12aa6a8ee55c",
+          "registeredDomain": "nasa.gov",
+          "canonicalUrlDeclared": "https://www.nasa.gov/news-release/nasa-readies-james-webb-space-telescope-for-december-launch/",
+          "linksToSourceIds": []
+        },
+        {
+          "sourceId": "9931b287-187a-45b3-835c-34bf7a4eddb9",
+          "registeredDomain": "zeba.academy",
+          "canonicalUrlDeclared": "https://zeba.academy/",
+          "linksToSourceIds": []
+        }
+      ],
+      "pairs": [
+        {
+          "sourceIds": [
+            "2227a8aa-49f7-4fe3-a2b8-ff504e81273d",
+            "3c341036-0088-4e0c-80dc-7d44d5144674"
+          ],
+          "signals": [
+            {
+              "kind": "ATTRIBUTION_STATEMENT",
+              "detail": "One source contains an attribution statement naming the other source."
+            }
+          ]
+        },
+        {
+          "sourceIds": [
+            "2227a8aa-49f7-4fe3-a2b8-ff504e81273d",
+            "936b489c-82d3-4a35-8184-d6f426833306"
+          ],
+          "signals": [
+            {
+              "kind": "ATTRIBUTION_STATEMENT",
+              "detail": "One source contains an attribution statement naming the other source."
+            }
+          ]
+        },
+        {
+          "sourceIds": [
+            "2227a8aa-49f7-4fe3-a2b8-ff504e81273d",
+            "ab39b31b-0abb-4f32-a01d-12aa6a8ee55c"
+          ],
+          "signals": [
+            {
+              "kind": "ATTRIBUTION_STATEMENT",
+              "detail": "One source contains an attribution statement naming the other source."
+            }
+          ]
+        },
+        {
+          "sourceIds": [
+            "3c341036-0088-4e0c-80dc-7d44d5144674",
+            "936b489c-82d3-4a35-8184-d6f426833306"
+          ],
+          "signals": [
+            {
+              "kind": "SAME_REGISTERED_DOMAIN",
+              "detail": "Both sources are published under nasa.gov."
+            },
+            {
+              "kind": "ATTRIBUTION_STATEMENT",
+              "detail": "One source contains an attribution statement naming the other source."
+            },
+            {
+              "kind": "TEXT_OVERLAP",
+              "detail": "The two source texts share a large amount of identical wording."
+            }
+          ]
+        },
+        {
+          "sourceIds": [
+            "3c341036-0088-4e0c-80dc-7d44d5144674",
+            "ab39b31b-0abb-4f32-a01d-12aa6a8ee55c"
+          ],
+          "signals": [
+            {
+              "kind": "SAME_REGISTERED_DOMAIN",
+              "detail": "Both sources are published under nasa.gov."
+            },
+            {
+              "kind": "TEXT_OVERLAP",
+              "detail": "The two source texts share a large amount of identical wording."
+            }
+          ]
+        },
+        {
+          "sourceIds": [
+            "936b489c-82d3-4a35-8184-d6f426833306",
+            "ab39b31b-0abb-4f32-a01d-12aa6a8ee55c"
+          ],
+          "signals": [
+            {
+              "kind": "SAME_REGISTERED_DOMAIN",
+              "detail": "Both sources are published under nasa.gov."
+            },
+            {
+              "kind": "ATTRIBUTION_STATEMENT",
+              "detail": "One source contains an attribution statement naming the other source."
+            },
+            {
+              "kind": "TEXT_OVERLAP",
+              "detail": "The two source texts share a large amount of identical wording."
+            }
+          ]
+        }
+      ],
+      "attributions": [
+        {
+          "fromSourceId": "2227a8aa-49f7-4fe3-a2b8-ff504e81273d",
+          "toSourceId": "3c341036-0088-4e0c-80dc-7d44d5144674"
+        },
+        {
+          "fromSourceId": "2227a8aa-49f7-4fe3-a2b8-ff504e81273d",
+          "toSourceId": "936b489c-82d3-4a35-8184-d6f426833306"
+        },
+        {
+          "fromSourceId": "2227a8aa-49f7-4fe3-a2b8-ff504e81273d",
+          "toSourceId": "ab39b31b-0abb-4f32-a01d-12aa6a8ee55c"
+        },
+        {
+          "fromSourceId": "936b489c-82d3-4a35-8184-d6f426833306",
+          "toSourceId": "3c341036-0088-4e0c-80dc-7d44d5144674"
+        },
+        {
+          "fromSourceId": "936b489c-82d3-4a35-8184-d6f426833306",
+          "toSourceId": "ab39b31b-0abb-4f32-a01d-12aa6a8ee55c"
+        }
+      ],
+      "coverage": {
+        "pageMetadataAvailable": true,
+        "snapshotsCompared": 28,
+        "limitations": [
+          "Signals show that independence could not be established; they do not show dependence, copying direction or ownership.",
+          "Different domains do not establish independence."
+        ]
+      }
+    }
+  }
+}

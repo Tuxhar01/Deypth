@@ -175,9 +175,9 @@ export const DEMO_INVESTIGATIONS: Record<string, InvestigationResponse> = {
     persistenceStatus: 'PERSISTED',
     isDemoExample: true,
     demoProvenanceType: 'DIAGNOSTIC_OFFLINE_FIXTURE',
-    provenance: 'Diagnostic offline framing fixture (constructed from Phase 2 diagnostic tests)',
+    provenance: 'Illustrative offline framing fixture (manually constructed)',
     demoDisclaimer:
-      'This report is an offline diagnostic fixture based on Phase 2 framing test scenarios. It does not represent a completed live end-to-end investigation.',
+      'This report is an offline illustrative fixture, manually constructed to show framing analysis. It does not represent a completed live investigation.',
   },
 
   // 3. Contradicted Claim: Ptolemaic Solar Distance (Manual Offline Fixture)
@@ -311,20 +311,20 @@ export const DEMO_GALLERY_SUMMARIES: DemoGallerySummary[] = [
     verdict: 'Factually Accurate',
     variant: 'success',
     description:
-      'Manually assembled offline fixture demonstrating verified claim corroboration against official NASA documentation.',
+      'Offline sample: a launch claim checked against official NASA documentation, with verified quotations.',
   },
   {
     id: 'd0000002-0000-4000-8000-000000000002',
     title: 'Titanic Lifeboat Regulatory Compliance',
     category: 'Material Contextual Omission',
     provenanceType: 'DIAGNOSTIC_OFFLINE_FIXTURE',
-    provenanceLabel: 'Diagnostic Framing Fixture',
+    provenanceLabel: 'Illustrative Offline Fixture',
     claimText:
       'The Titanic was equipped with 20 lifeboats, exceeding the British Board of Trade safety regulations at the time of its 1912 maiden voyage.',
     verdict: 'Misleading Omission',
     variant: 'warning',
     description:
-      'Constructed from Phase 2 diagnostic tests illustrating experimental framing evaluation of selective omission vs total capacity.',
+      'Offline sample: an accurate lifeboat count that leaves out total capacity, showing accuracy and framing assessed separately.',
   },
   {
     id: 'd0000003-0000-4000-8000-000000000003',
@@ -337,7 +337,7 @@ export const DEMO_GALLERY_SUMMARIES: DemoGallerySummary[] = [
     verdict: 'Factually Inaccurate',
     variant: 'danger',
     description:
-      'Manually assembled offline fixture illustrating deterministic refutation by historical academic documentation.',
+      'Offline sample: an inaccurate historical claim contradicted by academic documentation.',
   },
   {
     id: 'd0000004-0000-4000-8000-000000000004',
@@ -350,7 +350,7 @@ export const DEMO_GALLERY_SUMMARIES: DemoGallerySummary[] = [
     verdict: 'Could Not Verify',
     variant: 'neutral',
     description:
-      'Illustrative offline fixture demonstrating conservative epistemics when public evidence is insufficient to verify or refute.',
+      'Offline sample: when public evidence is not enough to verify or refute, the report says so.',
   },
 ];
 

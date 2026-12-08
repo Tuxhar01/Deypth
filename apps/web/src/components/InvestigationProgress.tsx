@@ -45,9 +45,9 @@ export function InvestigationProgress({ startedAt, onAbort }: InvestigationProgr
       </div>
 
       <p className="progress-description">
-        Executing multi-source investigation pipeline. This synchronous process discovers
-        independent web sources, captures SHA-256 fingerprinted HTTPS snapshots, evaluates context
-        gaps with AI, and deterministically verifies quotation spans against snapshot hashes.
+        Executing multi-source investigation pipeline. This process discovers public web sources,
+        captures SHA-256 fingerprinted HTTPS snapshots, evaluates context gaps with AI, and
+        deterministically verifies quotation spans against snapshot hashes.
       </p>
 
       <div className="pipeline-steps-disclosure" aria-label="Investigation execution phases">

@@ -1,0 +1,768 @@
+{
+  "generatedAt": "2026-12-08T08:25:41.481Z",
+  "case": {
+    "id": "C",
+    "name": "India population decrease",
+    "text": "The population of India decreased from approximately 1.21 billion in 2011 to 1.4 billion in 2023.",
+    "expected": "Deterministic internal numerical contradiction (a \"decrease\" between rising values), with no citation needed. Component figures may verify separately. Never FACTUALLY_ACCURATE overall."
+  },
+  "httpStatus": 200,
+  "wallMs": 77247,
+  "calls": [
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2486,
+      "tokens": 847
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1496,
+      "tokens": 522
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1477,
+      "tokens": 783
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1257
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 822
+    },
+    {
+      "provider": "serper",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 2397
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1250
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1271
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1511
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1212
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1675,
+      "tokens": 446
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 788
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 2032
+    },
+    {
+      "provider": "tavily",
+      "model": "search",
+      "kind": "search",
+      "status": 200,
+      "latencyMs": 1450
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1975,
+      "tokens": 4299
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2205,
+      "tokens": 5937
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 5299,
+      "tokens": 5647
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1711,
+      "tokens": 4161
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2020,
+      "tokens": 3651
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1853,
+      "tokens": 4144
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1794,
+      "tokens": 10312
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1637,
+      "tokens": 4123
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 2695,
+      "tokens": 4289
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1779,
+      "tokens": 5942
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1791,
+      "tokens": 4275
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "kind": "inference",
+      "status": 200,
+      "latencyMs": 1906,
+      "tokens": 5647
+    }
+  ],
+  "response": {
+    "schemaVersion": "2.0.0",
+    "requestId": "acceptance-C",
+    "investigationId": "86979ff1-b277-4b50-ba59-7aef1403f011",
+    "status": "COMPLETED",
+    "submittedText": "The population of India decreased from approximately 1.21 billion in 2011 to 1.4 billion in 2023.",
+    "generatedAt": "2026-12-08T08:25:41.185Z",
+    "durationMs": 77172,
+    "modelProvenance": {
+      "requestedModel": "gemini-3.1-flash-lite",
+      "actualModel": "gemini-3.1-flash-lite",
+      "providersUsed": [
+        "gemini:gemini-3.1-flash-lite"
+      ]
+    },
+    "summary": "Investigation concluded across 3 claim(s) with 3 deterministically verified evidence citation(s). Findings: 1 confirmed accurate, 1 confirmed inaccurate, 1 unverifiable. This investigation was technically incomplete; findings reflect only the evidence that could be evaluated (see technical notices).",
+    "claims": [
+      {
+        "id": "39a4367b-9f9d-471b-9c8a-032ef22706b1",
+        "claimText": "The population of India was approximately 1.21 billion in 2011.",
+        "factualStatus": "FACTUALLY_ACCURATE",
+        "framingStatus": "ACCURATELY_FRAMED",
+        "contextNotes": "Temporal uncertainty: One or more evidence sources lack a documented publication date; assertions may be outdated or superseded.",
+        "uncertaintyReasons": [
+          {
+            "code": "TEMPORAL_UNCERTAINTY",
+            "message": "Temporal uncertainty: One or more evidence sources lack a documented publication date; assertions may be outdated or superseded."
+          }
+        ],
+        "hasEvaluatedEvidence": true
+      },
+      {
+        "id": "00a498e6-7438-4c1f-9227-68094cd1d161",
+        "claimText": "The population of India was 1.4 billion in 2023.",
+        "factualStatus": "UNVERIFIABLE",
+        "framingStatus": "UNDETERMINED",
+        "contextNotes": "Retrieved quotations are tangential, irrelevant, or do not substantiate the claim.",
+        "uncertaintyReasons": [
+          {
+            "code": "EVIDENCE_TANGENTIAL",
+            "message": "Retrieved quotations are tangential, irrelevant, or do not substantiate the claim."
+          }
+        ],
+        "hasEvaluatedEvidence": true
+      },
+      {
+        "id": "ddc59d33-7108-4e7a-abc8-f99f5887e2c5",
+        "claimText": "The population of India decreased between 2011 and 2023.",
+        "factualStatus": "FACTUALLY_INACCURATE",
+        "framingStatus": "UNDETERMINED",
+        "contextNotes": "Internal numerical contradiction: Asserted DECREASE contradicts calculated INCREASE: Statement asserts a decrease, but numbers change from 1.21 billion to 1.40 billion, representing an actual increase of 190 million (+15.70%).",
+        "hasEvaluatedEvidence": true
+      }
+    ],
+    "sources": [
+      {
+        "id": "1c4a4b62-e28c-4c33-9f0c-d7c7d7c1d348",
+        "url": "https://ourworldindata.org/profile/population-demography/india",
+        "title": "India - Population and Demography Country Profile | Our World in Data",
+        "trustTier": "ESTABLISHED_RESEARCH_ORGANIZATION",
+        "snapshotHashSha256": "9866124e21b95338bac89ab0d7b44fa133c756a3a4ae35982ec7ed193490789b",
+        "retrievedAt": "2026-12-08T08:24:45.768Z",
+        "evaluationStatus": "PARTIALLY_EVALUATED",
+        "perClaimStatus": {
+          "39a4367b-9f9d-471b-9c8a-032ef22706b1": "BUDGET_SKIPPED",
+          "00a498e6-7438-4c1f-9227-68094cd1d161": "EVALUATED",
+          "ddc59d33-7108-4e7a-abc8-f99f5887e2c5": "EVALUATED"
+        }
+      },
+      {
+        "id": "1451cda5-5f56-4055-bb40-d425d27112dd",
+        "url": "https://calculatewellhub.in/india-data/population",
+        "title": "India Population Data — Census, Growth Rate & Estimates 1951–2025 - Calculate Well Hub",
+        "trustTier": "UNKNOWN_UNVERIFIED",
+        "snapshotHashSha256": "6dbec40282d4e05c26ee0a6792d0979f623e2ad4c4e7c465e368eb4a724c1848",
+        "retrievedAt": "2026-12-08T08:24:45.784Z",
+        "evaluationStatus": "BUDGET_SKIPPED",
+        "perClaimStatus": {
+          "39a4367b-9f9d-471b-9c8a-032ef22706b1": "BUDGET_SKIPPED",
+          "00a498e6-7438-4c1f-9227-68094cd1d161": "BUDGET_SKIPPED",
+          "ddc59d33-7108-4e7a-abc8-f99f5887e2c5": "BUDGET_SKIPPED"
+        }
+      },
+      {
+        "id": "c34b0f2f-d7e5-4aae-afa3-15fa3212187b",
+        "url": "https://www.oxfordlearnersdictionaries.com/definition/english/population?q=population",
+        "title": "https://www.oxfordlearnersdictionaries.com/definition/english/population?q=population",
+        "trustTier": "UNKNOWN_UNVERIFIED",
+        "snapshotHashSha256": "227b4ec47a318edba81f65c496b6e492988d785128c3722637f07dba4bea4fc3",
+        "retrievedAt": "2026-12-08T08:24:45.960Z",
+        "evaluationStatus": "BUDGET_SKIPPED",
+        "perClaimStatus": {
+          "39a4367b-9f9d-471b-9c8a-032ef22706b1": "BUDGET_SKIPPED",
+          "00a498e6-7438-4c1f-9227-68094cd1d161": "BUDGET_SKIPPED",
+          "ddc59d33-7108-4e7a-abc8-f99f5887e2c5": "BUDGET_SKIPPED"
+        }
+      },
+      {
+        "id": "e1eb8843-2601-46e2-9162-49681c3217ba",
+        "url": "https://www.pib.gov.in/newsite/PrintRelease.aspx?relid=71383&reg=48&lang=2",
+        "title": "Country’s Population Reaches 1210 Million as Per Census 2011",
+        "trustTier": "PRIMARY_OFFICIAL",
+        "snapshotHashSha256": "59da64b65b56b76ac7baa187acb466b2afdad6e8bb7e8303e8e73299102088e7",
+        "retrievedAt": "2026-12-08T08:24:45.989Z",
+        "evaluationStatus": "EVALUATED",
+        "perClaimStatus": {
+          "39a4367b-9f9d-471b-9c8a-032ef22706b1": "EVALUATED",
+          "ddc59d33-7108-4e7a-abc8-f99f5887e2c5": "EVALUATED",
+          "00a498e6-7438-4c1f-9227-68094cd1d161": "EVALUATED"
+        }
+      },
+      {
+        "id": "c54835e6-dac8-4384-8ec6-8e142a596fbf",
+        "url": "https://en.wikipedia.org/wiki/2011_census_of_India",
+        "title": "2011 census of India - Wikipedia",
+        "trustTier": "SECONDARY_REPORTING",
+        "snapshotHashSha256": "51cdb285a5f5b6b0a86f0fc44d454bf1642e27363fbef851bf5ce1b078805ce8",
+        "retrievedAt": "2026-12-08T08:24:46.006Z",
+        "evaluationStatus": "PARTIALLY_EVALUATED",
+        "perClaimStatus": {
+          "00a498e6-7438-4c1f-9227-68094cd1d161": "BUDGET_SKIPPED",
+          "ddc59d33-7108-4e7a-abc8-f99f5887e2c5": "BUDGET_SKIPPED",
+          "39a4367b-9f9d-471b-9c8a-032ef22706b1": "EVALUATED"
+        }
+      },
+      {
+        "id": "a0c63862-7283-47fe-8a46-49075bc837ea",
+        "url": "https://censusindia.gov.in/census.website/data/population-finder",
+        "title": "Population finder | Government of India",
+        "trustTier": "PRIMARY_OFFICIAL",
+        "snapshotHashSha256": "9d09d16af5d870326f340542dfb4207bb39b4984525827d3d54fcf197b6cefdc",
+        "retrievedAt": "2026-12-08T08:24:46.210Z",
+        "evaluationStatus": "EVALUATED",
+        "perClaimStatus": {
+          "39a4367b-9f9d-471b-9c8a-032ef22706b1": "EVALUATED",
+          "ddc59d33-7108-4e7a-abc8-f99f5887e2c5": "EVALUATED",
+          "00a498e6-7438-4c1f-9227-68094cd1d161": "EVALUATED"
+        }
+      },
+      {
+        "id": "ecdebf9c-5119-4532-bf6c-1f2af6004088",
+        "url": "https://www.straitstimes.com/asia/south-asia/india-to-have-29m-more-people-than-china-by-mid-2023-un-estimate-shows",
+        "title": "India to have 2.9m more people than China by mid-2023, UN estimate shows | The Straits Times",
+        "trustTier": "UNKNOWN_UNVERIFIED",
+        "snapshotHashSha256": "7e78337cfeb55ad6def154422be8e653d892059fe698490d966ddda695f7d605",
+        "retrievedAt": "2026-12-08T08:24:46.374Z",
+        "evaluationStatus": "PARTIALLY_EVALUATED",
+        "perClaimStatus": {
+          "39a4367b-9f9d-471b-9c8a-032ef22706b1": "BUDGET_SKIPPED",
+          "ddc59d33-7108-4e7a-abc8-f99f5887e2c5": "BUDGET_SKIPPED",
+          "00a498e6-7438-4c1f-9227-68094cd1d161": "EVALUATED"
+        }
+      },
+      {
+        "id": "0c28b0c9-f45b-4f02-9a1d-c6b934a14573",
+        "url": "https://www.pewresearch.org/short-reads/2023/02/09/key-facts-as-india-surpasses-china-as-the-worlds-most-populous-country/",
+        "title": "Key facts about India’s growing population as it surpasses China’s population | Pew Research Center",
+        "trustTier": "ESTABLISHED_RESEARCH_ORGANIZATION",
+        "snapshotHashSha256": "b9a90077d063298025f07a80e5a18d6c646f9b014f785729bb96ba8609af1e1a",
+        "retrievedAt": "2026-12-08T08:24:46.987Z",
+        "evaluationStatus": "PARTIALLY_EVALUATED",
+        "perClaimStatus": {
+          "00a498e6-7438-4c1f-9227-68094cd1d161": "BUDGET_SKIPPED",
+          "ddc59d33-7108-4e7a-abc8-f99f5887e2c5": "EVALUATED",
+          "39a4367b-9f9d-471b-9c8a-032ef22706b1": "EVALUATED"
+        }
+      },
+      {
+        "id": "0511a1c9-8b59-44c5-90f1-26fd100f8abe",
+        "url": "https://populationconnection.org/reference/glossary/",
+        "title": "Glossary - Population Connection Skip to main content Close Search Interface Search for: Search",
+        "trustTier": "UNKNOWN_UNVERIFIED",
+        "snapshotHashSha256": "37c3ef38a52f110f5eb3fe83feaf52f51a23421e55c5c13f4c66d9b8290e094d",
+        "retrievedAt": "2026-12-08T08:24:47.131Z",
+        "evaluationStatus": "BUDGET_SKIPPED",
+        "perClaimStatus": {
+          "39a4367b-9f9d-471b-9c8a-032ef22706b1": "BUDGET_SKIPPED",
+          "00a498e6-7438-4c1f-9227-68094cd1d161": "BUDGET_SKIPPED",
+          "ddc59d33-7108-4e7a-abc8-f99f5887e2c5": "BUDGET_SKIPPED"
+        }
+      },
+      {
+        "id": "9ea7f522-dd06-4c84-8276-2a9bb4d6f581",
+        "url": "https://www.aljazeera.com/amp/news/2023/4/19/india-to-have-2-9-million-more-people-than-china-by-mid-2023-un",
+        "title": "India to have 2.9 million more people than China by mid-2023: UN | Demographics News | Al Jazeera",
+        "trustTier": "UNKNOWN_UNVERIFIED",
+        "snapshotHashSha256": "238ba64ba8259054543ff42b22b2c13a762b9fed34a686735bc5c98c7bd26d9c",
+        "retrievedAt": "2026-12-08T08:24:47.663Z",
+        "evaluationStatus": "BUDGET_SKIPPED",
+        "perClaimStatus": {
+          "39a4367b-9f9d-471b-9c8a-032ef22706b1": "BUDGET_SKIPPED",
+          "00a498e6-7438-4c1f-9227-68094cd1d161": "BUDGET_SKIPPED",
+          "ddc59d33-7108-4e7a-abc8-f99f5887e2c5": "BUDGET_SKIPPED"
+        }
+      },
+      {
+        "id": "2889c977-274c-460c-a3d7-fbee126303d7",
+        "url": "https://aspirant.academy/ras/mains/study-material/t082-population-india-growth-distribution-density-sex-ratio-literacy?section=key-points-at-a-glance#study-access",
+        "title": "https://aspirant.academy/ras/mains/study-material/t082-population-india-growth-distribution-density-sex-ratio-literacy?section=key-points-at-a-glance#study-access",
+        "trustTier": "UNKNOWN_UNVERIFIED",
+        "snapshotHashSha256": "d3ee20ed0d50b180b195fbb07834fe30e1b0f2901e17ebbcd56282c0e907da2f",
+        "retrievedAt": "2026-12-08T08:24:52.513Z",
+        "evaluationStatus": "BUDGET_SKIPPED",
+        "perClaimStatus": {
+          "39a4367b-9f9d-471b-9c8a-032ef22706b1": "BUDGET_SKIPPED",
+          "00a498e6-7438-4c1f-9227-68094cd1d161": "BUDGET_SKIPPED",
+          "ddc59d33-7108-4e7a-abc8-f99f5887e2c5": "BUDGET_SKIPPED"
+        }
+      }
+    ],
+    "citations": [
+      {
+        "id": "ebd65c0a-5101-4080-b0cc-8aa5e44e2eee",
+        "claimId": "39a4367b-9f9d-471b-9c8a-032ef22706b1",
+        "sourceId": "e1eb8843-2601-46e2-9162-49681c3217ba",
+        "sourceUrl": "https://www.pib.gov.in/newsite/PrintRelease.aspx?relid=71383&reg=48&lang=2",
+        "sourceTitle": "Country’s Population Reaches 1210 Million as Per Census 2011",
+        "quotation": "The population of the country as per the provisional\n\nfigures of Census 2011 is 1210.19 million",
+        "offsets": {
+          "startOffset": 734,
+          "endOffset": 829
+        },
+        "spanHashSha256": "7b37f9f73e3be7400e940f1f7631d39ce82e87843b410602d6fc9cb4928bfbf2",
+        "verificationStatus": "EXACT_MATCH_VERIFIED",
+        "evidenceSpanId": "137e0876-c124-472f-9d65-04429f8303a5",
+        "stance": "SUPPORTS",
+        "verdictRole": "ESTABLISHED_VERDICT",
+        "evidenceClass": "ESTABLISHED",
+        "isContextualSource": false
+      },
+      {
+        "id": "9b3f6ab9-1ce7-4ba1-babd-1736839fb7a4",
+        "claimId": "39a4367b-9f9d-471b-9c8a-032ef22706b1",
+        "sourceId": "c54835e6-dac8-4384-8ec6-8e142a596fbf",
+        "sourceUrl": "https://en.wikipedia.org/wiki/2011_census_of_India",
+        "sourceTitle": "2011 census of India - Wikipedia",
+        "quotation": "According to the provisional reports released on 31 March 2011, the Indian population increased to 1.21 billion with a decadal growth of 17.70%.",
+        "offsets": {
+          "startOffset": 3719,
+          "endOffset": 3863
+        },
+        "spanHashSha256": "9f2287b5b6642eb0fc0e8273bc944a4a12e94207afa1e4732024509e90236c87",
+        "verificationStatus": "EXACT_MATCH_VERIFIED",
+        "evidenceSpanId": "a1b19309-31cc-4fed-abe1-b45da1f257b1",
+        "stance": "SUPPORTS",
+        "verdictRole": "ELIGIBLE_NOT_DECISIVE",
+        "evidenceClass": "VERIFIED_SECONDARY",
+        "isContextualSource": false
+      },
+      {
+        "id": "e0433ea9-1653-4d39-b506-af2571d55363",
+        "claimId": "ddc59d33-7108-4e7a-abc8-f99f5887e2c5",
+        "sourceId": "1c4a4b62-e28c-4c33-9f0c-d7c7d7c1d348",
+        "sourceUrl": "https://ourworldindata.org/profile/population-demography/india",
+        "sourceTitle": "India - Population and Demography Country Profile | Our World in Data",
+        "quotation": "In 2023 , India’s population growth rate was 0.9% , and the chart shows how this has changed over time.",
+        "offsets": {
+          "startOffset": 6234,
+          "endOffset": 6337
+        },
+        "spanHashSha256": "94931f43daffa89bfb3f117326808b2a1d28db03468883476f9e2fa23005bced",
+        "verificationStatus": "EXACT_MATCH_VERIFIED",
+        "evidenceSpanId": "e9c7983a-1e93-4af9-b751-ec1afa4ddca6",
+        "stance": "CONTRADICTS",
+        "verdictRole": "VERDICT_NOT_FROM_SOURCES",
+        "evidenceClass": "ESTABLISHED",
+        "isContextualSource": false
+      }
+    ],
+    "uncertaintyNotes": "Coverage notice: 21 candidate comparison(s) were omitted due to budget constraints (12 comparisons performed, max 4 per claim). Temporal uncertainty: One or more evidence sources lack publication dates, which may affect timeliness.",
+    "technicalNotices": [
+      {
+        "code": "FETCH_INCOMPLETE",
+        "message": "Technical notice: 3 candidate source page(s) could not be retrieved, so evidence coverage may be incomplete.",
+        "count": 3
+      }
+    ],
+    "evidenceCoverage": {
+      "totalDiscoveredSources": 11,
+      "atomicSourcesCount": 6,
+      "contextualSourcesCount": 5,
+      "evaluatedSources": 6,
+      "skippedComparisons": 21,
+      "isBudgetExhausted": true,
+      "deadlineSkippedComparisons": 0,
+      "budgetSkippedComparisons": 0,
+      "unevaluatedClaims": 0,
+      "framingEvaluated": true,
+      "retrieval": {
+        "candidatesDiscovered": 15,
+        "reserveCandidates": 12,
+        "fetchesAttempted": 14,
+        "fetchesSucceeded": 11,
+        "fetchesFailed": 3,
+        "establishedSourcesRetrieved": 4,
+        "recoveryFetchesAttempted": 0,
+        "recoveryFetchesSucceeded": 0,
+        "corroborationClaimsTriggered": 0,
+        "corroborationSearchesRun": 0,
+        "corroborationSourcesFetched": 0,
+        "corroborationNotFound": 0,
+        "corroborationNotRun": 0
+      },
+      "isComplete": false,
+      "perClaimMetrics": {
+        "39a4367b-9f9d-471b-9c8a-032ef22706b1": {
+          "claimId": "39a4367b-9f9d-471b-9c8a-032ef22706b1",
+          "eligibleCandidates": 11,
+          "scheduledComparisons": 4,
+          "completedComparisons": 4,
+          "failedComparisons": 0,
+          "skippedComparisons": 7,
+          "budgetExcludedComparisons": 7,
+          "hasEvaluatedEvidence": true,
+          "budgetReservedCount": 0
+        },
+        "00a498e6-7438-4c1f-9227-68094cd1d161": {
+          "claimId": "00a498e6-7438-4c1f-9227-68094cd1d161",
+          "eligibleCandidates": 11,
+          "scheduledComparisons": 4,
+          "completedComparisons": 4,
+          "failedComparisons": 0,
+          "skippedComparisons": 7,
+          "budgetExcludedComparisons": 7,
+          "hasEvaluatedEvidence": true,
+          "budgetReservedCount": 0
+        },
+        "ddc59d33-7108-4e7a-abc8-f99f5887e2c5": {
+          "claimId": "ddc59d33-7108-4e7a-abc8-f99f5887e2c5",
+          "eligibleCandidates": 11,
+          "scheduledComparisons": 4,
+          "completedComparisons": 4,
+          "failedComparisons": 0,
+          "skippedComparisons": 7,
+          "budgetExcludedComparisons": 7,
+          "hasEvaluatedEvidence": true,
+          "budgetReservedCount": 0
+        }
+      }
+    },
+    "statementFraming": {
+      "id": "29a9adb6-00a4-4b0b-a2f7-92937c00e565",
+      "statement": "The population of India decreased from approximately 1.21 billion in 2011 to 1.4 billion in 2023.",
+      "proposedFraming": "UNDETERMINED",
+      "materialImplication": "Atomic subclaim(s) contain internal mathematical contradiction(s) evaluated via internal numerical reasoning without external refutation (\"The population of India decreased between 2011 and 2023.\" (Internal numerical contradiction: Asserted DECREASE contradicts calculated INCREASE: Statement asserts a decrease, but numbers change from 1.21 billion to 1.40 billion, representing an actual increase of 190 million (+15.70%).)).",
+      "evidenceOutcome": "PREMISE_INACCURATE",
+      "supportingSourceIds": [
+        "e1eb8843-2601-46e2-9162-49681c3217ba",
+        "c54835e6-dac8-4384-8ec6-8e142a596fbf",
+        "1c4a4b62-e28c-4c33-9f0c-d7c7d7c1d348"
+      ],
+      "contextualSourceIds": [],
+      "verifiedSpans": [],
+      "framingClassification": "UNDETERMINED",
+      "explanation": "Statement framing analysis deferred because one or more atomic factual claims contain an internal mathematical contradiction (\"The population of India decreased between 2011 and 2023.\" (Internal numerical contradiction: Asserted DECREASE contradicts calculated INCREASE: Statement asserts a decrease, but numbers change from 1.21 billion to 1.40 billion, representing an actual increase of 190 million (+15.70%).)); factual inaccuracy takes precedence.",
+      "isVerified": false,
+      "semanticSupportVerified": false,
+      "contextualCoverageStatus": "NONE",
+      "contextualConflictDetected": false
+    },
+    "hasSufficientEvidence": true,
+    "persisted": false,
+    "persistenceStatus": "TRANSIENT_NON_PERSISTED",
+    "accessToken": "6ad7ef30f845408e9016c34ffa85685e3761154bc2e647de8cc86f594a01140a",
+    "lens": {
+      "version": "lens/1",
+      "status": "NO_ELIGIBLE_FINDINGS",
+      "findings": [],
+      "quantities": [
+        {
+          "id": "q-516a39d1e43c",
+          "text": "1.21 billion",
+          "start": 53,
+          "end": 65,
+          "value": 1210000000,
+          "dimension": "count",
+          "precisionClass": "APPROXIMATE_STATED",
+          "kind": "POINT",
+          "precisionUnstated": false,
+          "year": 2011
+        },
+        {
+          "id": "q-06c8443429ba",
+          "text": "1.4 billion",
+          "start": 77,
+          "end": 88,
+          "value": 1400000000,
+          "dimension": "count",
+          "precisionClass": "DECIMAL_STATED",
+          "kind": "POINT",
+          "precisionUnstated": false,
+          "year": 2023
+        }
+      ],
+      "computations": [
+        {
+          "id": "nc-0821fcda1203",
+          "method": "INTERNAL_CONSISTENCY",
+          "inputs": [
+            {
+              "quantityId": "statement-start",
+              "text": "1.21 billion",
+              "value": 1210000000,
+              "provenance": "SUBMITTED_TEXT"
+            },
+            {
+              "quantityId": "statement-end",
+              "text": "1.4 billion",
+              "value": 1400000000,
+              "provenance": "SUBMITTED_TEXT"
+            }
+          ],
+          "result": 190000000,
+          "unit": "units",
+          "displayResult": "190000000",
+          "rounding": "Exact difference of the stated values after scale normalization.",
+          "assumptions": [
+            "Both figures describe the same quantity."
+          ],
+          "explanation": "Asserted DECREASE contradicts calculated INCREASE: Statement asserts a decrease, but numbers change from 1.21 billion to 1.40 billion, representing an actual increase of 190 million (+15.70%)."
+        }
+      ],
+      "framing": {
+        "evaluated": true,
+        "classification": "UNDETERMINED",
+        "evidenceOutcome": "PREMISE_INACCURATE",
+        "verified": false
+      },
+      "coverage": {
+        "contextualSourcesEvaluated": 0,
+        "eligibleContextualPassages": 0,
+        "modelProposedGapsConsidered": 0,
+        "limitations": [
+          "Lens examines only the evidence this investigation retrieved and verified. It is not a search for every possible omission.",
+          "Lens does not infer intent, bias or deception.",
+          "Statement framing was not determined (PREMISE_INACCURATE). No contextual finding is drawn from it.",
+          "Contextual evidence coverage was none.",
+          "Unresolved questions are prompts for the reader, not findings."
+        ]
+      },
+      "notice": "No material omission identified within the investigated evidence (0 eligible contextual passage(s) evaluated). This is a limited observation, not a finding that nothing was omitted.",
+      "capabilities": {
+        "establishable": [
+          "MISSING_DENOMINATOR",
+          "MISSING_BASELINE",
+          "SELECTIVE_TIMEFRAME",
+          "PERCENTAGE_POINT_CONFUSION",
+          "OMITTED_QUALIFICATION",
+          "MISLEADING_QUOTATION_CONTEXT"
+        ],
+        "questionOnly": [
+          "ABSOLUTE_VS_RELATIVE",
+          "NOMINAL_VS_REAL",
+          "CORRELATION_AS_CAUSATION"
+        ],
+        "notAnalyzed": [
+          "SCOPE_MISMATCH",
+          "SELECTIVE_EVIDENCE",
+          "UNSUPPORTED_GENERALIZATION",
+          "UNREPRESENTATIVE_EXAMPLE",
+          "AMBIGUOUS_DEFINITION"
+        ]
+      }
+    },
+    "sourceLineage": {
+      "version": "lineage/1",
+      "sources": [
+        {
+          "sourceId": "1c4a4b62-e28c-4c33-9f0c-d7c7d7c1d348",
+          "registeredDomain": "ourworldindata.org",
+          "canonicalUrlDeclared": "https://ourworldindata.org/profile/population-demography/india",
+          "linksToSourceIds": []
+        },
+        {
+          "sourceId": "1451cda5-5f56-4055-bb40-d425d27112dd",
+          "registeredDomain": "calculatewellhub.in",
+          "canonicalUrlDeclared": "https://calculatewellhub.in/india-data/population/",
+          "linksToSourceIds": []
+        },
+        {
+          "sourceId": "c34b0f2f-d7e5-4aae-afa3-15fa3212187b",
+          "registeredDomain": "oxfordlearnersdictionaries.com",
+          "canonicalUrlDeclared": "https://www.oxfordlearnersdictionaries.com/definition/english/population",
+          "linksToSourceIds": []
+        },
+        {
+          "sourceId": "e1eb8843-2601-46e2-9162-49681c3217ba",
+          "registeredDomain": "pib.gov.in",
+          "linksToSourceIds": []
+        },
+        {
+          "sourceId": "c54835e6-dac8-4384-8ec6-8e142a596fbf",
+          "registeredDomain": "wikipedia.org",
+          "canonicalUrlDeclared": "https://en.wikipedia.org/wiki/2011_census_of_India",
+          "linksToSourceIds": []
+        },
+        {
+          "sourceId": "a0c63862-7283-47fe-8a46-49075bc837ea",
+          "registeredDomain": "censusindia.gov.in",
+          "linksToSourceIds": []
+        },
+        {
+          "sourceId": "ecdebf9c-5119-4532-bf6c-1f2af6004088",
+          "registeredDomain": "straitstimes.com",
+          "canonicalUrlDeclared": "https://www.straitstimes.com/asia/south-asia/india-to-have-29m-more-people-than-china-by-mid-2023-un-estimate-shows",
+          "linksToSourceIds": []
+        },
+        {
+          "sourceId": "0c28b0c9-f45b-4f02-9a1d-c6b934a14573",
+          "registeredDomain": "pewresearch.org",
+          "canonicalUrlDeclared": "https://www.pewresearch.org/short-reads/2023/02/09/key-facts-as-india-surpasses-china-as-the-worlds-most-populous-country/",
+          "linksToSourceIds": []
+        },
+        {
+          "sourceId": "0511a1c9-8b59-44c5-90f1-26fd100f8abe",
+          "registeredDomain": "populationconnection.org",
+          "canonicalUrlDeclared": "https://populationconnection.org/reference/glossary/",
+          "linksToSourceIds": []
+        },
+        {
+          "sourceId": "9ea7f522-dd06-4c84-8276-2a9bb4d6f581",
+          "registeredDomain": "aljazeera.com",
+          "canonicalUrlDeclared": "https://www.aljazeera.com/news/2023/4/19/india-to-have-2-9-million-more-people-than-china-by-mid-2023-un",
+          "linksToSourceIds": []
+        },
+        {
+          "sourceId": "2889c977-274c-460c-a3d7-fbee126303d7",
+          "registeredDomain": "aspirant.academy",
+          "canonicalUrlDeclared": "https://aspirant.academy/ras/mains/study-material/t082-population-india-growth-distribution-density-sex-ratio-literacy",
+          "linksToSourceIds": []
+        }
+      ],
+      "pairs": [
+        {
+          "sourceIds": [
+            "9ea7f522-dd06-4c84-8276-2a9bb4d6f581",
+            "ecdebf9c-5119-4532-bf6c-1f2af6004088"
+          ],
+          "signals": [
+            {
+              "kind": "TEXT_OVERLAP",
+              "detail": "The two source texts share a large amount of identical wording."
+            }
+          ]
+        }
+      ],
+      "attributions": [],
+      "coverage": {
+        "pageMetadataAvailable": true,
+        "snapshotsCompared": 55,
+        "limitations": [
+          "Signals show that independence could not be established; they do not show dependence, copying direction or ownership.",
+          "Different domains do not establish independence."
+        ]
+      }
+    }
+  }
+}

@@ -25,6 +25,13 @@ export const E2E_CASES = [
       'Atomic claims (20 lifeboats; exceeded the Board of Trade minimum) FACTUALLY_ACCURATE when an established source or two verified secondary sources are retrieved. Framing: MISLEADING_OMISSION if established contextual evidence of the 1,178-seat capacity for about 2,224 aboard is retrieved; otherwise a limited outcome (INSUFFICIENT_CONTEXTUAL_COVERAGE), never ACCURATELY_FRAMED as exhaustive.',
   },
   {
+    id: 'J',
+    name: 'JWST launch (Phase 13 release acceptance)',
+    text: 'The James Webb Space Telescope launched on December 25, 2021, aboard an Ariane 5 rocket from Kourou, French Guiana.',
+    expected:
+      'Atomic claims (launch date; Ariane 5; Kourou) FACTUALLY_ACCURATE when an established source or two verified secondary sources are retrieved; otherwise UNVERIFIABLE with disclosed reasons. No framing finding.',
+  },
+  {
     id: 'B',
     name: 'Eiffel Tower in Berlin',
     text: 'The Eiffel Tower is located in Berlin, Germany.',
@@ -115,12 +122,28 @@ const arg = (n: string) => {
 
 async function main(): Promise<void> {
   const finalRound = arg('ledger') === 'final';
+  // Phase 13 release acceptance: a fresh ledger sized for at most five investigations.
+  const releaseRound = arg('ledger') === 'release';
+  const RELEASE_CEILINGS = { ...CEILINGS, e2e: 95, search: 40 };
   const phase = finalRound ? ('final' as const) : ('e2e' as const);
   const ledger = finalRound
     ? new RequestLedger(path.resolve(process.cwd(), FINAL_LEDGER_FILE), FINAL_CEILINGS)
-    : new RequestLedger(path.resolve(process.cwd(), 'docs/qualification/ledger.json'));
-  const ceilingInference = finalRound ? FINAL_CEILINGS.final : CEILINGS.e2e;
-  const ceilingSearch = finalRound ? FINAL_CEILINGS.search : CEILINGS.search;
+    : releaseRound
+      ? new RequestLedger(
+          path.resolve(process.cwd(), 'docs/qualification/ledger-release.json'),
+          RELEASE_CEILINGS,
+        )
+      : new RequestLedger(path.resolve(process.cwd(), 'docs/qualification/ledger.json'));
+  const ceilingInference = finalRound
+    ? FINAL_CEILINGS.final
+    : releaseRound
+      ? RELEASE_CEILINGS.e2e
+      : CEILINGS.e2e;
+  const ceilingSearch = finalRound
+    ? FINAL_CEILINGS.search
+    : releaseRound
+      ? RELEASE_CEILINGS.search
+      : CEILINGS.search;
   const wanted = (arg('cases') ?? 'A,B,C,D,E,F').split(',');
   const cases = E2E_CASES.filter((c) => wanted.includes(c.id));
   if (process.argv.includes('--dry-run') || !process.argv.includes('--live')) {
@@ -145,23 +168,33 @@ async function main(): Promise<void> {
   }
 
   loadEnvFile(path.resolve(process.cwd(), '.env.local'));
-  // Recommended production routing configuration (docs/phase-5b2-production-config.md).
-  process.env['LLM_ROUTER_ENABLED'] = 'true';
-  process.env['LLM_QUALIFICATION_FILE'] = path.resolve(
-    process.cwd(),
-    'config/qualification-registry.json',
-  );
-  process.env['GROQ_MODELS'] ??= 'qwen/qwen3.8-27b';
-  process.env['CLOUDFLARE_MODELS'] ??= '@cf/openai/gpt-oss-120b';
-  process.env['GROQ_TPM'] ??= '7000';
-  process.env['GROQ_RPM'] ??= '30';
-  delete process.env['CONFIDENTIAL_ROUTING_ENABLED'];
-  if (finalRound) {
-    // Phase 5B final recommended configuration: bounded passages, required by the Groq comparison fallback.
-    process.env['PASSAGE_MODE'] = 'bounded';
-    process.env['PASSAGE_MAX_CHARS'] = '6000';
+  if (process.argv.includes('--production-config')) {
+    // The deployed configuration (render.yaml): direct Gemini, no router, production limits.
+    delete process.env['LLM_ROUTER_ENABLED'];
+    process.env['GEMINI_MODEL'] = 'gemini-3.1-flash-lite';
+    process.env['MAX_TOTAL_BUDGET'] = '19';
+    process.env['PROTECTED_COMPARISON_BUDGET'] = '8';
+    process.env['RESERVED_FOR_FRAMING'] = '3';
+    process.env['INVESTIGATION_DEADLINE_MS'] = '110000';
+  } else {
+    // Recommended production routing configuration (docs/phase-5b2-production-config.md).
+    process.env['LLM_ROUTER_ENABLED'] = 'true';
+    process.env['LLM_QUALIFICATION_FILE'] = path.resolve(
+      process.cwd(),
+      'config/qualification-registry.json',
+    );
+    process.env['GROQ_MODELS'] ??= 'qwen/qwen3.8-27b';
+    process.env['CLOUDFLARE_MODELS'] ??= '@cf/openai/gpt-oss-120b';
+    process.env['GROQ_TPM'] ??= '7000';
+    process.env['GROQ_RPM'] ??= '30';
+    delete process.env['CONFIDENTIAL_ROUTING_ENABLED'];
+    if (finalRound) {
+      // Phase 5B final recommended configuration: bounded passages, required by the Groq comparison fallback.
+      process.env['PASSAGE_MODE'] = 'bounded';
+      process.env['PASSAGE_MAX_CHARS'] = '6000';
+    }
+    delete process.env['OPENROUTER_MODELS'];
   }
-  delete process.env['OPENROUTER_MODELS'];
 
   let fault:
     | 'GEMINI_UNAVAILABLE'
@@ -282,7 +315,12 @@ async function main(): Promise<void> {
     );
     const wallMs = Date.now() - t0;
     await new Promise((r) => setTimeout(r, 200));
-    const file = path.resolve(process.cwd(), `docs/qualification/e2e-${c.id}.json`);
+    const file = path.resolve(
+      process.cwd(),
+      releaseRound
+        ? `docs/qualification/e2e-release-${c.id}.json`
+        : `docs/qualification/e2e-${c.id}.json`,
+    );
     fs.writeFileSync(
       file,
       JSON.stringify(

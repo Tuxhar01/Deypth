@@ -15,7 +15,9 @@ interface Capability {
   detail: string;
   href: string;
   cta: string;
-  span: 'wide' | 'tall' | 'std';
+  span: 'wide' | 'std';
+  /** A second destination (the Investigate card distinguishes text-only from the Workspace). */
+  extra?: { href: string; cta: string };
   preview: React.ReactNode;
 }
 
@@ -32,9 +34,10 @@ const CAPABILITIES: Capability[] = [
     name: 'Investigate',
     line: 'Evidence-grounded claim investigation.',
     detail:
-      'Text, URLs, PDFs and images become atomic claims checked against retrieved sources, with verified quotations and per-claim uncertainty.',
+      'Statements become atomic claims checked against retrieved sources, with verified quotations and per-claim uncertainty. Paste text here; URLs, PDFs and images need the signed-in Workspace.',
     href: '#workspace',
-    cta: 'Investigate a claim',
+    cta: 'Investigate text here',
+    extra: { href: '/workspace', cta: 'URLs, PDFs and images in Workspace' },
     span: 'wide',
     preview: (
       <div className="mi-mini">
@@ -54,7 +57,7 @@ const CAPABILITIES: Capability[] = [
       'Deterministic arithmetic over stated figures and evidence-backed context findings. Several categories are questions only, and some are not analyzed; Lens says which.',
     href: '/workspace',
     cta: 'Open in Workspace',
-    span: 'tall',
+    span: 'std',
     preview: (
       <div className="mi-mini">
         <div className="mi-mini-calc">
@@ -102,6 +105,22 @@ const CAPABILITIES: Capability[] = [
     ),
   },
   {
+    id: 'review',
+    name: 'Review',
+    line: 'Evidence-linked editorial recommendations.',
+    detail:
+      'Selected claims of a draft are checked; recommendations cite their evidence. Only selected claims are checked and the draft is never rewritten.',
+    href: '/workspace',
+    cta: 'Open in Workspace',
+    span: 'std',
+    preview: (
+      <div className="mi-mini">
+        <Row dot="contradicted">Correct a contradicted assertion</Row>
+        <Row dot="accent">Add supporting evidence</Row>
+      </div>
+    ),
+  },
+  {
     id: 'compare',
     name: 'Compare',
     line: 'Examine relationships across documents.',
@@ -121,22 +140,6 @@ const CAPABILITIES: Capability[] = [
           <span className="mi-mini-label">Document B</span>
           <div className="mi-mini-quote">“…7 per 100,000…”</div>
         </div>
-      </div>
-    ),
-  },
-  {
-    id: 'review',
-    name: 'Review',
-    line: 'Evidence-linked editorial recommendations.',
-    detail:
-      'Selected claims of a draft are checked; recommendations cite their evidence. Only selected claims are checked and the draft is never rewritten.',
-    href: '/workspace',
-    cta: 'Open in Workspace',
-    span: 'std',
-    preview: (
-      <div className="mi-mini">
-        <Row dot="contradicted">Correct a contradicted assertion</Row>
-        <Row dot="accent">Add supporting evidence</Row>
       </div>
     ),
   },
@@ -244,9 +247,16 @@ export function CapabilityBento() {
             </h3>
             <p className="mi-bento-line">{c.line}</p>
             <p className="mi-bento-detail">{c.detail}</p>
-            <a className="mi-bento-link" href={c.href}>
-              {c.cta} <span aria-hidden="true">→</span>
-            </a>
+            <p className="mi-bento-links">
+              <a className="mi-bento-link" href={c.href}>
+                {c.cta} <span aria-hidden="true">→</span>
+              </a>
+              {c.extra && (
+                <a className="mi-bento-link" href={c.extra.href}>
+                  {c.extra.cta} <span aria-hidden="true">→</span>
+                </a>
+              )}
+            </p>
           </article>
         ))}
       </div>
