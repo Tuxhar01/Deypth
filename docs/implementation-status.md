@@ -189,3 +189,7 @@ Release cut: V1 Compare module, for the December 12 feature freeze. This work is
 ## Phase 10: Editorial Review
 
 Details: `docs/phase-10-acceptance-report.md`. Triage, selection, linked checks, deterministic recommendations, persistence (migration 011, test branch only), API and UI are implemented and tested (emulator and Neon test branch). Not done: browser check of the Review UI, suggested wording beyond established Lens clarifications, and a real-draft evaluation.
+
+## Phase 11.5: Core Intelligence & Reliability Sprint
+
+Details: `docs/phase-11.5-acceptance-report.md`. Addressed Compare opposing directional detection and point-in-time vs change-over-time separation, Editorial Review fragment context preservation (`[Draft context: ...]`), deterministic `reviewCheckBlocks` fallback anchoring, safe active-check non-requeue / `retryIncomplete` recovery, relevance-first scheduling and comparison ranking, unusable/challenge snapshot filtering, clean Challenge limit termination without false `INCOMPLETE_EXECUTION`, Lens insufficient-coverage notices, and enriched privacy-preserving Markdown/HTML/clipboard exports.

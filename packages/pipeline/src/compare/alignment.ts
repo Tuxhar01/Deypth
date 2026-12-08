@@ -67,7 +67,9 @@ export function scorePair(
     signals.push('SHARED_METRIC');
   }
   if (a.years.length > 0 && overlap(a.years.map(String), b.years.map(String))) {
-    score += 0.05;
+    const compatiblePeriod =
+      !a.scope.TIME_PERIOD || !b.scope.TIME_PERIOD || a.scope.TIME_PERIOD === b.scope.TIME_PERIOD;
+    score += compatiblePeriod ? 0.05 : 0.01;
     signals.push('SHARED_YEAR');
   }
   const da = a.quantities.map((q) => q.dimension);
@@ -75,6 +77,20 @@ export function scorePair(
   if (da.length > 0 && overlap(da, db)) {
     score += da.some((d) => d !== 'count' && db.includes(d)) ? 0.1 : 0.05;
     signals.push('SHARED_QUANTITY_DIMENSION');
+  }
+  if (
+    a.assertionKind === b.assertionKind &&
+    (a.assertionKind === 'POINT_IN_TIME' || a.assertionKind === 'CHANGE_OVER_TIME')
+  ) {
+    score += 0.08;
+    signals.push(`SAME_ASSERTION_KIND_${a.assertionKind}`);
+  } else if (
+    (a.assertionKind === 'POINT_IN_TIME' && b.assertionKind === 'CHANGE_OVER_TIME') ||
+    (a.assertionKind === 'CHANGE_OVER_TIME' && b.assertionKind === 'POINT_IN_TIME')
+  ) {
+    // Keep point-in-time claims aligned with point-in-time claims ahead of multi-period changes.
+    score = Math.max(0, score - 0.18);
+    signals.push('ASSERTION_KIND_MISMATCH');
   }
   return { score: Math.min(1, Math.round(score * 1000) / 1000), signals };
 }

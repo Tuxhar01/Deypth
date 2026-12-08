@@ -352,11 +352,19 @@ ${fenceUntrusted('CLAIM', claimText)}`;
     const compare = async (sources: EvidenceSource[], candidates: DiscoveredSourceCandidate[]) => {
       const remaining = limits.maxComparisons - comparisonsRun;
       if (remaining <= 0 || sources.length === 0) {
-        if (sources.length > 0) incomplete = true;
+        if (sources.length > 0) {
+          limitations.push(
+            `Comparison limit (${limits.maxComparisons}) reached; ${sources.length} extra source(s) were not compared.`,
+          );
+        }
         return;
       }
       const batch = sources.slice(0, remaining);
-      if (batch.length < sources.length) incomplete = true;
+      if (batch.length < sources.length) {
+        limitations.push(
+          `Comparison limit (${limits.maxComparisons}) capped the batch to ${batch.length} of ${sources.length} source(s).`,
+        );
+      }
       if (isPrioritizedProvider(this.deps.llmProvider))
         this.deps.llmProvider.setPriority('COMPARISON');
       const stage = new ClaimSourceComparisonStage(this.deps.llmProvider, snapshots, {
@@ -407,10 +415,38 @@ ${fenceUntrusted('CLAIM', claimText)}`;
       const plan = STRATEGY_PLAN[input.request.mode].slice(0, limits.maxQueries);
       const perRound = Math.max(1, Math.ceil(plan.length / limits.maxRounds));
       let altIndex = 0;
+      const claimKeywords = input.claim.claimText
+        .toLowerCase()
+        .split(/[^\p{L}\p{N}]+/u)
+        .filter((w) => w.length >= 3);
+      const relevanceHits = (c: { snippet?: string; candidateUrl: string }) => {
+        const hay = `${c.snippet ?? ''} ${c.candidateUrl}`.toLowerCase();
+        let hits = 0;
+        for (const kw of claimKeywords) {
+          if (hay.includes(kw)) hits++;
+        }
+        return hits;
+      };
       for (let round = 1; round <= limits.maxRounds; round++) {
         const kinds = plan.slice((round - 1) * perRound, round * perRound);
         if (kinds.length === 0) break;
         if (round > 1) {
+          if (comparisonsRun >= limits.maxComparisons || fetches >= limits.maxNewSnapshots) {
+            for (const [i, kind] of kinds.entries()) {
+              strategies.push({
+                id: `r${round}-${i + 1}`,
+                kind,
+                round,
+                status: 'SKIPPED_LIMIT',
+                resultsReturned: 0,
+                candidatesKept: 0,
+              });
+            }
+            limitations.push(
+              `Round ${round} was skipped cleanly because the configured comparison (${limits.maxComparisons}) or snapshot (${limits.maxNewSnapshots}) limit was already reached.`,
+            );
+            break;
+          }
           const stanceBearing = allComparisons.some(
             (c) =>
               (c.semanticStance === 'SUPPORTS' || c.semanticStance === 'CONTRADICTS') &&
@@ -437,6 +473,13 @@ ${fenceUntrusted('CLAIM', claimText)}`;
           }
         }
         const roundCandidates: DiscoveredSourceCandidate[] = [];
+        const perQuerySearch: Array<{
+          id: string;
+          kind: ChallengeStrategy['kind'];
+          query: string;
+          results: Array<{ url: string; title?: string; snippet?: string }>;
+          strategyIndex: number;
+        }> = [];
         for (const [i, kind] of kinds.entries()) {
           const id = `r${round}-${i + 1}`;
           let hypothesisQuery: string | undefined;
@@ -501,31 +544,7 @@ ${fenceUntrusted('CLAIM', claimText)}`;
             incomplete = true;
             continue;
           }
-          let kept = 0;
-          for (const [rank, r] of results.entries()) {
-            if (candidateCount >= limits.maxCandidateUrls) break;
-            const norm = normalizeUrl(r.url);
-            if (known.has(norm) || !validateUrlForSsrf(r.url).isSafe) continue;
-            const domain = getRegisteredDomain(r.url);
-            if ((perDomain.get(domain) ?? 0) >= MAX_PER_DOMAIN) continue;
-            known.add(norm);
-            perDomain.set(domain, (perDomain.get(domain) ?? 0) + 1);
-            candidateCount++;
-            kept++;
-            roundCandidates.push({
-              id: crypto.randomUUID(),
-              claimId: claim.id,
-              queryUsed: query,
-              candidateUrl: r.url,
-              searchEngineRank: rank + 1,
-              snippet: (r.snippet ?? '').slice(0, 500),
-              discoveredAt: now().toISOString(),
-              origin: 'EXTERNAL_UNTRUSTED',
-            } as DiscoveredSourceCandidate);
-            const set = strategyBySource.get(norm) ?? new Set<string>();
-            set.add(id);
-            strategyBySource.set(norm, set);
-          }
+          const strategyIndex = strategies.length;
           strategies.push({
             id,
             kind,
@@ -533,16 +552,60 @@ ${fenceUntrusted('CLAIM', claimText)}`;
             query,
             status: results.length === 0 ? 'NO_RESULTS' : 'RUN',
             resultsReturned: results.length,
-            candidatesKept: kept,
+            candidatesKept: 0,
           });
+          perQuerySearch.push({ id, kind, query, results, strategyIndex });
         }
 
-        // Fetch (established hosts first), classify, compare.
-        const snapshotBudget = limits.maxNewSnapshots - fetches;
+        // Interleave candidates fairly across all queries in this round before capping maxCandidateUrls.
+        const maxRank = Math.max(0, ...perQuerySearch.map((q) => q.results.length));
+        for (let rank = 0; rank < maxRank; rank++) {
+          if (candidateCount >= limits.maxCandidateUrls) break;
+          for (const qEntry of perQuerySearch) {
+            if (candidateCount >= limits.maxCandidateUrls) break;
+            if (rank >= qEntry.results.length) continue;
+            const r = qEntry.results[rank]!;
+            const norm = normalizeUrl(r.url);
+            if (known.has(norm) || !validateUrlForSsrf(r.url).isSafe) continue;
+            const domain = getRegisteredDomain(r.url);
+            if ((perDomain.get(domain) ?? 0) >= MAX_PER_DOMAIN) continue;
+            known.add(norm);
+            perDomain.set(domain, (perDomain.get(domain) ?? 0) + 1);
+            candidateCount++;
+            strategies[qEntry.strategyIndex]!.candidatesKept++;
+            roundCandidates.push({
+              id: crypto.randomUUID(),
+              claimId: claim.id,
+              queryUsed: qEntry.query,
+              candidateUrl: r.url,
+              searchEngineRank: rank + 1,
+              snippet: (r.snippet ?? '').slice(0, 500),
+              discoveredAt: now().toISOString(),
+              origin: 'EXTERNAL_UNTRUSTED',
+            } as DiscoveredSourceCandidate);
+            const set = strategyBySource.get(norm) ?? new Set<string>();
+            set.add(qEntry.id);
+            strategyBySource.set(norm, set);
+          }
+        }
+
+        // Fetch (relevant candidates first, then established hosts), bounded by both snapshot and comparison limits.
+        const snapshotBudget = Math.min(
+          limits.maxNewSnapshots - fetches,
+          limits.maxComparisons - comparisonsRun,
+        );
         const picked = roundCandidates
-          .sort((a, b) => priorityOfUrl(a.candidateUrl) - priorityOfUrl(b.candidateUrl))
+          .sort(
+            (a, b) =>
+              relevanceHits(b) - relevanceHits(a) ||
+              priorityOfUrl(a.candidateUrl) - priorityOfUrl(b.candidateUrl),
+          )
           .slice(0, Math.max(0, snapshotBudget));
-        if (picked.length < roundCandidates.length) incomplete = incomplete || snapshotBudget <= 0;
+        if (picked.length < roundCandidates.length) {
+          limitations.push(
+            `${roundCandidates.length - picked.length} discovered candidate(s) in round ${round} were outside the fetch/comparison limit (${snapshotBudget}).`,
+          );
+        }
         if (picked.length > 0 && !this.stopReason()) {
           fetches += picked.length;
           const fetched = await collection.executeStage(

@@ -253,6 +253,8 @@ function timePeriod(text: string): string | null {
   return parts.length > 0 ? parts.join(' ') : null;
 }
 
+export type AssertionKind = 'CHANGE_OVER_TIME' | 'POINT_IN_TIME' | 'GENERAL';
+
 export interface ClaimFeatures {
   tokens: Set<string>;
   entities: string[];
@@ -264,6 +266,27 @@ export interface ClaimFeatures {
   attribution?: string;
   negated: boolean;
   direction: 'UP' | 'DOWN' | null;
+  assertionKind: AssertionKind;
+}
+
+const CHANGE_RANGE_RE =
+  /\b(?:from\s+[^.!?;]+\s+to\s+|between\s+(?:1[89]\d\d|20\d\d)\s+and\s+(?:1[89]\d\d|20\d\d)|compared\s+(?:with|to)\s+|year[- ]on[- ]year|month[- ]on[- ]month|annually|doubled|tripled|halved|quadrupled)\b/i;
+
+const POINT_LEVEL_RE =
+  /\b(?:in|as of|by|during|for)\s+(?:(?:1[89]\d\d|20\d\d)|Q[1-4]|FY\s*\d{2,4})\b|\b(?:stood\s+at|was|is|were|are|reached|totalled|totaled|recorded|reported)\b/i;
+
+function classifyAssertionKind(
+  text: string,
+  direction: 'UP' | 'DOWN' | null,
+  ys: number[],
+): AssertionKind {
+  if (direction !== null || CHANGE_RANGE_RE.test(text) || ys.length >= 2) {
+    return 'CHANGE_OVER_TIME';
+  }
+  if (ys.length === 1 || POINT_LEVEL_RE.test(text)) {
+    return 'POINT_IN_TIME';
+  }
+  return 'GENERAL';
 }
 
 export function claimFeatures(
@@ -302,6 +325,8 @@ export function claimFeatures(
   const dirUp = [...tokens].includes('↑');
   const dirDown = [...tokens].includes('↓');
   const direction = dirUp && !dirDown ? 'UP' : dirDown && !dirUp ? 'DOWN' : null;
+  const ys = years(text);
+  const assertionKind = classifyAssertionKind(text, direction, ys);
   const scope: NormalizedScope = {
     ENTITY: nonGeo.length > 0 ? nonGeo.join('; ').slice(0, 200) : null,
     PREDICATE: direction === 'UP' ? 'increase' : direction === 'DOWN' ? 'decrease' : null,
@@ -320,12 +345,13 @@ export function claimFeatures(
     entities: nonGeo,
     geography,
     quantities,
-    years: years(text),
+    years: ys,
     scope,
     modality,
     ...(attribution ? { attribution } : {}),
     negated: isNegated(text),
     direction,
+    assertionKind,
   };
 }
 
@@ -348,7 +374,15 @@ export function compareScopes(a: NormalizedScope, b: NormalizedScope): ScopeComp
     const sa = split(a[d]);
     const sb = split(b[d]);
     if (!sa || !sb) out[d] = 'UNKNOWN';
-    else out[d] = [...sa].some((x) => sb.has(x)) ? 'MATCH' : 'DIFFERENT';
+    else if ([...sa].some((x) => sb.has(x))) out[d] = 'MATCH';
+    else if (
+      d === 'UNIT' &&
+      ((sa.has('count') && [...sb].some((u) => u.startsWith('count:'))) ||
+        (sb.has('count') && [...sa].some((u) => u.startsWith('count:'))))
+    ) {
+      // Bare "count" omits a counted noun rather than proving a different unit from "count:people".
+      out[d] = 'UNKNOWN';
+    } else out[d] = 'DIFFERENT';
   }
   for (const d of ['PREDICATE', 'POPULATION', 'TIME_PERIOD', 'DEFINITION'] as ScopeDimension[]) {
     const va = a[d] ?? null;

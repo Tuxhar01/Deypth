@@ -309,10 +309,16 @@ export function buildLensAnalysis(input: LensInput): LensAnalysis {
 
   const status =
     unique.length > 0 ? 'COMPLETED' : framingEvaluated ? 'NO_ELIGIBLE_FINDINGS' : 'PARTIAL';
+  const insufficientContextualCoverage =
+    !framingEvaluated ||
+    framing?.contextualCoverageStatus === 'INSUFFICIENT' ||
+    framing?.contextualCoverageStatus === 'NONE';
   const notice =
     established > 0
       ? `${established} contextual finding(s) grounded in verified evidence or computation${questions ? `, and ${questions} unresolved question(s)` : ''}.`
-      : `No material omission identified within the investigated evidence (${eligibleContextualPassages} eligible contextual passage(s) evaluated). This is a limited observation, not a finding that nothing was omitted.${questions ? ` ${questions} unresolved question(s) are listed.` : ''}`;
+      : insufficientContextualCoverage
+        ? `Insufficient contextual evidence to determine whether material context was omitted (${eligibleContextualPassages} eligible contextual passage(s) evaluated). This is an incomplete observation, not a finding that nothing was omitted.${questions ? ` ${questions} unresolved question(s) are listed.` : ''}`
+        : `No material omission identified within the investigated evidence (${eligibleContextualPassages} eligible contextual passage(s) evaluated). This is a limited observation, not a finding that nothing was omitted.${questions ? ` ${questions} unresolved question(s) are listed.` : ''}`;
 
   return LensAnalysisSchema.parse({
     version: ANALYSIS_VERSIONS.LENS,

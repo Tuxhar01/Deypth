@@ -802,8 +802,13 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
             matchedKeywords++;
           }
         }
-        const keywordScore = matchedKeywords * 5;
-        const totalScore = lineageScore + tierScore + keywordScore;
+        // Rank claim relevance BEFORE authority: an off-topic .gov page must never crowd out a
+        // relevant reputable source.
+        const relevanceRatio =
+          claimKeywords.length > 0 ? matchedKeywords / claimKeywords.length : 1;
+        const offTopicPenalty = claimKeywords.length >= 2 && matchedKeywords === 0 ? -150 : 0;
+        const relevanceScore = Math.round(relevanceRatio * 200) + offTopicPenalty;
+        const totalScore = lineageScore + relevanceScore + tierScore;
 
         return {
           source,

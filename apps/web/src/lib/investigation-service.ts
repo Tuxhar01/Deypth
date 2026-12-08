@@ -995,6 +995,10 @@ export interface InvestigationAttemptInput {
    * back to document regions and the input extraction policy is applied before formatting.
    */
   inputDocument?: PreparedDocument;
+  /**
+   * Expected check blocks for Editorial Review child investigations.
+   */
+  reviewCheckBlocks?: Array<{ blockId: string; scopeStart: number; scopeEnd: number }>;
 }
 
 export type InvestigationAttemptResult =
@@ -1094,6 +1098,7 @@ export async function runInvestigationAttempt(
           metadata: accessTokenHash ? { accessTokenHash } : undefined,
           investigationId: input.investigationId,
           onStageEvent: input.onStageEvent,
+          ...(input.reviewCheckBlocks ? { reviewCheckBlocks: input.reviewCheckBlocks } : {}),
         }),
         deadlinePromise,
       ]);

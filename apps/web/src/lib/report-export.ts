@@ -1,13 +1,15 @@
-import type { LensAnalysis } from '@ghostwriter/core';
+import type { ChallengeResult, LensAnalysis } from '@ghostwriter/core';
 import type { InvestigationResponse } from './api-types';
 
 /**
- * Phase 11: owner-only Markdown and print-friendly HTML exports.
+ * Phase 11 / 11.5: owner-only Markdown and print-friendly HTML exports.
  *
- * Exports carry findings, verified citations (quotation, source title and URL), sources,
- * coverage, limitations and timestamps. They never carry source snapshots, snapshot hashes,
- * access or share tokens, request ids, internal record ids, model or provider provenance, or
- * credentials. HTML is built from escaped text only; nothing in a report is interpreted as markup.
+ * Exports carry findings, reasoning, numerical computations & assumptions, framing/Lens findings,
+ * optional Challenge results (marked separate from the original investigation), verified citations
+ * (quotation, source title and URL), sources, coverage, limitations and timestamps. They never
+ * carry source snapshots, snapshot hashes, access or share tokens, request ids, internal record ids,
+ * model or provider provenance, or credentials. HTML is built from escaped text only; nothing in a
+ * report is interpreted as markup.
  */
 
 export interface ExportMeta {
@@ -28,6 +30,14 @@ const STATUS: Record<string, string> = {
 const md = (t: string) =>
   t.replace(/[\r\n]+/g, ' ').replace(/[<>]/g, (c) => (c === '<' ? '‹' : '›'));
 
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch {
+    return url;
+  }
+}
+
 function header(meta: ExportMeta): string[] {
   return [
     `# ${md(meta.title)}`,
@@ -44,46 +54,186 @@ export function investigationMarkdown(
   r: InvestigationResponse,
   lens: LensAnalysis | null,
   meta: ExportMeta,
+  challenges: ChallengeResult[] = [],
 ): string {
   const out = header(meta);
-  out.push(`- Report generated: ${r.generatedAt}`, `- Outcome: ${r.status}`, '');
+  const cov = r.evidenceCoverage;
+  const evaluationComplete =
+    cov?.isComplete === false ? 'no (incomplete)' : cov?.isComplete ? 'yes' : 'not recorded';
+  out.push(
+    `- Report generated: ${r.generatedAt}`,
+    `- Outcome: ${r.status}`,
+    `- Evidence evaluation complete: ${evaluationComplete}`,
+    '',
+  );
   out.push('## Statement investigated', '', `> ${md(r.submittedText)}`, '');
   out.push('## Summary', '', md(r.summary), '');
   out.push('## Claims', '');
+  const sourceById = new Map(r.sources.map((s) => [s.id, s]));
+  const verdictEstablishingIds = new Set(
+    r.citations
+      .filter((c) => c.verdictRole === 'ESTABLISHED_VERDICT' || c.verdictRole === 'CONFLICTING')
+      .map((c) => c.sourceId),
+  );
   for (const c of r.claims) {
     out.push(
       `### ${md(c.claimText)}`,
       '',
       `- Assessment: ${STATUS[c.factualStatus] ?? c.factualStatus}`,
     );
+    if (c.contextNotes && c.contextNotes.trim().length > 0) {
+      out.push(`- Assessment note: ${md(c.contextNotes)}`);
+    }
     for (const u of c.uncertaintyReasons ?? []) out.push(`- Uncertainty: ${md(u.message)}`);
     const cites = r.citations.filter((x) => x.claimId === c.id);
     if (cites.length === 0) out.push('- Verified citations: none');
+    const seenQuotes = new Set<string>();
+    const seenHosts = new Set<string>();
+    let duplicateNotice = false;
     for (const x of cites) {
+      const qNorm = x.quotation.trim().toLowerCase();
+      const hNorm = hostOf(x.sourceUrl);
+      if (seenQuotes.has(qNorm) || seenHosts.has(hNorm)) duplicateNotice = true;
+      seenQuotes.add(qNorm);
+      seenHosts.add(hNorm);
       out.push(
         `- ${x.stance === 'CONTRADICTS' ? 'Contradicting' : 'Supporting'} citation (${x.verdictRole?.toLowerCase().replace(/_/g, ' ') ?? 'role not recorded'}): “${md(x.quotation)}” — ${md(x.sourceTitle)}, ${x.sourceUrl}`,
       );
     }
-    out.push('');
-  }
-  if (lens && lens.findings.length > 0) {
-    out.push('## Lens findings', '');
-    for (const f of lens.findings) {
+    if (duplicateNotice) {
       out.push(
-        `- ${f.category} (${f.status.toLowerCase().replace(/_/g, ' ')}): ${md(f.explanation)}`,
+        '- Corroboration note: Multiple citations for this claim share an identical quotation or host; duplicate entries are not counted as independent corroboration.',
       );
     }
-    out.push('', md(lens.notice), '');
+    out.push('');
   }
+
+  if (r.statementFraming || lens) {
+    out.push('## Statement framing and Lens analysis', '');
+    if (r.statementFraming) {
+      const sf = r.statementFraming;
+      out.push(
+        `- Statement framing: ${sf.framingClassification} (evidence: ${sf.evidenceOutcome}; verified: ${sf.isVerified ? 'yes' : 'no'})`,
+      );
+      if (sf.explanation) out.push(`- Framing explanation: ${md(sf.explanation)}`);
+      if (sf.missingContext && sf.isVerified) {
+        out.push(`- Substantiated missing context: ${md(sf.missingContext)}`);
+      }
+      if (sf.materialImplication && sf.isVerified) {
+        out.push(`- Material implication: ${md(sf.materialImplication)}`);
+      }
+      if (sf.contextualCoverageStatus) {
+        out.push(`- Contextual coverage: ${sf.contextualCoverageStatus}`);
+      }
+      if (!sf.isVerified) {
+        out.push(
+          '- Framing verification note: Statement framing is not verified by eligible contextual evidence.',
+        );
+      }
+    }
+    if (lens) {
+      out.push(`- Lens status: ${lens.status}`, `- Lens observation: ${md(lens.notice)}`);
+      for (const f of lens.findings) {
+        out.push(
+          `- [${f.category}; ${f.status.toLowerCase().replace(/_/g, ' ')}]: ${md(f.explanation)}`,
+        );
+        if (f.missingContext) out.push(`  - Missing context: ${md(f.missingContext)}`);
+        if (f.clarification) out.push(`  - Clarification note: ${md(f.clarification)}`);
+        for (const ev of f.evidence.slice(0, 3)) {
+          const es = sourceById.get(ev.sourceId);
+          out.push(
+            `  - Evidence: “${md(ev.quotation)}”${es ? ` — ${md(es.title)}, ${es.url}` : ''}`,
+          );
+        }
+      }
+      if (lens.computations.length > 0) {
+        out.push('- Numerical calculations and assumptions:');
+        for (const k of lens.computations) {
+          const inputsLabel = k.inputs
+            .map((i) => `"${md(i.text)}" (${i.provenance.toLowerCase().replace(/_/g, ' ')})`)
+            .join(', ');
+          out.push(
+            `  - ${k.method}: ${md(k.explanation)}${k.displayResult ? ` [result: ${md(k.displayResult)}]` : ''} Inputs: ${inputsLabel}. Rounding: ${md(k.rounding)}. Assumptions: ${md(k.assumptions.join(' ')) || 'none recorded'}.`,
+          );
+        }
+      }
+      if (lens.capabilities) {
+        if (lens.capabilities.questionOnly.length > 0) {
+          out.push(
+            `- Question-only categories (prompts, never findings): ${lens.capabilities.questionOnly.join(', ')}.`,
+          );
+        }
+        if (lens.capabilities.notAnalyzed.length > 0) {
+          out.push(
+            `- Unsupported categories (not analyzed): ${lens.capabilities.notAnalyzed.join(', ')}.`,
+          );
+        }
+      }
+    }
+    out.push('');
+  }
+
+  if (challenges.length > 0) {
+    out.push(
+      '## Challenges (separate from original investigation)',
+      '',
+      'Challenge runs test an individual claim against additional queries and retrieved sources. A Challenge never mutates the original investigation verdict above.',
+      '',
+    );
+    for (const ch of challenges) {
+      out.push(
+        `### Challenge: ${md(ch.target.claimText)}`,
+        '',
+        `- Mode: ${ch.request.mode}`,
+        `- Outcome: ${ch.outcome} (combined policy outcome: ${ch.combinedPolicyOutcome})`,
+        `- Summary: ${md(ch.summary)}`,
+      );
+      if (ch.proposedAssessment) {
+        out.push(
+          `- Proposed assessment (advisory only, original verdict unchanged): ${ch.proposedAssessment.factualStatus} — ${md(ch.proposedAssessment.basis)}`,
+        );
+      }
+      for (const alt of ch.alternativeExplanations) {
+        out.push(
+          `- Model-proposed hypothesis [${alt.status.toLowerCase().replace(/_/g, ' ')}]: ${md(alt.text)} (${md(alt.note)})`,
+        );
+      }
+      const chSources = new Map(ch.sources.map((s) => [s.sourceId, s]));
+      for (const p of ch.passages.slice(0, 6)) {
+        const cs = chSources.get(p.sourceId);
+        out.push(
+          `- Challenge passage (${p.stance.toLowerCase()}): “${md(p.quotation)}”${cs ? ` — ${md(cs.title)}, ${cs.url}` : ''}`,
+        );
+      }
+      if (ch.dependenceSignals.length > 0) {
+        out.push(
+          `- Shared-origin note: ${ch.dependenceSignals.length} shared-origin / overlap signal(s) detected; dependent sources are not counted as independent corroboration.`,
+        );
+      }
+      out.push('');
+    }
+  }
+
   out.push('## Sources', '');
-  for (const s of r.sources) out.push(`- ${md(s.title)} — ${s.url} (retrieved ${s.retrievedAt})`);
+  for (const s of r.sources) {
+    const roleFlag = verdictEstablishingIds.has(s.id) ? '; verdict-bearing' : '';
+    const evalFlag = s.evaluationStatus
+      ? `; evaluation: ${s.evaluationStatus.toLowerCase().replace(/_/g, ' ')}`
+      : '';
+    out.push(
+      `- ${md(s.title)} — ${s.url} (tier: ${s.trustTier}${evalFlag}${roleFlag}; retrieved ${s.retrievedAt})`,
+    );
+  }
   if (r.sources.length === 0) out.push('- None');
-  const cov = r.evidenceCoverage;
   out.push('', '## Coverage and limitations', '');
   if (cov) {
     out.push(
-      `- Sources discovered: ${cov.totalDiscoveredSources}; evaluated: ${cov.evaluatedSources}; comparisons skipped: ${cov.skippedComparisons}`,
-      `- Evaluation complete: ${cov.isComplete === false ? 'no' : cov.isComplete ? 'yes' : 'not recorded'}`,
+      `- Sources discovered: ${cov.totalDiscoveredSources}; retained in report: ${r.sources.length}; evaluated: ${cov.evaluatedSources}; verdict-establishing or conflicting: ${verdictEstablishingIds.size}; comparisons skipped: ${cov.skippedComparisons}`,
+      `- Evaluation complete: ${evaluationComplete}`,
+    );
+  } else {
+    out.push(
+      `- Sources retained in report: ${r.sources.length}; verdict-establishing or conflicting: ${verdictEstablishingIds.size}`,
     );
   }
   for (const n of r.technicalNotices ?? []) out.push(`- Technical notice: ${md(n.message)}`);

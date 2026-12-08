@@ -24,11 +24,59 @@ export interface ScheduledCandidates {
   reserve: DiscoveredSourceCandidate[];
 }
 
+const CLAIM_STOP = new Set([
+  'the',
+  'and',
+  'for',
+  'that',
+  'with',
+  'from',
+  'was',
+  'were',
+  'are',
+  'has',
+  'have',
+  'had',
+  'its',
+  'his',
+  'her',
+  'this',
+  'not',
+  'but',
+  'per',
+  'into',
+  'than',
+]);
+
+export function claimKeywordTokens(text: string): string[] {
+  return [
+    ...new Set(
+      text
+        .toLowerCase()
+        .split(/[^\p{L}\p{N}]+/u)
+        .filter((w) => w.length >= 3 && !CLAIM_STOP.has(w)),
+    ),
+  ];
+}
+
+export function candidateRelevanceScore(
+  claimKeywords: string[],
+  candidate: { snippet?: string; candidateUrl: string },
+): number {
+  if (claimKeywords.length === 0) return 0;
+  const hay = `${candidate.snippet ?? ''} ${candidate.candidateUrl}`.toLowerCase();
+  let hits = 0;
+  for (const kw of claimKeywords) {
+    if (hay.includes(kw)) hits++;
+  }
+  return hits;
+}
+
 /**
- * Chooses which candidates to fetch first. Input order is the interleaved search rank, which is
- * preserved within a priority class. Established and verified-secondary hosts go first, then
- * unknown, then social. At most `maxPerDomain` candidates share a registered domain, so one
- * publisher cannot fill the schedule. Candidates that do not fit become reserves.
+ * Chooses which candidates to fetch first. When `claimText` is provided, candidates with keyword
+ * overlap in snippet or URL are prioritized ahead of off-topic candidates before ordering by
+ * trust-tier priority and interleaved search rank. At most `maxPerDomain` candidates share a
+ * registered domain, so one publisher cannot fill the schedule.
  *
  * This is a scheduling heuristic. It grants no authority: eligibility is decided later by the
  * evidence policy, from the retrieved page and a verified quotation.
@@ -36,19 +84,34 @@ export interface ScheduledCandidates {
 export function scheduleCandidates(
   pool: DiscoveredSourceCandidate[],
   maxSelected: number,
-  options: { maxPerDomain?: number; maxReserve?: number } = {},
+  options: { maxPerDomain?: number; maxReserve?: number; claimText?: string } = {},
 ): ScheduledCandidates {
   const maxPerDomain = options.maxPerDomain ?? MAX_SCHEDULED_PER_DOMAIN;
   const maxReserve = options.maxReserve ?? MAX_RESERVE_PER_CLAIM;
+  const claimKeywords = options.claimText ? claimKeywordTokens(options.claimText) : [];
 
   const ranked = pool
-    .map((candidate, order) => ({
-      candidate,
-      order,
-      priority: priorityOfUrl(candidate.candidateUrl),
-      domain: getRegisteredDomain(candidate.candidateUrl),
-    }))
-    .sort((a, b) => a.priority - b.priority || a.order - b.order);
+    .map((candidate, order) => {
+      const hits = candidateRelevanceScore(claimKeywords, candidate);
+      // Prioritize clearly relevant matches ahead of zero-overlap off-topic links; when snippet is
+      // empty and URL matches nothing, keep relevance tier neutral unless other candidates hit.
+      const relevanceTier = claimKeywords.length === 0 ? 0 : hits >= 2 ? 0 : hits === 1 ? 1 : 2;
+      return {
+        candidate,
+        order,
+        hits,
+        relevanceTier,
+        priority: priorityOfUrl(candidate.candidateUrl),
+        domain: getRegisteredDomain(candidate.candidateUrl),
+      };
+    })
+    .sort(
+      (a, b) =>
+        a.relevanceTier - b.relevanceTier ||
+        a.priority - b.priority ||
+        b.hits - a.hits ||
+        a.order - b.order,
+    );
 
   const domainCounts = new Map<string, number>();
   const selected: DiscoveredSourceCandidate[] = [];

@@ -221,14 +221,18 @@ export function ReviewWorkspace({
     await open(loaded.reviewId);
   };
 
-  const queueChecks = async () => {
+  const queueChecks = async (retryIncomplete = false) => {
     if (!loaded) return;
     setConfirming(false);
     const res = await api<{ message?: string }>(
       `/api/workspace/reviews/${loaded.reviewId}/checks`,
       {
         method: 'POST',
-        headers: { 'Idempotency-Key': crypto.randomUUID() },
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': crypto.randomUUID(),
+        },
+        body: JSON.stringify({ retryIncomplete }),
       },
     );
     setMessage(res.body?.message ?? 'The checks could not be queued.');
@@ -416,7 +420,7 @@ export function ReviewWorkspace({
                   <button
                     type="button"
                     className="btn"
-                    onClick={() => void saveSelection(selected).then(queueChecks)}
+                    onClick={() => void saveSelection(selected).then(() => queueChecks(false))}
                   >
                     Queue checks
                   </button>{' '}
@@ -436,14 +440,38 @@ export function ReviewWorkspace({
               )}
             </p>
           ) : (
-            view.counts.awaitingCheck > 0 && (
-              <p>
-                Some selected claims have no check yet.{' '}
-                <button type="button" className="btn" onClick={() => void queueChecks()}>
-                  Queue remaining checks
-                </button>
-              </p>
-            )
+            (() => {
+              const notQueuedCount = view.claims.filter((c) => c.status === 'SELECTED').length;
+              const inProgressCount = view.claims.filter(
+                (c) => c.status === 'CHECK_QUEUED' || c.status === 'CHECK_RUNNING',
+              ).length;
+              return (
+                <>
+                  {inProgressCount > 0 && (
+                    <p className={styles.muted}>
+                      Checks in progress ({inProgressCount} selected claim(s) queued or running)…
+                    </p>
+                  )}
+                  {notQueuedCount > 0 && (
+                    <p>
+                      {notQueuedCount} selected claim(s) have not been queued yet.{' '}
+                      <button type="button" className="btn" onClick={() => void queueChecks(false)}>
+                        Queue remaining checks
+                      </button>
+                    </p>
+                  )}
+                  {view.counts.checkIncomplete > 0 && inProgressCount === 0 && (
+                    <p>
+                      {view.counts.checkIncomplete} checked claim(s) ended incomplete and need
+                      another check.{' '}
+                      <button type="button" className="btn" onClick={() => void queueChecks(true)}>
+                        Retry incomplete checks
+                      </button>
+                    </p>
+                  )}
+                </>
+              );
+            })()
           )}
 
           <h3 className="section-title">Editorial findings ({pending.length} unresolved)</h3>

@@ -118,6 +118,13 @@ export function compareLines(
       `Possible shared origin (signal only, not established dependence): ${label(p.documentIds[0])} / ${label(p.documentIds[1])} [${p.signals.map((s) => s.kind).join(', ')}]`,
     );
   }
+  for (const entry of report.lens) {
+    for (const k of entry.lens.computations) {
+      lines.push(
+        `Document calculation (${label(entry.documentId)}, ${k.method}): ${k.explanation}${k.displayResult ? ` [${k.displayResult}]` : ''}. Assumptions: ${k.assumptions.join(' ') || 'none recorded'}`,
+      );
+    }
+  }
   const c = report.coverage;
   lines.push(
     `Coverage: ${c.documentsProcessed} of ${c.documentsSubmitted} documents processed; ${c.claimsKept} claims compared (${c.claimsOmittedByLimit} beyond limits, ${c.claimsUnlocated} not located); ${c.candidatesEvaluated} of ${c.candidatesGenerated} candidate pairs evaluated; ${c.unresolvedRelationships} unresolved; ${c.complete ? 'complete' : 'incomplete'}.`,

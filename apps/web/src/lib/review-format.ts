@@ -81,7 +81,14 @@ export function reviewSummaryLines(report: ReviewTriageReport, view: ReviewView)
     lines.push(
       `- [${CLAIM_STATUS_LABEL[v.status]}] "${(v.claim.span?.quote ?? v.claim.text).slice(0, 200)}"`,
     );
-    for (const a of v.assessments) lines.push(`  Assessment: ${a.factualStatus}`);
+    if (v.note) lines.push(`  Note: ${v.note}`);
+    for (const a of v.assessments) {
+      lines.push(
+        `  Assessment: ${a.factualStatus} (checked claim: "${a.claimText.slice(0, 200)}")`,
+      );
+      for (const u of a.uncertainty.slice(0, 2)) lines.push(`  Uncertainty: ${u.message}`);
+      for (const comp of a.computations.slice(0, 2)) lines.push(`  Calculation: ${comp}`);
+    }
   }
   lines.push('', 'Recommendations:');
   for (const r of view.recommendations) {
@@ -92,11 +99,18 @@ export function reviewSummaryLines(report: ReviewTriageReport, view: ReviewView)
     if (r.suggestedWording)
       lines.push(`  Suggested (established Lens clarification): ${r.suggestedWording}`);
     for (const e of r.evidence.slice(0, 3)) {
-      lines.push(`  Evidence [${e.evidenceId}]: ${e.sourceUrl} "${e.quotation.slice(0, 200)}"`);
+      lines.push(
+        `  Evidence [${e.evidenceId}]: ${e.sourceTitle} (${e.sourceUrl}) "${e.quotation.slice(0, 200)}"`,
+      );
     }
     for (const u of r.uncertainty.slice(0, 2)) lines.push(`  Uncertainty: ${u}`);
   }
   if (view.recommendations.length === 0) lines.push('- None yet.');
+  lines.push(
+    '',
+    'Checklist:',
+    ...view.checklist.map((c) => `- [${c.done ? 'done' : 'pending'}] ${c.item}`),
+  );
   lines.push('', 'Limitations:', ...report.coverage.limitations.map((l) => `- ${l}`));
   return lines;
 }

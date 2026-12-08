@@ -259,8 +259,20 @@ export async function executeWorkspaceAttempt(
       },
     };
   }
+  const checkParent = inputDocument
+    ? await new PgReviewRepository(client).findCheckParent(job.investigationId)
+    : null;
+  const reviewCheckBlocks =
+    checkParent && inputDocument
+      ? inputDocument.scope.segments.map((seg) => ({
+          blockId: seg.blockId,
+          scopeStart: seg.scopeStart,
+          scopeEnd: seg.scopeEnd,
+        }))
+      : undefined;
   return runInvestigationAttempt({
     ...(inputDocument ? { inputDocument } : {}),
+    ...(reviewCheckBlocks ? { reviewCheckBlocks } : {}),
     text: job.inputText,
     requestId: `job-${job.investigationId}-${job.attemptCount}`,
     investigationId: job.investigationId,
@@ -1976,6 +1988,7 @@ export async function queueReviewChecks(input: {
   method: string;
   headers: Headers;
   id: string;
+  rawBody?: string;
 }): Promise<ServiceResponse> {
   const guard = await requireWorkspace(input.method, input.headers);
   if (!guard.ok) return guard.response;
@@ -1987,6 +2000,23 @@ export async function queueReviewChecks(input: {
       'An Idempotency-Key header of 8 to 128 characters [A-Za-z0-9_-:.] is required.',
     );
   }
+  let retryIncomplete = false;
+  if (input.rawBody && input.rawBody.trim().length > 0) {
+    let parsedBody: unknown;
+    try {
+      parsedBody = JSON.parse(input.rawBody);
+    } catch {
+      return fail(400, 'INVALID_JSON', 'Request body must be valid JSON.');
+    }
+    if (
+      parsedBody &&
+      typeof parsedBody === 'object' &&
+      'retryIncomplete' in parsedBody &&
+      typeof (parsedBody as { retryIncomplete?: unknown }).retryIncomplete === 'boolean'
+    ) {
+      retryIncomplete = Boolean((parsedBody as { retryIncomplete: boolean }).retryIncomplete);
+    }
+  }
   const ownerId = guard.principal.userId;
   const job = await ownedReviewJob(guard.client, ownerId, input.id);
   if (!job) return reviewNotFound();
@@ -1995,19 +2025,46 @@ export async function queueReviewChecks(input: {
   const repo = new PgReviewRepository(guard.client);
   const selection = await repo.getSelection(ownerId, input.id);
   const links = await repo.listChecksForOwner(ownerId, input.id);
-  const already = new Set(links.flatMap((l) => l.claimIds));
+  const orderedLinks = [...links].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const activeClaimIds = new Set<string>();
+  const latestLinkByClaim = new Map<string, (typeof orderedLinks)[number]>();
+  for (const l of orderedLinks) {
+    const isActive = l.job?.state === 'QUEUED' || l.job?.state === 'RUNNING';
+    for (const cid of l.claimIds) {
+      if (isActive) activeClaimIds.add(cid);
+      latestLinkByClaim.set(cid, l);
+    }
+  }
+  const already = new Set<string>(activeClaimIds);
+  for (const [cid, l] of latestLinkByClaim) {
+    const st = l.job?.state;
+    const rs = l.reportStatus;
+    const isIncomplete =
+      st === 'FAILED' ||
+      st === 'CANCELLED' ||
+      (!rs && st !== 'QUEUED' && st !== 'RUNNING') ||
+      rs === 'EVALUATION_INCOMPLETE' ||
+      rs === 'PARTIAL_FAILURE' ||
+      rs === 'FAILED';
+    if (!retryIncomplete || !isIncomplete) {
+      already.add(cid);
+    }
+  }
+  const selectedIds = new Set(selection?.claimIds ?? []);
+  const activeSelectedCount = [...selectedIds].filter((id) => activeClaimIds.has(id)).length;
   const plan = planChecks(
     loaded.report.claims,
-    new Set(selection?.claimIds ?? []),
+    selectedIds,
     already,
     loaded.report.limits,
+    loaded.draft.scope.text,
   );
   const workspace = readWorkspaceLimits();
   const jobs = new PgJobRepository(guard.client);
   const queued: string[] = [];
   let stoppedBy: string | null = null;
   for (const [index, claims] of plan.entries()) {
-    const doc = await checkDocument(claims);
+    const doc = await checkDocument(claims, loaded.draft.scope.text);
     if (!doc) {
       stoppedBy = 'CHECK_DOCUMENT_INVALID';
       break;
@@ -2071,10 +2128,13 @@ export async function queueReviewChecks(input: {
       reviewId: input.id,
       queuedChecks: queued,
       checksNotQueued: notQueued,
+      ...(activeSelectedCount > 0 ? { checksAlreadyActive: activeSelectedCount } : {}),
       ...(notQueued > 0 ? { notQueuedReason: stoppedBy } : {}),
       message:
         plan.length === 0
-          ? 'Every selected claim already has a check.'
+          ? activeSelectedCount > 0
+            ? 'Checks for selected claims are already queued or running.'
+            : 'Every selected claim already has a check.'
           : notQueued > 0
             ? `${queued.length} check(s) queued; ${notQueued} not queued (${stoppedBy}). Their claims remain unchecked; queue them later.`
             : `${queued.length} check(s) queued.`,
@@ -2539,12 +2599,24 @@ export async function exportLibraryItem(input: {
     const loaded = await loadVerifiedReport(guard.client, input.id);
     if (loaded.kind !== 'OK')
       return fail(409, 'REPORT_NOT_AVAILABLE', 'No verified report is stored.');
-    markdown = investigationMarkdown(loaded.response, lensForReport(loaded.response).lens, {
-      title: item.title ?? 'Investigation',
-      module: 'Investigation',
-      createdAt: item.createdAt,
-      exportedAt,
-    });
+    const links = await new PgJobRepository(guard.client).listChallengesForOwner(ownerId, input.id);
+    const verifiedChallenges: ChallengeResult[] = [];
+    for (const link of links.slice(0, 12)) {
+      if (!link.outcome) continue;
+      const ch = await loadVerifiedChallenge(guard.client, ownerId, link.childInvestigationId);
+      if (ch.kind === 'OK') verifiedChallenges.push(ch.result);
+    }
+    markdown = investigationMarkdown(
+      loaded.response,
+      lensForReport(loaded.response).lens,
+      {
+        title: item.title ?? 'Investigation',
+        module: 'Investigation',
+        createdAt: item.createdAt,
+        exportedAt,
+      },
+      verifiedChallenges,
+    );
   } else if (item.module === 'COMPARE') {
     const loaded = await loadVerifiedComparison(guard.client, ownerId, input.id);
     if (loaded.kind !== 'OK')

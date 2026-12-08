@@ -35,7 +35,7 @@ import {
 import type { ReviewBlockInput, ReviewTriageOutput } from '@ghostwriter/pipeline';
 import { computeSha256 } from '@ghostwriter/verification';
 import { z } from 'zod';
-import { MAX_INPUT_TEXT_LENGTH } from './api-types';
+import { MAX_INPUT_TEXT_LENGTH, type InvestigationResponse } from './api-types';
 import { lensForReport } from './challenge-service';
 import { IngestionRejectedError, prepareSubmission } from './ingestion-service';
 import {
@@ -44,7 +44,11 @@ import {
   type InvestigationExecutionOptions,
 } from './investigation-service';
 import { loadVerifiedReport } from './report-store';
-import { assessmentsFor, recommendationsFor } from './review-recommendations';
+import {
+  assessmentsFor,
+  recommendationsFor,
+  type CheckedAssessment,
+} from './review-recommendations';
 import type { ReviewClaimView, ReviewView } from './review-format';
 
 export type { ReviewClaimView, ReviewView } from './review-format';
@@ -378,6 +382,39 @@ export function checkWording(claim: ReviewClaim): string {
   return claim.span!.quote.replace(/\s+/g, ' ').trim();
 }
 
+function sentenceAroundDraft(text: string, start: number, end: number): string {
+  const safeStart = Math.max(0, Math.min(start, text.length));
+  const safeEnd = Math.max(safeStart, Math.min(end, text.length));
+  const before = text.slice(0, safeStart);
+  const after = text.slice(safeEnd);
+  const bMatch = /(?:\n\n|[.!?]\s+)[^\n]*$/.exec(before);
+  let sentStart = 0;
+  if (bMatch) {
+    const breakAt = /(?:\n\n|[.!?]\s+)/.exec(bMatch[0])!;
+    sentStart = before.length - bMatch[0].length + breakAt[0].length;
+  }
+  const aMatch = /(?:\n\n|[.!?](?:\s|$))/.exec(after);
+  const sentEnd = aMatch
+    ? safeEnd + aMatch.index + (aMatch[0].startsWith('\n') ? 0 : 1)
+    : text.length;
+  return text.slice(sentStart, sentEnd).replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Formats one check block: uses the claim's exact excerpt, and when it is a dependent fragment
+ * inside a longer sentence of `draftScopeText`, appends the surrounding sentence on the same
+ * paragraph line (`[Draft context: ...]`) so search and extraction never lose the sentence subject.
+ */
+export function checkBlockText(claim: ReviewClaim, draftScopeText?: string): string {
+  const quote = checkWording(claim);
+  if (!draftScopeText || !claim.span) return quote;
+  const sentence = sentenceAroundDraft(draftScopeText, claim.span.scopeStart, claim.span.scopeEnd);
+  if (sentence.length <= quote.length + 12 || !sentence.includes(quote)) return quote;
+  const room = MAX_INPUT_TEXT_LENGTH - quote.length - 20;
+  if (sentence.length > room) return quote;
+  return `${quote} [Draft context: ${sentence}]`;
+}
+
 /**
  * Groups selected, not-yet-checked claims into checks of at most `claimsPerCheck` claims whose
  * joined wording fits the investigation input limit. Order follows the draft.
@@ -387,6 +424,7 @@ export function planChecks(
   selected: Set<string>,
   alreadyChecked: Set<string>,
   limits: ReviewLimits,
+  draftScopeText?: string,
 ): ReviewClaim[][] {
   const pending = claims.filter(
     (c) => selected.has(c.id) && c.selectable && c.span && !alreadyChecked.has(c.id),
@@ -395,7 +433,7 @@ export function planChecks(
   let current: ReviewClaim[] = [];
   let length = 0;
   for (const c of pending) {
-    const w = checkWording(c).length;
+    const w = checkBlockText(c, draftScopeText).length;
     const joined = length + (current.length > 0 ? 2 : 0) + w;
     if (
       current.length >= limits.claimsPerCheck ||
@@ -413,12 +451,15 @@ export function planChecks(
 }
 
 /** The document a check investigates: one paragraph block per claim, mapped back by block id. */
-export async function checkDocument(claims: ReviewClaim[]): Promise<{
+export async function checkDocument(
+  claims: ReviewClaim[],
+  draftScopeText?: string,
+): Promise<{
   document: NormalizedDocument;
   scope: InvestigationScope;
   blockClaims: Record<string, string>;
 } | null> {
-  const text = claims.map(checkWording).join('\n\n');
+  const text = claims.map((c) => checkBlockText(c, draftScopeText)).join('\n\n');
   const document = await textToDocument(text, crypto.randomUUID());
   if (document.blocks.length !== claims.length) return null;
   const scope = buildInvestigationScope(
@@ -458,7 +499,17 @@ export async function buildReviewView(
       assessments: [],
     });
   }
-  for (const link of links) {
+  const orderedLinks = [...links].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const latestRecInputs = new Map<
+    string,
+    {
+      claim: ReviewClaim;
+      assessed: CheckedAssessment[];
+      report: InvestigationResponse;
+      lens: ReturnType<typeof lensForReport>['lens'];
+    }
+  >();
+  for (const link of orderedLinks) {
     const state = link.job?.state;
     let checkState: ReviewCheck['state'];
     let reportStatus: string | undefined;
@@ -469,6 +520,9 @@ export async function buildReviewView(
         const v = byClaim.get(id)!;
         v.status = state === 'QUEUED' ? 'CHECK_QUEUED' : 'CHECK_RUNNING';
         v.checkInvestigationId = link.childInvestigationId;
+        v.assessments = [];
+        delete v.note;
+        latestRecInputs.delete(id);
       }
     } else {
       const loaded = link.reportStatus
@@ -480,7 +534,9 @@ export async function buildReviewView(
           const v = byClaim.get(id)!;
           v.status = 'CHECK_INCOMPLETE';
           v.checkInvestigationId = link.childInvestigationId;
+          v.assessments = [];
           v.note = 'The check did not finish with a verified report.';
+          latestRecInputs.delete(id);
         }
       } else {
         const r = loaded.response;
@@ -499,11 +555,15 @@ export async function buildReviewView(
           if (assessed.length === 0) {
             v.status = 'CHECK_INCOMPLETE';
             v.note = 'The check produced no assessment located in this claim’s wording.';
+            latestRecInputs.delete(id);
           } else {
             v.status = incomplete ? 'CHECK_INCOMPLETE' : 'CHECKED';
-            if (incomplete)
+            if (incomplete) {
               v.note = 'The check was technically incomplete; its assessment may change.';
-            recommendations.push(...recommendationsFor(v.claim, assessed, r, lens, states));
+            } else {
+              delete v.note;
+            }
+            latestRecInputs.set(id, { claim: v.claim, assessed, report: r, lens });
           }
         }
       }
@@ -515,6 +575,11 @@ export async function buildReviewView(
       ...(reportStatus ? { reportStatus: reportStatus.slice(0, 40) } : {}),
       createdAt: link.createdAt,
     });
+  }
+  for (const item of latestRecInputs.values()) {
+    recommendations.push(
+      ...recommendationsFor(item.claim, item.assessed, item.report, item.lens, states),
+    );
   }
   const order: Record<string, number> = {
     CORRECT_CONTRADICTED_ASSERTION: 0,
@@ -543,21 +608,28 @@ export async function buildReviewView(
     unlocated: report.coverage.claimsUnlocated,
   };
   const pendingRecs = recommendations.filter((r) => r.state === 'PENDING').length;
+  const allSelectedCheckedCleanly =
+    counts.selected > 0 &&
+    counts.checked === counts.selected &&
+    counts.checkIncomplete === 0 &&
+    counts.awaitingCheck === 0;
   const checklist = [
     { item: 'Claim selection confirmed and checks queued', done: Boolean(selection?.confirmedAt) },
     {
       item: 'Every selected claim has a finished check',
-      done: counts.selected > 0 && counts.awaitingCheck === 0,
+      done: allSelectedCheckedCleanly,
     },
     {
       item: 'Every recommendation accepted or dismissed',
-      done: recommendations.length > 0 && pendingRecs === 0,
+      done: allSelectedCheckedCleanly && pendingRecs === 0,
     },
     {
       item: 'Contradicted assertions addressed',
-      done: recommendations
-        .filter((r) => r.kind === 'CORRECT_CONTRADICTED_ASSERTION')
-        .every((r) => r.state !== 'PENDING'),
+      done:
+        allSelectedCheckedCleanly &&
+        recommendations
+          .filter((r) => r.kind === 'CORRECT_CONTRADICTED_ASSERTION')
+          .every((r) => r.state !== 'PENDING'),
     },
     {
       item: 'Unchecked content reviewed by the editor (not selected, not listed or not located)',

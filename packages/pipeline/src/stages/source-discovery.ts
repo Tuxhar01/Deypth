@@ -270,7 +270,7 @@ Respond with the exact claimId for each claim.`;
             }
           }
         }
-        const scheduled = scheduleCandidates(pool, maxPerClaim);
+        const scheduled = scheduleCandidates(pool, maxPerClaim, { claimText: claim.claimText });
         const claimCandidates: DiscoveredSourceCandidate[] = scheduled.selected;
         const claimReserve: DiscoveredSourceCandidate[] = scheduled.reserve;
         // Bounded authoritative recovery:

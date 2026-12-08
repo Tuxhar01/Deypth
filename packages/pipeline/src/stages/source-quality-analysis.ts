@@ -142,7 +142,17 @@ export function classifyUrlTrustTier(url: string): {
       trustTier = 'PRIMARY_OFFICIAL';
       domainVerification = 'OFFICIAL_DOMAIN';
       hasEditorialProcess = true;
-    } else if (host === 'edu' || host.endsWith('.edu') || matchesDomain(host, 'nature.com')) {
+    } else if (
+      // Restricted academic second/third-level registries limited to accredited educational & research institutions
+      host === 'edu' ||
+      host.endsWith('.edu') ||
+      host.endsWith('.ac.uk') ||
+      host.endsWith('.edu.au') ||
+      host.endsWith('.ac.jp') ||
+      host.endsWith('.ac.in') ||
+      matchesDomain(host, 'nature.com') ||
+      matchesDomain(host, 'science.org')
+    ) {
       trustTier = 'PEER_REVIEWED_ACADEMIC';
       domainVerification = 'VERIFIED_OUTLET';
       hasEditorialProcess = true;

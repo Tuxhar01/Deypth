@@ -160,6 +160,11 @@ export interface InvestigationRunOptions {
    * throw; errors are swallowed so progress reporting can never fail an investigation.
    */
   onStageEvent?: (record: StageExecutionRecord) => void;
+  /**
+   * For Editorial Review checks: expected submitted blocks so each selected check block keeps a
+   * verbatim span when claim extraction omits a quote or skips a dependent fragment.
+   */
+  reviewCheckBlocks?: Array<{ blockId: string; scopeStart: number; scopeEnd: number }>;
 }
 
 /** Rolling-window slots kept for framing in production. */
@@ -522,12 +527,41 @@ export class InvestigationPipeline {
         this.llmProvider.setPriority('PRELIMINARY');
       }
       const claimStage = new ClaimExtractionStage(this.llmProvider);
-      const { claims } = await recordStage('CLAIM_EXTRACTION', async () =>
+      const { claims: extractedClaims } = await recordStage('CLAIM_EXTRACTION', async () =>
         claimStage.executeStage({
           documentId: document.id,
           rawContent: document.rawContent,
         }),
       );
+      const claims = [...extractedClaims];
+      if (runOptions.reviewCheckBlocks && runOptions.reviewCheckBlocks.length > 0) {
+        const nowIso = new Date().toISOString();
+        for (const blk of runOptions.reviewCheckBlocks) {
+          const covered = claims.some(
+            (c) => c.span && c.span.startOffset < blk.scopeEnd && c.span.endOffset > blk.scopeStart,
+          );
+          if (covered) continue;
+          const rawBlock = document.rawContent.slice(blk.scopeStart, blk.scopeEnd);
+          const leadingWs = rawBlock.length - rawBlock.trimStart().length;
+          const trimmed = rawBlock.trim();
+          if (trimmed.length === 0) continue;
+          const ctxMatch = /^(.+?)\s+\[Draft context:\s+(.+)\]$/.exec(trimmed);
+          const claimText = ctxMatch ? ctxMatch[2]!.trim() : trimmed;
+          claims.push({
+            id: crypto.randomUUID(),
+            documentId: document.id,
+            claimText,
+            span: {
+              startOffset: blk.scopeStart + leadingWs,
+              endOffset: blk.scopeStart + leadingWs + trimmed.length,
+            },
+            factualStatus: 'UNVERIFIABLE',
+            framingStatus: 'UNDETERMINED',
+            origin: 'MODEL_GENERATED',
+            extractedAt: nowIso,
+          });
+        }
+      }
 
       // Deterministic analysis can settle framing without a model call. Only then is the capacity
       // held for framing handed back to comparisons.

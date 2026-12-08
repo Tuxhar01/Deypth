@@ -391,7 +391,7 @@ export function extractStatedQuantities(text: string): StatedQuantity[] {
       const pre = before
         .toLowerCase()
         .match(
-          /([a-z]+)\s+(?:of|was|is|were|at|reached|totalled|totaled)\s*(?:approximately|about|around|roughly|nearly|exactly|some|an estimated|more than|over|under|less than)?\s*$/,
+          /([a-z]+)\s+(?:of|was|is|were|at|stood\s+at|reported\s+at|estimated\s+at|numbered|reached|totalled|totaled)\s*(?:approximately|about|around|roughly|nearly|exactly|some|an estimated|more than|over|under|less than)?\s*$/,
         );
       const w = pre?.[1];
       if (w) {

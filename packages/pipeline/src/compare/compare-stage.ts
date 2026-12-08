@@ -35,6 +35,8 @@ import {
   claimFeatures,
   classifyModality,
   compareScopes,
+  containment,
+  contentTokens,
   jaccard,
   oneSidedDimensions,
   type ClaimFeatures,
@@ -337,11 +339,32 @@ export class CompareStage {
               })
           : [];
         const ambiguous = (c.contextNotes ?? '').startsWith('Ambiguous claim');
-        const wording = span ? span.quote : c.claimText;
+        const rawWording = span ? span.quote : c.claimText;
         const sentence = span
           ? sentenceAround(d.scopeText, span.scopeStart, span.scopeEnd)
           : c.claimText;
-        const features = claimFeatures(wording, { ambiguous, now: now() });
+        const lowConfidenceOcr =
+          regions.some((r) => r.lowConfidenceOcr) ||
+          (!span && d.blocks.some((b) => b.lowConfidenceRanges.length > 0));
+        const claimTokens = new Set(contentTokens(c.claimText));
+        const sentenceTokens = new Set(contentTokens(sentence));
+        const groundedSubclaim =
+          !lowConfidenceOcr &&
+          Boolean(span) &&
+          claimTokens.size > 0 &&
+          containment(claimTokens, sentenceTokens) >= 0.85;
+        // Recover missing sentence subject/metric from narrow sub-spans, or isolate an atomic subclaim
+        // out of a multi-claim sentence span without losing verbatim sentence grounding.
+        const rawFeatures = claimFeatures(rawWording, { ambiguous, now: now() });
+        const wording =
+          groundedSubclaim &&
+          (rawFeatures.entities.length === 0 ||
+            !rawFeatures.scope.METRIC ||
+            rawWording.length > c.claimText.length * 1.35)
+            ? c.claimText
+            : rawWording;
+        const features =
+          wording === rawWording ? rawFeatures : claimFeatures(wording, { ambiguous, now: now() });
         // Modality and attribution are read from the whole sentence ("According to X, …").
         const mod = classifyModality(sentence, { ambiguous, now: now() });
         features.modality = mod.modality;
@@ -349,9 +372,6 @@ export class CompareStage {
         if (mod.attribution) features.attribution = mod.attribution;
         features.scope.ATTRIBUTION =
           mod.attribution ?? (mod.modality === 'ATTRIBUTED' ? 'unnamed source' : null);
-        const lowConfidenceOcr =
-          regions.some((r) => r.lowConfidenceOcr) ||
-          (!span && d.blocks.some((b) => b.lowConfidenceRanges.length > 0));
         const claim: CompareClaim = {
           id: c.id,
           documentId: base.documentId,
@@ -589,6 +609,14 @@ export class CompareStage {
           sources: [],
         }),
       }));
+    for (const entry of lens) {
+      const label = documents.find((d) => d.documentId === entry.documentId)?.label ?? 'A document';
+      for (const comp of entry.lens.computations) {
+        if (comp.method === 'INTERNAL_CONSISTENCY') {
+          notices.push(`${label}: internal numerical inconsistency — ${comp.explanation}`);
+        }
+      }
+    }
 
     // 9. Lineage between documents.
     const lineage = buildCompareLineage(
@@ -1101,9 +1129,34 @@ function buildMatrix(input: {
       }),
     });
   }
+  const strongNonTemporal = new Set<string>();
+  for (const r of relationships) {
+    if (
+      r.type === 'EQUIVALENT' ||
+      r.type === 'COMPATIBLE' ||
+      r.type === 'DIRECT_CONTRADICTION' ||
+      r.type === 'NUMERICAL_INCONSISTENCY' ||
+      r.type === 'QUALIFICATION'
+    ) {
+      strongNonTemporal.add(r.claimIds[0]);
+      strongNonTemporal.add(r.claimIds[1]);
+    }
+  }
+  const seenRelLabels = new Set<string>();
   for (const r of relationships) {
     if (r.type === 'EQUIVALENT' || r.type === 'COMPATIBLE') continue;
     const [a, b] = r.claimIds;
+    // Skip secondary unresolved/temporal cross-pairings when both claims already have a primary match.
+    if (
+      (r.type === 'UNRESOLVED' || r.type === 'TEMPORAL_DIFFERENCE') &&
+      (grouped.has(a) || strongNonTemporal.has(a)) &&
+      (grouped.has(b) || strongNonTemporal.has(b))
+    ) {
+      continue;
+    }
+    const sig = `${r.type}:${a}:${b}`;
+    if (seenRelLabels.has(sig)) continue;
+    seenRelLabels.add(sig);
     rows.push({
       id: r.id,
       label: claimById.get(a)?.text.slice(0, 300) ?? 'Relationship',

@@ -355,37 +355,61 @@ export function compareNumbers(
         reason: 'The two changes are stated in different units or kinds of quantity.',
       };
     }
+    const dirA = a.features.direction ?? (ca.direction !== 'SAME' ? ca.direction : null);
+    const dirB = b.features.direction ?? (cb.direction !== 'SAME' ? cb.direction : null);
+    const oppositeStatedDirection = dirA !== null && dirB !== null && dirA !== dirB;
     const same = ca.startValue === cb.startValue && ca.endValue === cb.endValue;
-    const { status, unstated } = contextStatus(scope, same);
+    const { status, unstated } = contextStatus(scope, same && !oppositeStatedDirection);
+    const operands: NumericalComparison['operands'] = [
+      {
+        claimId: a.id,
+        text: ca.text.slice(0, 200),
+        value: ca.startValue,
+        unit: ca.unit || 'units',
+      },
+      {
+        claimId: a.id,
+        text: ca.text.slice(0, 200),
+        value: ca.endValue,
+        unit: ca.unit || 'units',
+      },
+      {
+        claimId: b.id,
+        text: cb.text.slice(0, 200),
+        value: cb.startValue,
+        unit: cb.unit || 'units',
+      },
+      {
+        claimId: b.id,
+        text: cb.text.slice(0, 200),
+        value: cb.endValue,
+        unit: cb.unit || 'units',
+      },
+    ];
+    if (oppositeStatedDirection) {
+      const internalMismatch =
+        (a.features.direction !== null &&
+          ca.direction !== 'SAME' &&
+          a.features.direction !== ca.direction) ||
+        (b.features.direction !== null &&
+          cb.direction !== 'SAME' &&
+          b.features.direction !== cb.direction);
+      return {
+        status,
+        method: 'DIRECTION',
+        operands,
+        formula: 'stated directional predicate and start/end values compared',
+        result: `One document asserts a ${dirA === 'UP' ? 'rise' : 'fall'}; the other asserts a ${dirB === 'UP' ? 'rise' : 'fall'}.`,
+        assumptions: assumptionsFor(unstated),
+        reason: internalMismatch
+          ? 'The documents assert opposite directions for the change, and at least one document states a direction verb that contradicts its own start and end figures.'
+          : 'The documents assert opposite directions for the change.',
+      };
+    }
     return {
       status,
       method: ca.direction !== cb.direction ? 'DIRECTION' : 'POINT_COMPARISON',
-      operands: [
-        {
-          claimId: a.id,
-          text: ca.text.slice(0, 200),
-          value: ca.startValue,
-          unit: ca.unit || 'units',
-        },
-        {
-          claimId: a.id,
-          text: ca.text.slice(0, 200),
-          value: ca.endValue,
-          unit: ca.unit || 'units',
-        },
-        {
-          claimId: b.id,
-          text: cb.text.slice(0, 200),
-          value: cb.startValue,
-          unit: cb.unit || 'units',
-        },
-        {
-          claimId: b.id,
-          text: cb.text.slice(0, 200),
-          value: cb.endValue,
-          unit: cb.unit || 'units',
-        },
-      ],
+      operands,
       formula: 'start and end values compared as stated',
       result: same ? 'Same start and end values.' : 'The start or end values differ.',
       assumptions: assumptionsFor(unstated),
@@ -397,7 +421,12 @@ export function compareNumbers(
   if (ca || cb || ra || rb) {
     // A change on one side only, against a level or nothing: not comparable here.
     const other = ca || ra ? b : a;
-    if (extractStatedQuantities(other.text).length === 0) return null;
+    if (
+      extractStatedQuantities(other.text).length === 0 ||
+      a.features.assertionKind !== b.features.assertionKind
+    ) {
+      return null;
+    }
   }
 
   // Stated figures, through the shared claim-versus-evidence policy.
@@ -621,12 +650,71 @@ function classifyPairInner(a: RelatableClaim, b: RelatableClaim): PairClassifica
     });
   }
 
+  // Explicit opposing change directions override same-figure compatibility when both state factual changes on compatible scope.
+  if (fa.direction && fb.direction && fa.direction !== fb.direction && fa.negated === fb.negated) {
+    if (factual && anchored && oneSided.length === 0) {
+      return {
+        type: 'DIRECT_CONTRADICTION',
+        derivation: numerical ? 'DETERMINISTIC_NUMERICAL' : 'DETERMINISTIC_LEXICAL',
+        epistemic: numerical ? 'COMPUTED' : 'OBSERVED',
+        explanation:
+          numerical?.method === 'DIRECTION'
+            ? numerical.reason
+            : `One document states an increase and the other a decrease of the same ${scope.METRIC === 'MATCH' ? 'metric' : 'subject'}.`,
+        uncertainty: [
+          ...scopeNotes,
+          {
+            code: 'NOT_EXTERNALLY_VERIFIED',
+            message: 'Which document is correct is not established by the comparison.',
+          },
+        ],
+        scopeComparison: scope,
+        ...(numerical ? { numerical } : {}),
+        needsAdjudication: false,
+      };
+    }
+    return unresolved(
+      scope,
+      'The claims state opposite directions, but matching scope is not established.',
+      scopeNotes,
+      false,
+      numerical ?? undefined,
+    );
+  }
+
   // 3. Numbers.
   if (numerical) {
     if (
       numerical.status === 'ESTABLISHED_COMPATIBLE' ||
       numerical.status === 'CONDITIONALLY_COMPATIBLE'
     ) {
+      if (fa.negated !== fb.negated) {
+        if (factual && anchored && oneSided.length === 0) {
+          return {
+            type: 'DIRECT_CONTRADICTION',
+            derivation: 'DETERMINISTIC_LEXICAL',
+            epistemic: 'OBSERVED',
+            explanation: 'Both claims refer to the same figure, and one of them negates it.',
+            uncertainty: [
+              ...scopeNotes,
+              {
+                code: 'NOT_EXTERNALLY_VERIFIED',
+                message: 'Which document is correct is not established by the comparison.',
+              },
+            ],
+            scopeComparison: scope,
+            numerical,
+            needsAdjudication: false,
+          };
+        }
+        return unresolved(
+          scope,
+          'One claim negates the stated figure, but matching factual scope is not established.',
+          scopeNotes,
+          false,
+          numerical,
+        );
+      }
       if (oneSided.length > 0 || !anchored) {
         return unresolved(
           scope,

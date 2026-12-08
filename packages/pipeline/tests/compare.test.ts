@@ -719,4 +719,60 @@ describe('Compare: semantic adjudication is qualification-gated', () => {
     expect(findings).not.toMatch(/\b(bias|biased|propaganda|deceptive|manipulat\w*|intent)\b/i);
     expect(r.narrative.every((n) => n.kind !== ('BIAS' as never))).toBe(true);
   });
+
+  it('Phase 11.5: detects opposing directional assertions even when start/end figures match or one side omits numbers', async () => {
+    const withFigures = classify(
+      "India's population increased from 1.21 billion in 2011 to 1.4 billion in 2023.",
+      "India's population decreased from 1.21 billion in 2011 to 1.4 billion in 2023.",
+    );
+    expect(withFigures.type).toBe('DIRECT_CONTRADICTION');
+    expect(withFigures.numerical?.method).toBe('DIRECTION');
+    expect(withFigures.numerical?.reason).toMatch(/opposite directions/i);
+
+    const mixedNumbers = classify(
+      "India's population increased from 1.21 billion in 2011 to 1.4 billion in 2023.",
+      "India's population decreased between 2011 and 2023.",
+    );
+    expect(mixedNumbers.type).toBe('DIRECT_CONTRADICTION');
+
+    const r = await compare([
+      doc(
+        0,
+        'Doc A',
+        "India's population increased from 1.21 billion in 2011 to 1.4 billion in 2023. India's population stood at 1.4 billion in 2023.",
+      ),
+      doc(
+        1,
+        'Doc B',
+        "India's population decreased from 1.21 billion in 2011 to 1.4 billion in 2023. In 2023, India's population reached 1.4 billion people.",
+      ),
+    ]);
+    expect(rel(r, 'increased', 'decreased')?.type).toBe('DIRECT_CONTRADICTION');
+    expect(rel(r, 'stood at 1.4 billion', '1.4 billion people')?.type).toBe('COMPATIBLE');
+    expect(r.notices.some((n) => /internal numerical inconsistency/i.test(n))).toBe(true);
+    // Secondary point-in-time vs change-over-time rows should not pollute the matrix when both sides matched.
+    const dupStandRows = r.matrix.rows.filter((row) => row.label.includes('stood at 1.4 billion'));
+    expect(dupStandRows).toHaveLength(1);
+    expect(dupStandRows[0]?.kind).toBe('GROUP');
+  });
+
+  it('Phase 11.5: separates point-in-time vs change-over-time assertions and preserves genuine scope differences', () => {
+    const levelVsChangeSameYear = classify(
+      "India's population stood at 1.4 billion in 2023.",
+      "India's population increased from 1.21 billion in 2011 to 1.4 billion in 2023.",
+    );
+    expect(levelVsChangeSameYear.type).toBe('TEMPORAL_DIFFERENCE');
+
+    const unstatedYearVsChange = classify(
+      "India's population stood at 1.4 billion.",
+      "India's population increased from 1.21 billion in 2011 to 1.4 billion in 2023.",
+    );
+    expect(unstatedYearVsChange.type).toBe('UNRESOLVED');
+
+    const periodDiff = classify(
+      'Unemployment in France was 7.2% in 2022.',
+      'Unemployment in France was 7.5% in 2023.',
+    );
+    expect(periodDiff.type).toBe('TEMPORAL_DIFFERENCE');
+  });
 });

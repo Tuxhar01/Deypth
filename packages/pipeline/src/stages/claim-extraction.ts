@@ -77,22 +77,36 @@ ${fenceUntrusted('INPUT_TEXT', input.rawContent)}`;
         : [{ claimText: input.rawContent.trim() }];
 
     const now = new Date().toISOString();
+    const usedRanges: Array<[number, number]> = [];
+    const pickUnused = (
+      matches: Array<{ startOffset: number; endOffset: number }>,
+    ): { startOffset: number; endOffset: number } | undefined => {
+      if (matches.length === 0) return undefined;
+      const unused = matches.find(
+        (m) => !usedRanges.some(([s, e]) => m.startOffset < e && m.endOffset > s),
+      );
+      return unused ?? matches[0];
+    };
+    const locateText = (needle: string): { startOffset: number; endOffset: number } | undefined => {
+      const exactMatches = findAllExactOccurrences(input.rawContent, needle);
+      if (exactMatches.length > 0) return pickUnused(exactMatches);
+      const normMatches = findAllNormalizedOccurrences(input.rawContent, needle);
+      if (normMatches.length > 0) return pickUnused(normMatches);
+      return undefined;
+    };
+
     const claims: AtomicClaim[] = items.map((item) => {
       const claimId = crypto.randomUUID();
       let spanOffset: { startOffset: number; endOffset: number } | undefined;
 
       if (item.quoteInInput && item.quoteInInput.trim().length > 0) {
-        const exactMatches = findAllExactOccurrences(input.rawContent, item.quoteInInput);
-        if (exactMatches.length > 0) {
-          const match = exactMatches[0]!;
-          spanOffset = { startOffset: match.startOffset, endOffset: match.endOffset };
-        } else {
-          const normMatches = findAllNormalizedOccurrences(input.rawContent, item.quoteInInput);
-          if (normMatches.length > 0) {
-            const match = normMatches[0]!;
-            spanOffset = { startOffset: match.startOffset, endOffset: match.endOffset };
-          }
-        }
+        spanOffset = locateText(item.quoteInInput);
+      }
+      if (!spanOffset && item.claimText.trim().length > 0) {
+        spanOffset = locateText(item.claimText.trim());
+      }
+      if (spanOffset) {
+        usedRanges.push([spanOffset.startOffset, spanOffset.endOffset]);
       }
 
       let contextNotes: string | undefined;

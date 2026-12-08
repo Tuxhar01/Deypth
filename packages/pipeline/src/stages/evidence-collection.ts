@@ -20,16 +20,66 @@ export interface EvidenceCollectionRuntimeOptions {
   deadlineEpochMs?: number;
 }
 
+const TRACKING_QUERY_PARAMS = new Set([
+  'utm_source',
+  'utm_medium',
+  'utm_campaign',
+  'utm_term',
+  'utm_content',
+  'utm_id',
+  'fbclid',
+  'gclid',
+  'mc_cid',
+  'mc_eid',
+  'ref_src',
+  'ref_url',
+]);
+
+export function detectUnusableSnapshotReason(body: string): string | null {
+  const trimmed = body.trim();
+  if (trimmed.length === 0) return 'EMPTY_SNAPSHOT';
+  const lower = trimmed.slice(0, 8000).toLowerCase();
+  const looksLikeChallenge =
+    (/just a moment\.\.\./.test(lower) &&
+      /(cloudflare|ray id|site connection is secure|enable javascript)/.test(lower)) ||
+    /attention required!\s*\|\s*cloudflare/.test(lower) ||
+    /enable javascript and cookies to continue/.test(lower) ||
+    /checking your browser before accessing/.test(lower) ||
+    /verify you are (?:a )?(?:human|not a robot)/.test(lower) ||
+    ((/cf-browser-verification|px-captcha|captcha-delivery|hcaptcha|g-recaptcha/.test(lower) ||
+      /access denied.*(?:permission|reference #)/i.test(lower)) &&
+      trimmed.length < 4000);
+  if (looksLikeChallenge) return 'ACCESS_CHALLENGE_PAGE';
+  if (
+    trimmed.length < 500 &&
+    /^(?:\s*(?:403\s+forbidden|404\s+not\s+found|page\s+not\s+found|access\s+denied|error\s+\d{3})\b)/i.test(
+      trimmed,
+    )
+  ) {
+    return 'HTTP_ERROR_PAGE';
+  }
+  return null;
+}
+
 export function normalizeUrl(rawUrl: string): string {
   try {
     const parsed = new URL(rawUrl);
     const protocol = parsed.protocol.toLowerCase();
     const host = parsed.hostname.toLowerCase();
+    // Preserve case-sensitive URL paths, stripping only a trailing slash beyond root.
     let pathname = parsed.pathname;
     if (pathname.length > 1 && pathname.endsWith('/')) {
       pathname = pathname.slice(0, -1);
     }
-    return `${protocol}//${host}${parsed.port ? ':' + parsed.port : ''}${pathname}${parsed.search}`;
+    const params = new URLSearchParams(parsed.search);
+    for (const k of [...params.keys()]) {
+      if (TRACKING_QUERY_PARAMS.has(k.toLowerCase())) {
+        params.delete(k);
+      }
+    }
+    params.sort();
+    const qs = params.toString();
+    return `${protocol}//${host}${parsed.port ? ':' + parsed.port : ''}${pathname}${qs ? '?' + qs : ''}`;
   } catch {
     return rawUrl.trim();
   }
@@ -117,6 +167,19 @@ export class EvidenceCollectionStage implements IEvidenceCollector {
             signal: runtimeOptions?.signal,
             deadlineEpochMs: runtimeOptions?.deadlineEpochMs,
           });
+          const unusable = detectUnusableSnapshotReason(fetched.body);
+          if (unusable) {
+            metrics.fetchesFailed++;
+            errors.push({
+              stage: 'EVIDENCE_COLLECTION',
+              errorCode: 'FETCH_UNUSABLE_SNAPSHOT',
+              errorMessage: `Retrieved page was unusable (${unusable}).`,
+              isRetryable: false,
+              occurredAt: new Date().toISOString(),
+              contextDetails: { url: candUrl, reason: unusable },
+            });
+            return;
+          }
           metrics.fetchesSucceeded++;
           const normCand = normalizeUrl(candUrl);
           const normFetched = normalizeUrl(fetched.url);

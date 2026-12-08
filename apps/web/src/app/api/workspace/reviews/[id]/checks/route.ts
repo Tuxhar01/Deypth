@@ -8,5 +8,6 @@ export const dynamic = 'force-dynamic';
 /** Confirms the selection and queues its checks within the owner's limits (Idempotency-Key). */
 export async function POST(req: NextRequest, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
-  return handle(() => queueReviewChecks({ method: 'POST', headers: req.headers, id }));
+  const rawBody = await req.text().catch(() => '');
+  return handle(() => queueReviewChecks({ method: 'POST', headers: req.headers, id, rawBody }));
 }
