@@ -1678,3 +1678,197 @@ code {
     transition: none !important;
   }
 }
+
+/* ==========================================================================
+   Phase 12B — Signature Hero 3D Backdrop, Scrollytelling & Final Polish
+   ========================================================================== */
+
+.site-header-scrolled {
+  background: var(--bg-surface-glass);
+  box-shadow: var(--shadow-sm);
+}
+
+.mi-webgl-backdrop {
+  position: relative;
+  width: 100%;
+  margin-bottom: 0.5rem;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.mi-step-rail-btn {
+  background: transparent;
+  border: none;
+  padding: 0.15rem 0.35rem;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.mi-step-rail-btn:hover,
+.mi-step-rail-btn[aria-pressed='true'] {
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+
+.titanic-scrolly-box {
+  margin-top: 2rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-medium);
+  border-radius: 12px;
+  padding: 1.5rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.titanic-scrolly-head {
+  margin-bottom: 1rem;
+}
+
+.titanic-scrolly-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
+
+.titanic-stage-btn {
+  border: 1px solid var(--border-medium);
+  background: var(--bg-surface-elevated);
+  color: var(--text-secondary);
+  border-radius: 8px;
+  padding: 0.42rem 0.78rem;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    border-color 0.18s var(--mi-ease),
+    background-color 0.18s var(--mi-ease),
+    color 0.18s var(--mi-ease);
+}
+
+.titanic-stage-btn:hover {
+  border-color: var(--accent-primary);
+  color: var(--text-primary);
+}
+
+.titanic-stage-btn.is-active,
+.titanic-stage-btn[aria-selected='true'] {
+  background: var(--accent-primary-soft);
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+
+.titanic-scrolly-panel {
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 1.1rem 1.2rem;
+}
+
+.titanic-panel-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+}
+
+.titanic-badge {
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 0.18rem 0.55rem;
+  border-radius: 6px;
+  border: 1px solid var(--border-medium);
+}
+
+.titanic-badge-forest {
+  background: var(--status-emerald-bg);
+  border-color: var(--status-emerald-border);
+  color: var(--status-emerald);
+}
+
+.titanic-badge-copper {
+  background: var(--status-amber-bg);
+  border-color: var(--status-amber-border);
+  color: var(--status-amber);
+}
+
+.titanic-badge-neutral {
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+}
+
+.titanic-panel-body {
+  margin: 0 0 0.85rem;
+  color: var(--text-primary);
+  line-height: 1.55;
+}
+
+.titanic-meter-labels {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.trust-cta-band {
+  margin-top: 1.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.15rem 1.3rem;
+  border: 1px solid var(--border-medium);
+  border-radius: 12px;
+  background: var(--bg-surface);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .titanic-stage-btn,
+  .ratio-visual-fill {
+    transition: none !important;
+  }
+}
+
+/* Landing Hero, Scrollytelling & Mobile Header Contrast/Fit Fixes */
+.hero-title,
+.story-step-heading,
+.stage-illustration-surface h3,
+.illustration-title {
+  background: none !important;
+  -webkit-background-clip: border-box !important;
+  -webkit-text-fill-color: var(--text-primary) !important;
+  color: var(--text-primary) !important;
+}
+
+.mi-illustrative {
+  background: var(--accent-secondary-soft) !important;
+  color: var(--accent-secondary) !important;
+  border: 1px solid var(--status-amber-border) !important;
+}
+
+@media (max-width: 720px) {
+  .site-header .header-inner {
+    flex-wrap: nowrap;
+    gap: 0.4rem;
+    padding: 0.55rem 0.75rem;
+  }
+  .site-header .header-brand .deypth-wordmark {
+    display: none;
+  }
+  .site-header .header-actions {
+    gap: 0.35rem;
+  }
+  .site-header .btn-header-cta {
+    padding: 0.34rem 0.62rem;
+    font-size: 0.8rem;
+  }
+}

@@ -14,6 +14,54 @@ export interface StoryStep {
   snippetCode: string;
 }
 
+const TITANIC_DEMO_STAGES = [
+  {
+    id: 'statement',
+    label: '1. Submitted statement',
+    title: 'Original lifeboat claim',
+    body: '“The Titanic was equipped with 20 lifeboats, exceeding the British Board of Trade safety regulations at the time of its 1912 maiden voyage.”',
+    badge: 'Statement under review',
+    tone: 'neutral',
+    fillPct: 0,
+  },
+  {
+    id: 'claims',
+    label: '2. Factual claims',
+    title: 'Both atomic claims are factually accurate',
+    body: 'RMS Titanic carried 20 lifeboats, and 1894 British Board of Trade tonnage rules required only 16 for vessels over 10,000 tons. Factual accuracy does not establish contextual completeness.',
+    badge: 'Factually Accurate',
+    tone: 'forest',
+    fillPct: 100,
+  },
+  {
+    id: 'evidence',
+    label: '3. Verified passages',
+    title: 'Snapshot passages establish capacity & occupancy',
+    body: 'Inquiry records document 1,178 total lifeboat places alongside approximately 2,240 people aboard. Quotation verification confirms exact wording in captured snapshots, not universal semantic truth.',
+    badge: 'Exact Quotation Match',
+    tone: 'forest',
+    fillPct: 52.6,
+  },
+  {
+    id: 'denominator',
+    label: '4. Missing denominator',
+    title: 'Occupancy denominator omitted from the statement',
+    body: 'Citing compliance with outdated tonnage thresholds omits that total aboard (~2,240) far exceeded available boat capacity (1,178 places).',
+    badge: 'Missing Denominator',
+    tone: 'copper',
+    fillPct: 52.6,
+  },
+  {
+    id: 'coverage',
+    label: '5. Capacity coverage',
+    title: '1,178 / ~2,240 ≈ 52.6% coverage',
+    body: 'Deterministic arithmetic over retrieved figures yields approximately 52.6% capacity coverage — leaving nearly half of those aboard without a lifeboat seat despite regulatory compliance.',
+    badge: 'Misleading Omission',
+    tone: 'copper',
+    fillPct: 52.6,
+  },
+] as const;
+
 export const STORY_STEPS: StoryStep[] = [
   {
     stepNumber: '01',
@@ -107,6 +155,7 @@ export const STORY_STEPS: StoryStep[] = [
 
 export function ScrollStorytelling() {
   const [activeStepIndex, setActiveStepIndex] = useState(0);
+  const [titanicStage, setTitanicStage] = useState(4);
   const stepRefs = useRef<(HTMLDivElement | null)[]>([]);
   const isTabClickScrollingRef = useRef(false);
 
@@ -393,6 +442,64 @@ export function ScrollStorytelling() {
             </div>
           </div>
         </aside>
+      </div>
+
+      <div className="titanic-scrolly-box" role="region" aria-labelledby="titanic-scrolly-heading">
+        <div className="titanic-scrolly-head">
+          <p className="mi-eyebrow">Curated Offline Fixture · Missing Context</p>
+          <h3 id="titanic-scrolly-heading" className="mi-h2 mi-h2-sm">
+            Factual accuracy vs. misleading omission
+          </h3>
+          <p className="mi-muted">
+            Step through the bundled Titanic lifeboat fixture to see how accurate atomic claims can
+            still omit a material denominator.
+          </p>
+        </div>
+
+        <div className="titanic-scrolly-tabs" role="tablist" aria-label="Titanic fixture stages">
+          {TITANIC_DEMO_STAGES.map((st, idx) => (
+            <button
+              key={st.id}
+              type="button"
+              role="tab"
+              aria-selected={titanicStage === idx}
+              className={`titanic-stage-btn${titanicStage === idx ? ' is-active' : ''}`}
+              onClick={() => setTitanicStage(idx)}
+            >
+              {st.label}
+            </button>
+          ))}
+        </div>
+
+        {(() => {
+          const cur = TITANIC_DEMO_STAGES[titanicStage] ?? TITANIC_DEMO_STAGES[4];
+          return (
+            <div className="titanic-scrolly-panel">
+              <div className="titanic-panel-top">
+                <strong>{cur.title}</strong>
+                <span className={`titanic-badge titanic-badge-${cur.tone}`}>{cur.badge}</span>
+              </div>
+              <p className="titanic-panel-body">{cur.body}</p>
+              <div className="titanic-capacity-meter" aria-label="Lifeboat capacity coverage">
+                <div className="titanic-meter-labels">
+                  <span>1,178 lifeboat places</span>
+                  <span>~2,240 people aboard (~52.6% coverage)</span>
+                </div>
+                <div className="ratio-visual-track">
+                  <div
+                    className="ratio-visual-fill"
+                    style={{
+                      width: `${cur.fillPct}%`,
+                      background:
+                        cur.tone === 'copper' ? 'var(--accent-secondary)' : 'var(--accent-primary)',
+                      transition: 'width 0.22s var(--mi-ease)',
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </div>
     </section>
   );

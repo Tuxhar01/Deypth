@@ -539,9 +539,10 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
 
     expect(html).toContain('Truth is rarely the whole story.');
     expect(html).toContain(
-      'Investigate claims. Uncover missing context. Compare narratives. Review before you publish.',
+      'Investigate claims, uncover missing context, and trace conclusions back to their evidence.',
     );
-    expect(html).toContain('Open Workspace');
+    expect(html).toContain('Start investigating');
+    expect(html).toContain('Explore a demo');
     expect(html).toContain('Evidence &amp; Narrative Intelligence.');
     expect(html).toContain('mi-stage');
     expect(html).toContain('Illustrative sequence');

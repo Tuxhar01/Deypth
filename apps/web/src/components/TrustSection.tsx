@@ -32,6 +32,23 @@ export function TrustSection() {
         AI processing is not confidential: submitted text is sent to the configured AI and search
         providers.
       </p>
+      <div className="trust-cta-band">
+        <div>
+          <strong>Ready to trace a claim?</strong>
+          <p className="mi-muted" style={{ margin: '0.2rem 0 0' }}>
+            Verify statements verbatim against preserved public snapshots or organize dossiers in
+            your private workspace.
+          </p>
+        </div>
+        <div className="hero-actions" style={{ margin: 0 }}>
+          <a href="/workspace" className="btn btn-primary">
+            Start investigating
+          </a>
+          <a href="/#workspace" className="btn btn-secondary">
+            Try public demo
+          </a>
+        </div>
+      </div>
     </section>
   );
 }

@@ -18,6 +18,7 @@
     "@ghostwriter/pipeline": "workspace:*",
     "@ghostwriter/providers": "workspace:*",
     "@ghostwriter/verification": "workspace:*",
+    "@react-three/fiber": "^9.8.2",
     "@tesseract.js-data/eng": "1.0.0",
     "@xyflow/react": "13.0.3",
     "better-auth": "1.7.29",
@@ -27,6 +28,7 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "tesseract.js": "7.0.0",
+    "three": "^0.187.0",
     "zod": "^3.24.2"
   },
   "devDependencies": {
@@ -34,6 +36,7 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
+    "@types/three": "^0.187.0",
     "typescript": "^5.7.3",
     "vitest": "^3.0.7"
   }

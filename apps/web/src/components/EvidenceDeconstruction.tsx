@@ -1,6 +1,28 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
+
+const EvidenceScene3D = React.lazy(() => import('./EvidenceScene3D'));
+
+function detectWebGL(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const canvas = document.createElement('canvas');
+    return Boolean(canvas.getContext('webgl2') || canvas.getContext('webgl'));
+  } catch {
+    return false;
+  }
+}
+
+class SceneBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean }> {
+  state = { hasError: false };
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  render() {
+    return this.state.hasError ? null : this.props.children;
+  }
+}
 
 /**
  * Signature hero: an illustrative Evidence Deconstruction sequence built from the bundled Webb
@@ -45,6 +67,8 @@ export function EvidenceDeconstruction() {
   const [step, setStep] = useState(DECONSTRUCTION_STEPS.length - 1);
   const [animated, setAnimated] = useState(false);
   const [visible, setVisible] = useState(true);
+  const [webglReady, setWebglReady] = useState(false);
+  const [isDark, setIsDark] = useState(false);
 
   // Reduced motion keeps the final, static composition. Otherwise the sequence starts at step 0.
   useEffect(() => {
@@ -52,10 +76,19 @@ export function EvidenceDeconstruction() {
     const apply = () => {
       setAnimated(!mq.matches);
       setStep(mq.matches ? DECONSTRUCTION_STEPS.length - 1 : 0);
+      setWebglReady(!mq.matches && detectWebGL());
     };
     apply();
     mq.addEventListener('change', apply);
-    return () => mq.removeEventListener('change', apply);
+    const updateTheme = () =>
+      setIsDark(document.documentElement.getAttribute('data-theme') === 'dark');
+    updateTheme();
+    const obs = new MutationObserver(updateTheme);
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => {
+      mq.removeEventListener('change', apply);
+      obs.disconnect();
+    };
   }, []);
 
   // Pause offscreen.
@@ -124,6 +157,15 @@ export function EvidenceDeconstruction() {
     >
       <div className="mi-atmos" aria-hidden="true" />
       <div className="mi-grid-plane" aria-hidden="true" />
+      {webglReady && animated && (
+        <div className="mi-webgl-backdrop" aria-hidden="true">
+          <SceneBoundary>
+            <Suspense fallback={null}>
+              <EvidenceScene3D step={s} isDark={isDark} paused={!visible} />
+            </Suspense>
+          </SceneBoundary>
+        </div>
+      )}
       <div className="mi-scene" aria-hidden="true">
         <div className={`mi-doc mi-doc-statement${s >= 1 ? ' is-split' : ''}`}>
           <span className="mi-doc-kicker">Statement</span>
@@ -191,10 +233,17 @@ export function EvidenceDeconstruction() {
           <strong>{DECONSTRUCTION_STEPS[s]}</strong>
         </span>
       </figcaption>
-      <ol className="mi-step-rail" aria-hidden="true">
+      <ol className="mi-step-rail" aria-label="Evidence deconstruction steps">
         {DECONSTRUCTION_STEPS.map((label, i) => (
           <li key={label} className={i <= s ? 'is-on' : undefined}>
-            {label}
+            <button
+              type="button"
+              className="mi-step-rail-btn"
+              aria-pressed={s === i}
+              onClick={() => setStep(i)}
+            >
+              {label}
+            </button>
           </li>
         ))}
       </ol>

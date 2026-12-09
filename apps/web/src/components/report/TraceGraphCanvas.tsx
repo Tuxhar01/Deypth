@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Background,
   Controls,
   MarkerType,
+  Position,
   ReactFlow,
   type Edge,
   type Node,
@@ -12,6 +13,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import type { TraceGraph, TraceNodeType } from '@ghostwriter/core';
+import { computeAdaptiveTraceLayout } from './trace-layout';
 
 /**
  * React Flow rendering of a Trace graph. Loaded lazily (only when the Trace tab opens) so the
@@ -19,21 +21,6 @@ import type { TraceGraph, TraceNodeType } from '@ghostwriter/core';
  * type, ordered as the evidence path reads (document, claims, passages, snapshots, sources),
  * with analysis nodes to the side.
  */
-
-const COLUMN: Record<TraceNodeType, number> = {
-  DOCUMENT: 0,
-  DOCUMENT_REGION: 0,
-  COMPUTATION: 0,
-  CLAIM: 1,
-  LENS_FINDING: 1,
-  CHALLENGE: 1,
-  PASSAGE: 2,
-  SNAPSHOT: 3,
-  SOURCE: 4,
-  ALIGNED_GROUP: 2,
-  NARRATIVE_OBSERVATION: 2,
-  LINKED_INVESTIGATION: 3,
-};
 
 const EDGE_COLOR: Record<string, string> = {
   SUPPORTS: 'var(--status-emerald)',
@@ -82,28 +69,60 @@ export default function TraceGraphCanvas({
   onSelectNode,
   onSelectEdge,
 }: Props) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const rfRef = useRef<ReactFlowInstance | null>(null);
+  const [canvasWidth, setCanvasWidth] = useState(640);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const update = () => {
+      const w = el.getBoundingClientRect().width;
+      if (w > 0) setCanvasWidth(Math.round(w));
+    };
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const visibleNodes = useMemo(
+    () => graph.nodes.filter((n) => visibleNodeIds.has(n.id)),
+    [graph.nodes, visibleNodeIds],
+  );
+
+  const visibleRawEdges = useMemo(
+    () =>
+      graph.edges.filter(
+        (e) => visibleEdgeIds.has(e.id) && visibleNodeIds.has(e.from) && visibleNodeIds.has(e.to),
+      ),
+    [graph.edges, visibleEdgeIds, visibleNodeIds],
+  );
+
+  const layout = useMemo(
+    () => computeAdaptiveTraceLayout(visibleNodes, visibleRawEdges, canvasWidth),
+    [visibleNodes, visibleRawEdges, canvasWidth],
+  );
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      void rfRef.current?.fitView({ padding: 0.22, maxZoom: 0.96 });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [layout.orientation, canvasWidth, visibleNodes.length]);
 
   const nodes: Node[] = useMemo(() => {
-    const visible = graph.nodes.filter((n) => visibleNodeIds.has(n.id));
-    const colCounts = new Map<number, number>();
-    for (const n of visible) {
-      const col = COLUMN[n.type];
-      colCounts.set(col, (colCounts.get(col) ?? 0) + 1);
-    }
-    const maxColCount = Math.max(1, ...colCounts.values());
-    const rows = new Map<number, number>();
-    return visible.map((n) => {
-      const col = COLUMN[n.type];
-      const row = rows.get(col) ?? 0;
-      rows.set(col, row + 1);
-      const count = colCounts.get(col) ?? 1;
-      const yOffset = ((maxColCount - count) * 124) / 2;
+    const isVert = layout.orientation === 'vertical';
+    return visibleNodes.map((n) => {
+      const pos = layout.positions.get(n.id) ?? { x: 0, y: 0 };
       const dim = highlighted.size > 0 && !highlighted.has(n.id);
       const typeLabel = n.type.replace(/_/g, ' ');
       return {
         id: n.id,
-        position: { x: col * 265, y: row * 124 + yOffset },
+        position: { x: pos.x, y: pos.y },
+        sourcePosition: isVert ? Position.Bottom : Position.Right,
+        targetPosition: isVert ? Position.Top : Position.Left,
         data: {
           label: (
             <div style={{ textAlign: 'left', lineHeight: 1.35 }}>
@@ -141,45 +160,41 @@ export default function TraceGraphCanvas({
         },
       };
     });
-  }, [graph, visibleNodeIds, highlighted, selectedId]);
+  }, [visibleNodes, layout, highlighted, selectedId]);
 
   const edges: Edge[] = useMemo(
     () =>
-      graph.edges
-        .filter(
-          (e) => visibleEdgeIds.has(e.id) && visibleNodeIds.has(e.from) && visibleNodeIds.has(e.to),
-        )
-        .map((e) => {
-          const dim = highlighted.size > 0 && !(highlighted.has(e.from) && highlighted.has(e.to));
-          return {
-            id: e.id,
-            source: e.from,
-            target: e.to,
-            label: e.type.replace(/_/g, ' ').toLowerCase(),
-            markerEnd: { type: MarkerType.ArrowClosed },
-            style: {
-              stroke: EDGE_COLOR[e.type] ?? 'var(--text-muted)',
-              strokeDasharray:
-                e.verification === 'SIGNAL_ONLY'
-                  ? '2 4'
-                  : e.epistemic === 'MODEL_INFERRED'
-                    ? '6 4'
-                    : undefined,
-              opacity: dim ? 0.15 : 1,
-            },
-            labelStyle: { fontSize: 9, fill: 'var(--text-secondary)' },
-          };
-        }),
-    [graph, visibleEdgeIds, visibleNodeIds, highlighted],
+      visibleRawEdges.map((e) => {
+        const dim = highlighted.size > 0 && !(highlighted.has(e.from) && highlighted.has(e.to));
+        return {
+          id: e.id,
+          source: e.from,
+          target: e.to,
+          label: e.type.replace(/_/g, ' ').toLowerCase(),
+          markerEnd: { type: MarkerType.ArrowClosed },
+          style: {
+            stroke: EDGE_COLOR[e.type] ?? 'var(--text-muted)',
+            strokeDasharray:
+              e.verification === 'SIGNAL_ONLY'
+                ? '2 4'
+                : e.epistemic === 'MODEL_INFERRED'
+                  ? '6 4'
+                  : undefined,
+            opacity: dim ? 0.15 : 1,
+          },
+          labelStyle: { fontSize: 9, fill: 'var(--text-secondary)' },
+        };
+      }),
+    [visibleRawEdges, highlighted],
   );
 
   return (
-    <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+    <div ref={containerRef} style={{ position: 'relative', width: '100%', height: '100%' }}>
       <button
         type="button"
         className="btn btn-secondary btn-sm"
         style={{ position: 'absolute', top: 10, right: 10, zIndex: 5 }}
-        onClick={() => void rfRef.current?.fitView({ padding: 0.25, maxZoom: 0.95 })}
+        onClick={() => void rfRef.current?.fitView({ padding: 0.22, maxZoom: 0.96 })}
       >
         Fit view
       </button>
@@ -190,7 +205,7 @@ export default function TraceGraphCanvas({
           rfRef.current = instance;
         }}
         fitView
-        fitViewOptions={{ padding: 0.25, maxZoom: 0.95, minZoom: 0.4 }}
+        fitViewOptions={{ padding: 0.22, maxZoom: 0.96, minZoom: 0.35 }}
         nodesDraggable={false}
         nodesConnectable={false}
         elementsSelectable

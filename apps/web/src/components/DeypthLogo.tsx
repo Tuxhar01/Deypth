@@ -27,16 +27,38 @@ export function DeypthLogo({
     <div className={`deypth-brand-lockup ${currentSize.className} ${className}`.trim()}>
       {variant !== 'wordmark' && (
         <span className="deypth-symbol-wrap" aria-hidden="true">
-          {/* Using the approved folded ribbon D symbol with transparent background */}
-          <img
-            src="/brand/deypth-symbol-tight.png"
-            alt="Deypth symbol"
+          {/* Forest-green folded-ribbon D monogram; original raster asset preserved at /brand/deypth-symbol-tight.png */}
+          <svg
+            viewBox="0 0 36 36"
             width={currentSize.dimension}
             height={currentSize.dimension}
             className="deypth-symbol-img"
-            loading="eager"
-            decoding="async"
-          />
+            fill="none"
+            role="presentation"
+          >
+            <path
+              d="M7 5.5h10.5c7.456 0 13.5 5.596 13.5 12.5S24.956 30.5 17.5 30.5H7V5.5Z"
+              fill="var(--accent-primary)"
+              fillOpacity="0.14"
+              stroke="var(--accent-primary)"
+              strokeWidth="2.4"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M12.5 10.5h4.8c4.418 0 8 3.358 8 7.5s-3.582 7.5-8 7.5h-4.8"
+              stroke="var(--accent-primary)"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M7 18h10.5l5.4-5.4"
+              stroke="var(--accent-secondary)"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
         </span>
       )}
 

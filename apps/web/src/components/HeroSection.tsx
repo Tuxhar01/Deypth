@@ -33,24 +33,23 @@ export function HeroSection() {
         </h1>
 
         <p className="hero-subtitle">
-          Investigate claims. Uncover missing context. Compare narratives. Review before you
-          publish.
+          Investigate claims, uncover missing context, and trace conclusions back to their evidence.
         </p>
 
         <div className="hero-actions">
           <a href="/workspace" className="btn btn-hero-primary">
-            <span>Open Workspace</span>
+            <span>Start investigating</span>
             <span className="btn-icon" aria-hidden="true">
               →
             </span>
           </a>
           <button
             type="button"
-            onClick={() => handleScrollTo('workspace', true)}
+            onClick={() => handleScrollTo('storytelling')}
             className="btn btn-hero-secondary"
-            aria-label="Scroll to the investigation form and begin investigating a claim"
+            aria-label="Scroll to the interactive Titanic demonstration"
           >
-            <span>Investigate a Claim</span>
+            <span>Explore a demo</span>
           </button>
         </div>
         <a href="/?demo=d0000001-0000-4000-8000-000000000001#workspace" className="mi-cta-link">

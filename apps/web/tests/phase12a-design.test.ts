@@ -14,6 +14,8 @@ import { SiteHeader } from '../src/components/SiteHeader';
 import { ThemeToggle, resolveTheme } from '../src/components/ThemeToggle';
 import { LensPanel } from '../src/components/report/LensPanel';
 import { IngestionPanel } from '../src/components/IngestionPanel';
+import { ScrollStorytelling } from '../src/components/ScrollStorytelling';
+import { computeAdaptiveTraceLayout } from '../src/components/report/trace-layout';
 import { humanizePipelineStage } from '../src/lib/status-labels';
 
 describe('Phase 12A — Design System, Theme Tokens & Unified Product UI', () => {
@@ -61,7 +63,11 @@ describe('Phase 12A — Design System, Theme Tokens & Unified Product UI', () =>
     const html = renderToString(React.createElement(DeypthLogo, { showTagline: true }));
     expect(html).toContain('deypth-brand-lockup');
     expect(html).toContain('deypth-symbol-img');
-    expect(html).toContain('/brand/deypth-symbol-tight.png');
+    expect(html).toContain('<svg');
+    expect(html).toContain('var(--accent-primary)');
+    expect(fs.existsSync(path.resolve(__dirname, '../public/brand/deypth-symbol-tight.png'))).toBe(
+      true,
+    );
     expect(html).toContain('Beyond what is said.');
   });
 
@@ -185,5 +191,167 @@ describe('Phase 12A — Design System, Theme Tokens & Unified Product UI', () =>
     expect(composerHtml).toContain('Look beyond the claim.');
     expect(composerHtml).toContain('Check the facts.');
     expect(composerHtml).toContain('Investigate');
+  });
+
+  it('Phase 12B: adapts Trace layout for narrow vs wide canvases, handles cycles safely, and renders SVG brand + Titanic scrollytelling', () => {
+    const logoHtml = renderToString(React.createElement(DeypthLogo, { showTagline: true }));
+    expect(logoHtml).toContain('<svg');
+    expect(logoHtml).toContain('var(--accent-primary)');
+    expect(logoHtml).toContain('Beyond what is said.');
+
+    const storyHtml = renderToString(React.createElement(ScrollStorytelling));
+    expect(storyHtml).toContain('Factual accuracy vs. misleading omission');
+    expect(storyHtml).toContain('1,178 lifeboat places');
+    expect(storyHtml).toContain('52.6% coverage');
+
+    const fiveNodes = [
+      {
+        id: 'doc',
+        type: 'DOCUMENT' as const,
+        refId: 'doc',
+        label: 'Doc',
+        epistemic: 'DOCUMENT_ASSERTED' as const,
+        attributes: {},
+      },
+      {
+        id: 'c1',
+        type: 'CLAIM' as const,
+        refId: 'c1',
+        label: 'Claim',
+        epistemic: 'DOCUMENT_ASSERTED' as const,
+        attributes: {},
+      },
+      {
+        id: 'p1',
+        type: 'PASSAGE' as const,
+        refId: 'p1',
+        label: 'Passage',
+        epistemic: 'OBSERVED' as const,
+        attributes: {},
+      },
+      {
+        id: 's1',
+        type: 'SNAPSHOT' as const,
+        refId: 's1',
+        label: 'Snapshot',
+        epistemic: 'OBSERVED' as const,
+        attributes: {},
+      },
+      {
+        id: 'src1',
+        type: 'SOURCE' as const,
+        refId: 'src1',
+        label: 'Source',
+        epistemic: 'OBSERVED' as const,
+        attributes: {},
+      },
+    ];
+    const fiveEdges = [
+      {
+        id: 'e1',
+        type: 'EXTRACTED_FROM' as const,
+        from: 'doc',
+        to: 'c1',
+        epistemic: 'OBSERVED' as const,
+        derivation: '',
+        evidenceRefs: [],
+        verification: 'STRUCTURAL' as const,
+      },
+      {
+        id: 'e2',
+        type: 'SUPPORTS' as const,
+        from: 'c1',
+        to: 'p1',
+        epistemic: 'OBSERVED' as const,
+        derivation: '',
+        evidenceRefs: [],
+        verification: 'VERIFIED_CONTAINMENT' as const,
+      },
+      {
+        id: 'e3',
+        type: 'CONTAINS' as const,
+        from: 'p1',
+        to: 's1',
+        epistemic: 'OBSERVED' as const,
+        derivation: '',
+        evidenceRefs: [],
+        verification: 'STRUCTURAL' as const,
+      },
+      {
+        id: 'e4',
+        type: 'DERIVED_FROM' as const,
+        from: 's1',
+        to: 'src1',
+        epistemic: 'OBSERVED' as const,
+        derivation: '',
+        evidenceRefs: [],
+        verification: 'STRUCTURAL' as const,
+      },
+    ];
+
+    const narrow = computeAdaptiveTraceLayout(fiveNodes, fiveEdges, 560);
+    expect(narrow.orientation).toBe('vertical');
+    expect(narrow.positions.get('doc')!.y).toBeLessThan(narrow.positions.get('src1')!.y);
+
+    const wide = computeAdaptiveTraceLayout(fiveNodes, fiveEdges, 1280);
+    expect(wide.orientation).toBe('horizontal');
+    expect(wide.positions.get('doc')!.x).toBeLessThan(wide.positions.get('src1')!.x);
+
+    // Larger branching + cyclic fixture: verify unique non-overlapping coordinates
+    const branchNodes = [
+      ...fiveNodes,
+      {
+        id: 'c2',
+        type: 'CLAIM' as const,
+        refId: 'c2',
+        label: 'Claim 2',
+        epistemic: 'DOCUMENT_ASSERTED' as const,
+        attributes: {},
+      },
+      {
+        id: 'f1',
+        type: 'LENS_FINDING' as const,
+        refId: 'f1',
+        label: 'Finding',
+        epistemic: 'OBSERVED' as const,
+        attributes: {},
+      },
+    ];
+    const branchEdges = [
+      ...fiveEdges,
+      {
+        id: 'e5',
+        type: 'EXTRACTED_FROM' as const,
+        from: 'doc',
+        to: 'c2',
+        epistemic: 'OBSERVED' as const,
+        derivation: '',
+        evidenceRefs: [],
+        verification: 'STRUCTURAL' as const,
+      },
+      {
+        id: 'e6',
+        type: 'QUALIFIES' as const,
+        from: 'f1',
+        to: 'c1',
+        epistemic: 'OBSERVED' as const,
+        derivation: '',
+        evidenceRefs: [],
+        verification: 'STRUCTURAL' as const,
+      },
+      {
+        id: 'e-cycle',
+        type: 'QUALIFIES' as const,
+        from: 'c1',
+        to: 'f1',
+        epistemic: 'OBSERVED' as const,
+        derivation: '',
+        evidenceRefs: [],
+        verification: 'STRUCTURAL' as const,
+      },
+    ];
+    const branchLayout = computeAdaptiveTraceLayout(branchNodes, branchEdges, 620);
+    const coords = [...branchLayout.positions.values()].map((p) => `${p.x},${p.y}`);
+    expect(new Set(coords).size).toBe(branchNodes.length);
   });
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { DeypthLogo } from './DeypthLogo';
 import { ThemeToggle } from './ThemeToggle';
 
@@ -22,6 +22,14 @@ export function scrollToSection(id: string) {
 
 export function SiteHeader() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 12);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   const go = (id: string) => {
     setMobileMenuOpen(false);
@@ -29,7 +37,7 @@ export function SiteHeader() {
   };
 
   return (
-    <header className="site-header" role="banner">
+    <header className={`site-header${scrolled ? ' site-header-scrolled' : ''}`} role="banner">
       <div className="header-inner">
         <div className="header-brand">
           <a href="/" className="brand-link" aria-label="Deypth home">
