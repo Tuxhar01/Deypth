@@ -166,11 +166,12 @@ export default function TraceGraphCanvas({
     () =>
       visibleRawEdges.map((e) => {
         const dim = highlighted.size > 0 && !(highlighted.has(e.from) && highlighted.has(e.to));
+        const showLabel = visibleRawEdges.length <= 10 || (highlighted.size > 0 && !dim);
         return {
           id: e.id,
           source: e.from,
           target: e.to,
-          label: e.type.replace(/_/g, ' ').toLowerCase(),
+          ...(showLabel ? { label: e.type.replace(/_/g, ' ').toLowerCase() } : {}),
           markerEnd: { type: MarkerType.ArrowClosed },
           style: {
             stroke: EDGE_COLOR[e.type] ?? 'var(--text-muted)',

@@ -53,7 +53,16 @@ interface Loaded {
 const ACTIVE = new Set(['QUEUED', 'RUNNING']);
 
 async function api<T>(path: string, init?: RequestInit): Promise<{ status: number; body: T }> {
-  const res = await fetch(path, { credentials: 'same-origin', ...init });
+  const signal =
+    init?.signal ??
+    (typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
+      ? AbortSignal.timeout(15_000)
+      : undefined);
+  const res = await fetch(path, {
+    credentials: 'same-origin',
+    ...(signal ? { signal } : {}),
+    ...init,
+  });
   const text = await res.text();
   return { status: res.status, body: (text ? JSON.parse(text) : null) as T };
 }

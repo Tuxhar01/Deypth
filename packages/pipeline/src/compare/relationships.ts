@@ -100,15 +100,15 @@ const REL_UP = 'rose|rise|risen|increased|increase|grew|grown|climbed|jumped|sur
 const REL_DOWN =
   'fell|fall|fallen|decreased|decrease|declined|decline|dropped|drop|down|shrank|cut|slipped|dipped';
 
-/** "fell by 20%", "down 2 percentage points", "a 20 percent increase". */
+/** "fell by 20%", "down 2 percentage points", "a 20% relative reduction", "a 2-percentage-point reduction". */
 export function relativeStatement(text: string): RelativeStatement | null {
-  const unit = String.raw`\s*(%|\s?percent(?:age points?)?\b|\s?per\s?cent\b|\s?points?\b)`;
+  const unit = String.raw`[\s-]*(%|[\s-]?percent(?:age[\s-]+points?)?\b|[\s-]?per[\s-]?cent\b|[\s-]?points?\b)`;
   const verbFirst = new RegExp(
     String.raw`\b(${REL_UP}|${REL_DOWN})\s+(?:by\s+)?(?:about\s+|around\s+|nearly\s+)?(\d+(?:\.(\d+))?)${unit}`,
     'i',
   );
   const nounAfter = new RegExp(
-    String.raw`\b(?:an?\s+)?(\d+(?:\.(\d+))?)${unit}\s+(increase|rise|growth|gain|jump|decrease|decline|drop|fall|reduction|cut)\b`,
+    String.raw`\b(?:an?\s+)?(\d+(?:\.(\d+))?)${unit}[\s-]+(?:(?:relative|absolute)\s+)?(increase|rise|growth|gain|jump|decrease|decline|drop|fall|reduction|cut)\b`,
     'i',
   );
   let m = verbFirst.exec(text);

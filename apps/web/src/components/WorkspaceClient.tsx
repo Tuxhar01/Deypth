@@ -151,7 +151,16 @@ function readModeFromLocation(): WorkspaceMode {
 }
 
 async function api<T>(path: string, init?: RequestInit): Promise<{ status: number; body: T }> {
-  const res = await fetch(path, { credentials: 'same-origin', ...init });
+  const signal =
+    init?.signal ??
+    (typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
+      ? AbortSignal.timeout(15_000)
+      : undefined);
+  const res = await fetch(path, {
+    credentials: 'same-origin',
+    ...(signal ? { signal } : {}),
+    ...init,
+  });
   const text = await res.text();
   return { status: res.status, body: (text ? JSON.parse(text) : null) as T };
 }
@@ -199,6 +208,9 @@ export function WorkspaceClient() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const busyJobRef = useRef<string | null>(null);
+  const loadedInitialRef = useRef(false);
+  const itemsRef = useRef<JobItem[]>(items);
+  itemsRef.current = items;
 
   const setMode = useCallback((next: WorkspaceMode) => {
     setModeState(next);
@@ -248,7 +260,12 @@ export function WorkspaceClient() {
   }, [loadAccount]);
 
   useEffect(() => {
-    if (!account?.signedIn || !account.user?.allowed) return;
+    if (!account?.signedIn || !account.user?.allowed) {
+      loadedInitialRef.current = false;
+      return;
+    }
+    if (loadedInitialRef.current) return;
+    loadedInitialRef.current = true;
     void loadItems();
   }, [account, loadItems]);
 
@@ -273,13 +290,31 @@ export function WorkspaceClient() {
     if (!hasActive) return;
     const timer = setInterval(async () => {
       await loadItems();
-      for (const item of items.filter((i) => i.state === 'RUNNING')) {
-        const res = await api<JobItem>(`/api/workspace/investigations/${item.investigationId}`);
-        if (res.status === 200) setDetails((d) => ({ ...d, [item.investigationId]: res.body }));
+      const running = itemsRef.current.filter((i) => i.state === 'RUNNING');
+      if (running.length > 0) {
+        const fetched = await Promise.all(
+          running.map(async (item) => {
+            try {
+              const res = await api<JobItem>(
+                `/api/workspace/investigations/${item.investigationId}`,
+              );
+              return res.status === 200 ? ([item.investigationId, res.body] as const) : null;
+            } catch {
+              return null;
+            }
+          }),
+        );
+        const updates: Record<string, JobItem> = {};
+        for (const entry of fetched) {
+          if (entry) updates[entry[0]] = entry[1];
+        }
+        if (Object.keys(updates).length > 0) {
+          setDetails((d) => ({ ...d, ...updates }));
+        }
       }
     }, 4000);
     return () => clearInterval(timer);
-  }, [hasActive, items, loadItems]);
+  }, [hasActive, loadItems]);
 
   const signIn = async (provider: string) => {
     const res = await api<{ url?: string }>('/api/auth/sign-in/social', {
@@ -339,8 +374,15 @@ export function WorkspaceClient() {
     busyJobRef.current = id;
     setBusyJobId(id);
     try {
-      await api(`/api/workspace/investigations/${id}/save`, { method: saved ? 'DELETE' : 'POST' });
-      await loadItems();
+      const res = await api(`/api/workspace/investigations/${id}/save`, {
+        method: saved ? 'DELETE' : 'POST',
+      });
+      if (res.status >= 200 && res.status < 300) {
+        setItems((prev) =>
+          prev.map((item) => (item.investigationId === id ? { ...item, saved: !saved } : item)),
+        );
+      }
+      void loadItems();
     } finally {
       busyJobRef.current = null;
       setBusyJobId(null);
@@ -353,12 +395,15 @@ export function WorkspaceClient() {
     busyJobRef.current = id;
     setBusyJobId(id);
     try {
-      await api(`/api/workspace/investigations/${id}`, { method: 'DELETE' });
+      const res = await api(`/api/workspace/investigations/${id}`, { method: 'DELETE' });
+      if (res.status >= 200 && res.status < 300) {
+        setItems((prev) => prev.filter((item) => item.investigationId !== id));
+      }
       if (report?.investigationId === id) {
         setReport(null);
         setInvestigateSubView('input');
       }
-      await loadItems();
+      void loadItems();
     } finally {
       busyJobRef.current = null;
       setBusyJobId(null);
@@ -366,15 +411,25 @@ export function WorkspaceClient() {
   };
 
   const openReport = async (id: string) => {
-    const res = await api<InvestigationResponse & { message?: string }>(
-      `/api/workspace/investigations/${id}/report`,
-    );
-    if (res.status === 200) {
-      setReport(res.body);
-      setShareLink(null);
-      setMode('investigate');
-      setInvestigateSubView('report');
-    } else setMessage(res.body?.message ?? 'The report is not available.');
+    if (busyJobRef.current === id) return;
+    busyJobRef.current = id;
+    setBusyJobId(id);
+    try {
+      const res = await api<InvestigationResponse & { message?: string }>(
+        `/api/workspace/investigations/${id}/report`,
+      );
+      if (res.status === 200) {
+        setReport(res.body);
+        setShareLink(null);
+        setMode('investigate');
+        setInvestigateSubView('report');
+      } else setMessage(res.body?.message ?? 'The report is not available.');
+    } catch {
+      setMessage('Could not load the report. Please retry.');
+    } finally {
+      busyJobRef.current = null;
+      setBusyJobId(null);
+    }
   };
 
   const share = async (id: string) => {

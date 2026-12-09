@@ -49,7 +49,7 @@ describe('Database pool settings and TLS policy', () => {
       DB_MAX_CONNECTIONS: '500',
     });
     expect(settings?.max).toBe(20);
-    expect(resolvePoolSettings({ DATABASE_URL: 'postgres://u:p@localhost/x' })?.max).toBe(5);
+    expect(resolvePoolSettings({ DATABASE_URL: 'postgres://u:p@localhost/x' })?.max).toBe(10);
   });
 
   it('rejects non-PostgreSQL URLs without echoing them', () => {

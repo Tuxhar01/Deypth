@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { computeSha256 } from '@ghostwriter/verification';
 import {
   analyzeStatementNumbers,
+  buildTraceGraph,
   type AtomicClaim,
   type CompareClaim,
   type DiscoveredSourceCandidate,
@@ -16,8 +17,10 @@ import {
 import {
   ChallengeStage,
   ClaimSourceComparisonStage,
+  DeterministicVerificationStage,
   StatementFramingStage,
   adjudicatePairWithEnforcement,
+  buildLensAnalysis,
   classifyPair,
   prioritizeClaim,
 } from '../src/index';
@@ -518,5 +521,88 @@ describe('Phase 13B intelligence and evidence-integrity regressions', () => {
       'DIRECT_CONTRADICTION',
     );
     expect(contradictory.relationship?.type).toBe('DIRECT_CONTRADICTION');
+  });
+
+  it('equates "20% relative reduction" with "2-percentage-point reduction" on a shared 10% to 8% baseline', () => {
+    const baseline = 'The unemployment rate fell from 10% in 2022 to 8% in 2023.';
+    const t1 = 'The unemployment rate saw a 20% relative reduction.';
+    const t2 = 'The unemployment rate saw a 2-percentage-point reduction.';
+    const rel = classifyPair(
+      {
+        id: 'c1',
+        text: t1,
+        features: claimFeatures(t1),
+        lowConfidenceOcr: false,
+        documentChanges: [baseline],
+      },
+      {
+        id: 'c2',
+        text: t2,
+        features: claimFeatures(t2),
+        lowConfidenceOcr: false,
+        documentChanges: [],
+      },
+    );
+    expect(rel.numerical?.status).toBe('CONDITIONALLY_COMPATIBLE');
+    expect(rel.numerical?.method).toBe('RELATIVE_CHANGE');
+  });
+
+  it('marks 10% to 8% described as 20-percentage-point reduction as FACTUALLY_INACCURATE deterministically and links paraphrased claims in Lens', async () => {
+    const statement =
+      "The city's unemployment rate fell from 10% in 2022 to 8% in 2023, representing a 20-percentage-point reduction.";
+    const claimId = '99999999-9999-4999-8999-999999999999';
+    const claim: AtomicClaim = {
+      id: claimId,
+      claimText: 'Unemployment fell from 10% to 8%, representing a 20-percentage-point reduction.',
+      factualStatus: 'UNVERIFIABLE',
+      framingStatus: 'UNDETERMINED',
+    };
+    const stage = new DeterministicVerificationStage();
+    const out = await stage.executeExtendedStage({
+      statement,
+      claims: [claim],
+      sources: [],
+      spans: [],
+      comparisons: [],
+      snapshotsBySourceId: {},
+    });
+    expect(out.updatedClaims[0]?.factualStatus).toBe('FACTUALLY_INACCURATE');
+    expect(out.updatedClaims[0]?.contextNotes).toContain('2 percentage points');
+    expect(out.updatedClaims[0]?.uncertaintyReasons?.length).toBeGreaterThan(0);
+
+    const lens = buildLensAnalysis({
+      statement,
+      claims: [claim],
+      sources: [],
+    });
+    const ppFinding = lens.findings.find((f) => f.category === 'PERCENTAGE_POINT_CONFUSION');
+    expect(ppFinding?.claimIds).toContain(claimId);
+
+    const graph = buildTraceGraph({
+      investigationId: '88888888-8888-4888-8888-888888888888',
+      submittedText: statement,
+      claims: [
+        {
+          id: claim.id,
+          claimText: claim.claimText,
+          factualStatus: out.updatedClaims[0]?.factualStatus ?? 'FACTUALLY_INACCURATE',
+          inputRegions: [
+            {
+              blockId: 'b0',
+              documentStart: 0,
+              documentEnd: 82,
+              method: 'TEXT',
+              lowConfidenceOcr: false,
+            },
+          ],
+        },
+      ],
+      sources: [],
+      citations: [],
+      lens,
+    });
+    const regionNode = graph.nodes.find((n) => n.type === 'DOCUMENT_REGION');
+    expect(regionNode?.label).toContain('Section 1');
+    expect(regionNode?.label).not.toContain('Block b0');
   });
 });

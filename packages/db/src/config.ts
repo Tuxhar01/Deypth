@@ -97,7 +97,7 @@ export function resolvePoolSettings(env: Record<string, string | undefined>): Po
 
   const requestedMax = Number(env['DB_MAX_CONNECTIONS']);
   const max =
-    Number.isInteger(requestedMax) && requestedMax > 0 ? Math.min(requestedMax, MAX_POOL) : 5;
+    Number.isInteger(requestedMax) && requestedMax > 0 ? Math.min(requestedMax, MAX_POOL) : 10;
   const ca = env['DB_SSL_CA']?.trim();
 
   return {

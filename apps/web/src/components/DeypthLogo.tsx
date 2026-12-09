@@ -58,6 +58,7 @@ export function DeypthLogo({
               strokeLinecap="round"
               strokeLinejoin="round"
             />
+            <circle cx="22.9" cy="12.6" r="1.9" fill="var(--accent-secondary)" />
           </svg>
         </span>
       )}

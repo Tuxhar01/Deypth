@@ -226,10 +226,14 @@ export function buildTraceGraph(
     if (regions.length > 0) {
       for (const r of regions.slice(0, 10)) {
         const ref = `${r.blockId}:${r.documentStart}-${r.documentEnd}`;
+        const blockNum = /^b(\d+)$/i.exec(r.blockId);
+        const sectionLabel = blockNum ? `Section ${Number(blockNum[1]) + 1}` : r.blockId;
         const regionId = g.node(
           'DOCUMENT_REGION',
           ref,
-          r.page ? `Page ${r.page}, block ${r.blockId}` : `Block ${r.blockId}`,
+          r.page
+            ? `Page ${r.page}, ${sectionLabel} (chars ${r.documentStart}–${r.documentEnd})`
+            : `${sectionLabel} (chars ${r.documentStart}–${r.documentEnd})`,
           'OBSERVED',
           {
             blockId: r.blockId,

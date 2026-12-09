@@ -100,27 +100,35 @@ export function computeAdaptiveTraceLayout(
   const Y_STEP_H = 128;
   const X_STEP_V = 250;
   const Y_STEP_V = 132;
+  const MAX_PER_BUCKET = 3;
 
-  for (const [layer, list] of buckets.entries()) {
-    const count = list.length;
+  // Wrap multi-node layers into compact sub-rows/columns so large graphs stay readable.
+  let cursor = 0;
+  for (const layer of [...buckets.keys()].sort((a, b) => a - b)) {
+    const list = buckets.get(layer) ?? [];
+    const subRows = Math.max(1, Math.ceil(list.length / MAX_PER_BUCKET));
     list.forEach((n, idx) => {
-      const centered = idx - (count - 1) / 2;
+      const band = Math.floor(idx / MAX_PER_BUCKET);
+      const inBandCount = Math.min(MAX_PER_BUCKET, list.length - band * MAX_PER_BUCKET);
+      const posInBand = idx % MAX_PER_BUCKET;
+      const centered = posInBand - (inBandCount - 1) / 2;
       if (orientation === 'vertical') {
         positions.set(n.id, {
           id: n.id,
           x: Math.round(centered * X_STEP_V),
-          y: layer * Y_STEP_V,
+          y: (cursor + band) * Y_STEP_V,
           layer,
         });
       } else {
         positions.set(n.id, {
           id: n.id,
-          x: layer * X_STEP_H,
+          x: (cursor + band) * X_STEP_H,
           y: Math.round(centered * Y_STEP_H),
           layer,
         });
       }
     });
+    cursor += subRows;
   }
 
   return { orientation, positions };

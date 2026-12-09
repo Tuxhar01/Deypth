@@ -220,12 +220,18 @@ export function buildLensAnalysis(input: LensInput): LensAnalysis {
       basis: item.basis,
       epistemic: item.status === 'ESTABLISHED' ? 'COMPUTED' : 'UNRESOLVED',
       claimIds: input.claims
-        .filter(
-          (c) =>
-            c.claimText &&
+        .filter((c) => {
+          if (!c.claimText) return false;
+          if (
             input.statement.includes(c.claimText) &&
-            overlapsClaim(input.statement, c.claimText, item.span),
-        )
+            overlapsClaim(input.statement, c.claimText, item.span)
+          ) {
+            return true;
+          }
+          // Fallback for paraphrased/normalized extracted claims sharing the numeric span phrase.
+          const phrase = item.span.text.trim().toLowerCase();
+          return phrase.length > 0 && c.claimText.toLowerCase().includes(phrase);
+        })
         .map((c) => c.id)
         .slice(0, 50),
       statementSpans: [

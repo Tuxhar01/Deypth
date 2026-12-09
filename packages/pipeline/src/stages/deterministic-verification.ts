@@ -1,4 +1,5 @@
 import {
+  analyzeStatementNumbers,
   checkStatementNumericalIntegrity,
   extractFramingMetadata,
   DECREASE_REGEX,
@@ -173,8 +174,9 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
     const stageUncertaintyNotes: string[] = [];
     const assessmentsByClaim = new Map<string, FactualEvidenceAssessment>();
 
-    // Check statement-level numerical integrity if statement is provided
+    // Check statement-level numerical integrity (directional & percentage-point arithmetic)
     let statementDirectionalAssertion: DirectionalAssertion | undefined;
+    let statementPpFindings: ReturnType<typeof analyzeStatementNumbers>['items'] = [];
     if (input.statement) {
       const stmtNumCheck = checkStatementNumericalIntegrity(input.statement);
       if (
@@ -184,6 +186,9 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
       ) {
         statementDirectionalAssertion = stmtNumCheck.directionalAssertion;
       }
+      statementPpFindings = analyzeStatementNumbers(input.statement).items.filter(
+        (f) => f.category === 'PERCENTAGE_POINT_CONFUSION' && f.status === 'ESTABLISHED',
+      );
     }
 
     for (const claim of input.claims) {
@@ -222,6 +227,33 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
         const numErrMsg = `Internal numerical contradiction: ${explanation}`;
         claim.contextNotes = claim.contextNotes ? `${claim.contextNotes}; ${numErrMsg}` : numErrMsg;
         stageUncertaintyNotes.push(numErrMsg);
+        continue;
+      }
+
+      // Check percentage-point vs relative-percentage arithmetic contradiction (e.g. 10% to 8% called "20 percentage points")
+      const claimPpFinding =
+        analyzeStatementNumbers(claim.claimText).items.find(
+          (f) => f.category === 'PERCENTAGE_POINT_CONFUSION' && f.status === 'ESTABLISHED',
+        ) ??
+        statementPpFindings.find((f) => {
+          const phrase = f.span.text.trim().toLowerCase();
+          return (
+            phrase.length > 0 &&
+            (claim.claimText.toLowerCase().includes(phrase) ||
+              /\bpercentage[\s-]+points?\b/i.test(claim.claimText))
+          );
+        });
+      if (claimPpFinding) {
+        claim.factualStatus = 'FACTUALLY_INACCURATE';
+        claim.framingStatus = 'UNDETERMINED';
+        const ppMsg = `Internal numerical contradiction (computed from submitted figures assuming shared measurement scope; underlying figures not externally verified): ${claimPpFinding.explanation}`;
+        claim.contextNotes = claim.contextNotes ? `${claim.contextNotes}; ${ppMsg}` : ppMsg;
+        stageUncertaintyNotes.push(ppMsg);
+        addUncertaintyReason(
+          claim,
+          'INSUFFICIENT_EVIDENCE',
+          'Computed from submitted figures assuming both describe the same measure; external accuracy of the underlying figures was not verified.',
+        );
         continue;
       }
 
@@ -394,7 +426,7 @@ export class DeterministicVerificationStage implements IDeterministicVerifier {
           addUncertaintyReason(claim, 'UNCORROBORATED_SECONDARY_SOURCE', uncorroboratedMsg);
         } else {
           const unverifiedMsg =
-            'Evidence is solely from unverified, self-published, or third-party source(s) without editorial oversight; insufficient to certify factual truth.';
+            'Evidence is solely from unverified, self-published, or third-party source(s) whose editorial oversight has not been established; insufficient to certify factual truth.';
           claim.contextNotes = claim.contextNotes
             ? `${claim.contextNotes}; ${unverifiedMsg}`
             : unverifiedMsg;

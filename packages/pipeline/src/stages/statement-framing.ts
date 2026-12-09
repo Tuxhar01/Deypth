@@ -1024,7 +1024,7 @@ INSTRUCTIONS:
         proposedFraming: 'UNDETERMINED',
         materialImplication:
           llmRes.materialImplication || 'Contextual evidence sources contain conflicting data.',
-        missingContext: llmRes.missingContext ?? undefined,
+        missingContext: undefined,
         evidenceOutcome: 'CONTRADICTORY_CONTEXTUAL_EVIDENCE',
         supportingSourceIds,
         contextualSourceIds: [],
@@ -1058,7 +1058,7 @@ INSTRUCTIONS:
         proposedFraming: 'UNDETERMINED',
         materialImplication:
           llmRes.materialImplication || 'Statement framing could not be definitively determined.',
-        missingContext: llmRes.missingContext ?? undefined,
+        missingContext: undefined,
         evidenceOutcome: isDisputed ? 'PREMISE_DISPUTED' : 'INSUFFICIENT_EVIDENCE',
         supportingSourceIds,
         contextualSourceIds: [],
