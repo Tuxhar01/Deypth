@@ -2,9 +2,11 @@
 
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { InvestigationResponse } from '../lib/api-types';
-import { humanizeWorkspaceJob } from '../lib/status-labels';
+import { humanizePipelineStage, humanizeWorkspaceJob } from '../lib/status-labels';
+import { DeypthLogo } from './DeypthLogo';
 import { IngestionPanel, type IngestionSubmitResult } from './IngestionPanel';
 import { ReportExperience } from './report/ReportExperience';
+import { ThemeToggle } from './ThemeToggle';
 import styles from './report/report.module.css';
 
 const CompareWorkspace = React.lazy(() =>
@@ -82,11 +84,29 @@ function stageLine(job: JobItem): string {
   // Real recorded stages only. No percentages are estimated.
   const done = (job.stages ?? []).filter((s) => s.status === 'COMPLETED').length;
   if (job.state === 'RUNNING') {
-    return job.currentStage
-      ? `Stage: ${job.currentStage.replace(/_/g, ' ').toLowerCase()} (${done} stages finished)`
-      : `${done} stages finished`;
+    const label = job.currentStage ? humanizePipelineStage(job.currentStage) : 'Working';
+    return done > 0 ? `${label} · ${done} completed` : label;
+  }
+  if (job.state === 'QUEUED') {
+    return 'Waiting for worker availability';
   }
   return '';
+}
+
+const START_NOTICE = 'Investigation started. Live stage progress appears below.';
+
+function renderMinimalTopBar() {
+  return (
+    <header className="site-header ws-mobile-bar" style={{ display: 'flex' }}>
+      <DeypthLogo />
+      <div className="header-actions">
+        <a href="/#workspace" className="nav-link">
+          Public Demo
+        </a>
+        <ThemeToggle />
+      </div>
+    </header>
+  );
 }
 
 export function WorkspaceClient() {
@@ -100,10 +120,15 @@ export function WorkspaceClient() {
   const [mode, setModeState] = useState<WorkspaceMode>(readModeFromLocation);
   const [openId, setOpenId] = useState<string | undefined>(undefined);
   const [busyJobId, setBusyJobId] = useState<string | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const busyJobRef = useRef<string | null>(null);
 
   const setMode = useCallback((next: WorkspaceMode) => {
     setModeState(next);
+    setMessage(null);
+    setShareLink(null);
+    setMobileDrawerOpen(false);
     if (typeof window !== 'undefined') {
       try {
         const url = new URL(window.location.href);
@@ -116,6 +141,14 @@ export function WorkspaceClient() {
       }
     }
   }, []);
+
+  const startNewAnalysis = useCallback(() => {
+    setReport(null);
+    setInvestigateSubView('input');
+    setMessage(null);
+    setShareLink(null);
+    setMode('investigate');
+  }, [setMode]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -145,6 +178,21 @@ export function WorkspaceClient() {
 
   // Poll while work is active. Each poll also lets the server resume queued work.
   const hasActive = items.some((i) => ACTIVE.has(i.state));
+  useEffect(() => {
+    if (!hasActive && message === START_NOTICE) {
+      setMessage(null);
+    }
+  }, [hasActive, message]);
+
+  useEffect(() => {
+    if (!mobileDrawerOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileDrawerOpen]);
+
   useEffect(() => {
     if (!hasActive) return;
     const timer = setInterval(async () => {
@@ -187,7 +235,8 @@ export function WorkspaceClient() {
       body: JSON.stringify(body),
     });
     if (res.status === 202 || res.status === 200) {
-      setMessage('Queued. Track live stage progress below.');
+      setMessage(START_NOTICE);
+      setShareLink(null);
       setInvestigateSubView('input');
       await loadItems();
       await loadAccount();
@@ -290,337 +339,507 @@ export function WorkspaceClient() {
 
   if (!account) {
     return (
-      <div className="skeleton-stack" role="status" aria-live="polite">
-        <p className={styles.muted}>Loading workspace…</p>
-        <div className="skeleton-line" style={{ width: '42%' }} />
-        <div className="skeleton-card" />
-        <div className="skeleton-card" />
-      </div>
+      <>
+        {renderMinimalTopBar()}
+        <main className="ws-main-inner" id="main-content">
+          <div className="skeleton-stack" role="status" aria-live="polite">
+            <p className={styles.muted}>Loading workspace…</p>
+            <div className="skeleton-line" style={{ width: '42%' }} />
+            <div className="skeleton-card" />
+            <div className="skeleton-card" />
+          </div>
+        </main>
+      </>
     );
   }
 
   if (!account.workspaceEnabled) {
     return (
-      <section className="auth-shell" aria-labelledby="workspace-unavailable-heading">
-        <h2 id="workspace-unavailable-heading">Private workspaces unavailable</h2>
-        <p className={styles.muted}>
-          Private workspaces are not configured on this server. You can still run public claim
-          investigations on the home page.
-        </p>
-        <div className="auth-actions">
-          <a href="/#workspace" className="btn btn-primary">
-            Open public demo
-          </a>
-        </div>
-      </section>
+      <>
+        {renderMinimalTopBar()}
+        <main className="ws-main-inner" id="main-content">
+          <section className="auth-card-shell" aria-labelledby="workspace-unavailable-heading">
+            <h1 id="workspace-unavailable-heading" className="mi-app-title">
+              Private workspaces unavailable
+            </h1>
+            <p className={styles.muted}>
+              Private workspaces are not configured on this server. You can still run public claim
+              investigations on the home page.
+            </p>
+            <div className="auth-actions">
+              <a href="/#workspace" className="btn btn-primary">
+                Open public demo
+              </a>
+            </div>
+          </section>
+        </main>
+      </>
     );
   }
 
   if (!account.signedIn) {
     return (
-      <section className="auth-shell" aria-labelledby="workspace-signin-heading">
-        <h2 id="workspace-signin-heading">Sign in to your private workspace</h2>
-        <p className={styles.muted}>
-          Keep saved investigations, multi-document comparisons, editorial reviews, and shareable
-          dossiers private to your account. Submitted text is sent to the same configured AI and
-          search providers as public runs.
-        </p>
-        <div className="auth-actions">
-          {account.providers.map((p) => (
-            <button
-              key={p}
-              type="button"
-              className="btn btn-primary"
-              onClick={() => void signIn(p)}
-            >
-              Continue with {p === 'github' ? 'GitHub' : p === 'google' ? 'Google' : p}
-            </button>
-          ))}
-          <a href="/#workspace" className="btn btn-secondary">
-            Try public demo
-          </a>
-        </div>
-      </section>
+      <>
+        {renderMinimalTopBar()}
+        <main className="ws-main-inner" id="main-content">
+          <section className="auth-card-shell" aria-labelledby="workspace-signin-heading">
+            <h1 id="workspace-signin-heading" className="mi-app-title">
+              Sign in to Deypth
+            </h1>
+            <p className={styles.muted}>
+              Keep saved investigations, multi-document comparisons, editorial reviews, and
+              shareable dossiers private to your account. Submitted text is sent to the same
+              configured AI and search providers as public runs.
+            </p>
+            <div className="auth-actions">
+              {account.providers.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => void signIn(p)}
+                >
+                  Continue with {p === 'github' ? 'GitHub' : p === 'google' ? 'Google' : p}
+                </button>
+              ))}
+              <a href="/#workspace" className="btn btn-secondary">
+                Try public demo
+              </a>
+            </div>
+          </section>
+        </main>
+      </>
     );
   }
 
   if (!account.user?.allowed) {
     return (
-      <section className="auth-shell" aria-labelledby="workspace-access-heading">
-        <h2 id="workspace-access-heading">Workspace access restricted</h2>
-        <p className={styles.muted}>This account is not permitted to access private workspace.</p>
-        <div className="auth-actions">
-          <button type="button" className="btn btn-secondary" onClick={() => void signOut()}>
-            Sign out
-          </button>
-          <a href="/#workspace" className="btn btn-primary">
-            Open public demo
-          </a>
-        </div>
-      </section>
+      <>
+        {renderMinimalTopBar()}
+        <main className="ws-main-inner" id="main-content">
+          <section className="auth-card-shell" aria-labelledby="workspace-access-heading">
+            <h1 id="workspace-access-heading" className="mi-app-title">
+              Workspace access restricted
+            </h1>
+            <p className={styles.muted}>
+              This account is not permitted to access private workspace.
+            </p>
+            <div className="auth-actions">
+              <button type="button" className="btn btn-secondary" onClick={() => void signOut()}>
+                Sign out
+              </button>
+              <a href="/#workspace" className="btn btn-primary">
+                Open public demo
+              </a>
+            </div>
+          </section>
+        </main>
+      </>
     );
   }
 
   const activeCount = items.filter((i) => ACTIVE.has(i.state)).length;
-  const onModeKeyDown = (e: React.KeyboardEvent, idx: number) => {
-    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-    e.preventDefault();
-    const nextIdx =
-      e.key === 'ArrowRight' ? (idx + 1) % MODES.length : (idx - 1 + MODES.length) % MODES.length;
-    const nextMode = MODES[nextIdx]!.id;
-    setMode(nextMode);
-    document.getElementById(`workspace-mode-${nextMode}`)?.focus();
-  };
+  const recentReports = items.filter((i) => i.reportAvailable).slice(0, 8);
 
-  return (
-    <div>
-      <div className={styles.workspaceHeaderRow}>
-        <div className="quota-strip">
-          <span className="quota-pill">
-            Account: <strong>{account.user.email ?? account.user.name}</strong>
-          </span>
-          {account.usage && (
-            <span className="quota-pill">
-              Daily allowance: <strong>{account.usage.attemptsLast24h}</strong> /{' '}
-              {account.usage.dailyAttemptLimit}
-            </span>
-          )}
-          {activeCount > 0 && (
-            <span className="quota-pill">
-              Active jobs: <strong>{activeCount}</strong>
-            </span>
-          )}
-        </div>
-        <div className={styles.actionBar}>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => void signOut()}>
-            Sign out
-          </button>
-          <details>
-            <summary className={styles.disclosureSummary}>Account &amp; privacy</summary>
-            <div className={styles.card}>
-              <p className={styles.muted}>
-                Private storage controls who can read a report. Your submitted text is sent to the
-                same AI and search providers as public runs.
-              </p>
-              <button
-                type="button"
-                className="btn btn-danger btn-sm"
-                onClick={() => void deleteAccount()}
-              >
-                Delete account and all data
-              </button>
-            </div>
-          </details>
-        </div>
-      </div>
+  const renderSidebarBody = (collapsed: boolean) => (
+    <>
+      <button type="button" className="btn btn-primary ws-new-btn" onClick={startNewAnalysis}>
+        {collapsed ? '+' : '+ New analysis'}
+      </button>
 
-      <div role="tablist" aria-label="Workspace mode" className={styles.tabs}>
-        {MODES.map((m, idx) => (
+      <nav aria-label="Workspace navigation" className="ws-sidebar-nav">
+        {MODES.map((m) => (
           <button
             key={m.id}
             type="button"
-            role="tab"
-            id={`workspace-mode-${m.id}`}
-            aria-selected={mode === m.id}
-            aria-controls={`workspace-panel-${m.id}`}
-            className={styles.tab}
+            id={!collapsed ? `workspace-mode-${m.id}` : undefined}
+            aria-current={mode === m.id ? 'page' : undefined}
+            className="ws-nav-item"
+            title={m.label}
             onClick={() => setMode(m.id)}
-            onKeyDown={(e) => onModeKeyDown(e, idx)}
           >
-            {m.label}
+            <span>{collapsed ? m.label.slice(0, 1) : m.label}</span>
           </button>
         ))}
-      </div>
+      </nav>
 
-      {message && <p role="status">{message}</p>}
-      {shareLink && (
-        <p role="status">
-          Share link (shown once, expires in 7 days): <code>{shareLink}</code>
-        </p>
+      {!collapsed && (
+        <>
+          <div className="ws-sidebar-section-label">Recent reports</div>
+          <div className="ws-recent-list">
+            {recentReports.length === 0 ? (
+              <p className={styles.muted} style={{ padding: '0.25rem 0.5rem', margin: 0 }}>
+                No saved reports yet
+              </p>
+            ) : (
+              recentReports.map((item) => {
+                const isOpen =
+                  report?.investigationId === item.investigationId &&
+                  mode === 'investigate' &&
+                  investigateSubView === 'report';
+                const titleText = (item.inputPreview ?? 'Untitled investigation').trim();
+                return (
+                  <button
+                    key={item.investigationId}
+                    type="button"
+                    className={`ws-recent-item${isOpen ? ' ws-recent-item-active' : ''}`}
+                    title={titleText}
+                    onClick={() => {
+                      setMobileDrawerOpen(false);
+                      void openReport(item.investigationId);
+                    }}
+                  >
+                    {titleText}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </>
       )}
 
-      <div
-        role="tabpanel"
-        id={`workspace-panel-${mode}`}
-        aria-labelledby={`workspace-mode-${mode}`}
-        className={styles.panel}
-      >
-        {mode === 'investigate' ? (
-          investigateSubView === 'report' && report ? (
-            <div>
-              <div className={styles.workspaceHeaderRow}>
-                <div className={styles.actionBar}>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => setInvestigateSubView('input')}
-                  >
-                    ← Back to Investigate
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => {
+      <div className="ws-sidebar-footer">
+        {!collapsed && (
+          <>
+            <div className="ws-account-row">
+              <strong
+                style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+              >
+                {account.user?.email ?? account.user?.name}
+              </strong>
+              {account.usage && (
+                <span className="ws-quota-pill" title="Daily allowance used">
+                  {account.usage.attemptsLast24h}/{account.usage.dailyAttemptLimit}
+                </span>
+              )}
+            </div>
+            {activeCount > 0 && (
+              <div className="ws-account-row">
+                <span>Active analyses</span>
+                <strong className="ws-quota-pill">{activeCount}</strong>
+              </div>
+            )}
+          </>
+        )}
+        <div
+          className={styles.actionBar}
+          style={{ justifyContent: collapsed ? 'center' : 'space-between' }}
+        >
+          <ThemeToggle />
+          {!collapsed && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => void signOut()}
+            >
+              Sign out
+            </button>
+          )}
+        </div>
+        {!collapsed && (
+          <div className={styles.actionBar} style={{ justifyContent: 'space-between' }}>
+            <a href="/#workspace" className="nav-link" style={{ padding: 0, fontSize: '0.8rem' }}>
+              Public Demo
+            </a>
+            <details>
+              <summary className={styles.disclosureSummary} style={{ fontSize: '0.8rem' }}>
+                Account &amp; privacy
+              </summary>
+              <div className={styles.card} style={{ marginTop: '0.45rem' }}>
+                <p className={styles.muted}>
+                  Private storage controls who can read a report. Submitted text is sent to the same
+                  AI and search providers as public runs.
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  onClick={() => void deleteAccount()}
+                >
+                  Delete account and all data
+                </button>
+              </div>
+            </details>
+          </div>
+        )}
+      </div>
+    </>
+  );
+
+  return (
+    <div className={`ws-shell${sidebarCollapsed ? ' ws-shell-collapsed' : ''}`}>
+      <aside className="ws-sidebar" aria-label="Workspace sidebar">
+        <div className="ws-sidebar-top">
+          <DeypthLogo variant={sidebarCollapsed ? 'symbol' : 'full'} size="sm" />
+          <button
+            type="button"
+            className="ws-collapse-btn"
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={!sidebarCollapsed}
+            onClick={() => setSidebarCollapsed((c) => !c)}
+          >
+            {sidebarCollapsed ? '›' : '‹'}
+          </button>
+        </div>
+        {renderSidebarBody(sidebarCollapsed)}
+      </aside>
+
+      <div className="ws-main">
+        <header className="site-header ws-mobile-bar">
+          <div className="header-actions" style={{ gap: '0.45rem', minWidth: 0 }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              aria-label="Open workspace navigation"
+              aria-expanded={mobileDrawerOpen}
+              onClick={() => setMobileDrawerOpen(true)}
+            >
+              Menu
+            </button>
+            <DeypthLogo variant="symbol" size="sm" />
+          </div>
+          <div className="header-actions" style={{ gap: '0.35rem', flexShrink: 0 }}>
+            <button type="button" className="btn btn-primary btn-sm" onClick={startNewAnalysis}>
+              + New
+            </button>
+            <ThemeToggle />
+          </div>
+        </header>
+
+        {mobileDrawerOpen && (
+          <div
+            className="ws-drawer-backdrop"
+            role="presentation"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setMobileDrawerOpen(false);
+            }}
+          >
+            <aside className="ws-drawer" aria-label="Workspace navigation drawer">
+              <div className="ws-sidebar-top">
+                <DeypthLogo />
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  aria-label="Close navigation drawer"
+                  onClick={() => setMobileDrawerOpen(false)}
+                >
+                  Close
+                </button>
+              </div>
+              {renderSidebarBody(false)}
+            </aside>
+          </div>
+        )}
+
+        <main className="ws-main-inner" id="main-content">
+          {shareLink && (
+            <div className="status-banner" role="status" style={{ marginBottom: '0.9rem' }}>
+              <span>
+                Share link (shown once, expires in 7 days): <code>{shareLink}</code>
+              </span>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setShareLink(null)}
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
+          {mode === 'investigate' && investigateSubView === 'input' && message && (
+            <div className="status-banner" role="status" style={{ marginBottom: '0.9rem' }}>
+              <span>{message}</span>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setMessage(null)}
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
+          <div>
+            {mode === 'investigate' ? (
+              investigateSubView === 'report' && report ? (
+                <div>
+                  <div className={styles.workspaceHeaderRow}>
+                    <div className={styles.actionBar}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setInvestigateSubView('input')}
+                      >
+                        ← Back to Investigate
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => {
+                          setReport(null);
+                          setInvestigateSubView('input');
+                        }}
+                      >
+                        Start new investigation
+                      </button>
+                    </div>
+                    <div className={styles.actionBar}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        disabled={busyJobId === report.investigationId}
+                        onClick={() => void share(report.investigationId)}
+                      >
+                        Share (7 days)
+                      </button>
+                    </div>
+                  </div>
+                  <ReportExperience
+                    response={report}
+                    onReset={() => {
                       setReport(null);
                       setInvestigateSubView('input');
                     }}
-                  >
-                    Start new investigation
-                  </button>
+                    workspaceInvestigationId={report.investigationId}
+                  />
                 </div>
-                <div className={styles.actionBar}>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    disabled={busyJobId === report.investigationId}
-                    onClick={() => void share(report.investigationId)}
-                  >
-                    Share (7 days)
-                  </button>
-                </div>
-              </div>
-              <ReportExperience
-                response={report}
-                onReset={() => {
-                  setReport(null);
-                  setInvestigateSubView('input');
-                }}
-                workspaceInvestigationId={report.investigationId}
-              />
-            </div>
-          ) : (
-            <div>
-              {report && (
-                <div className={styles.discoverStrip}>
-                  <span>
-                    Saved report open in session:{' '}
-                    <strong>{report.submittedText.slice(0, 80)}</strong>
-                  </span>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={() => setInvestigateSubView('report')}
-                  >
-                    Resume open report →
-                  </button>
-                </div>
-              )}
+              ) : (
+                <div>
+                  {report && (
+                    <div className={styles.discoverStrip}>
+                      <span>
+                        Saved report open in session:{' '}
+                        <strong>{report.submittedText.slice(0, 80)}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => setInvestigateSubView('report')}
+                      >
+                        Resume open report →
+                      </button>
+                    </div>
+                  )}
 
-              <IngestionPanel submit={submit} />
+                  <IngestionPanel submit={submit} />
 
-              <section aria-labelledby="investigations-history-heading">
-                <h2 id="investigations-history-heading">Processing &amp; recent investigations</h2>
-                {items.length === 0 && (
-                  <p className="empty-state-box">
-                    No investigations yet. Submit text, a URL, a PDF, or a screenshot above to
-                    begin.
-                  </p>
-                )}
-                <ul className={styles.list}>
-                  {items.map((item) => {
-                    const detail = details[item.investigationId];
-                    const line = stageLine(detail ?? item);
-                    const isBusy = busyJobId === item.investigationId;
-                    return (
-                      <li key={item.investigationId} className={styles.card}>
-                        <strong>
-                          {humanizeWorkspaceJob(item.state, item.reportStatus, 'INVESTIGATION')}
-                        </strong>
-                        {item.cancelRequested && ACTIVE.has(item.state) ? ' (cancelling)' : ''}
-                        {item.errorCode
-                          ? ` · ${item.errorCode.replace(/_/g, ' ').toLowerCase()}`
-                          : ''}{' '}
-                        · {item.inputPreview}
-                        {line && <div className={styles.muted}>{line}</div>}
-                        <div className={styles.muted}>
-                          {item.saved
-                            ? 'Saved: kept until you delete it.'
-                            : item.expiresAt
-                              ? `Temporary: removed automatically after ${new Date(item.expiresAt).toLocaleDateString()}.`
-                              : ''}
-                        </div>
-                        <div className={styles.actionBar}>
-                          {ACTIVE.has(item.state) && !item.cancelRequested && (
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-sm"
-                              disabled={isBusy}
-                              onClick={() => void cancel(item.investigationId)}
-                            >
-                              Cancel
-                            </button>
-                          )}
-                          {item.reportAvailable && (
-                            <>
-                              <button
-                                type="button"
-                                className="btn btn-primary btn-sm"
-                                onClick={() => void openReport(item.investigationId)}
-                              >
-                                Open report
-                              </button>
+                  <section aria-labelledby="investigations-history-heading">
+                    <h2 id="investigations-history-heading">
+                      Processing &amp; recent investigations
+                    </h2>
+                    {items.length === 0 && (
+                      <p className="empty-state-box">
+                        No investigations yet. Submit text, a URL, a PDF, or a screenshot above to
+                        begin.
+                      </p>
+                    )}
+                    <ul className={styles.list}>
+                      {items.map((item) => {
+                        const detail = details[item.investigationId];
+                        const line = stageLine(detail ?? item);
+                        const isBusy = busyJobId === item.investigationId;
+                        return (
+                          <li key={item.investigationId} className={styles.card}>
+                            <strong>
+                              {humanizeWorkspaceJob(item.state, item.reportStatus, 'INVESTIGATION')}
+                            </strong>
+                            {item.cancelRequested && ACTIVE.has(item.state) ? ' (cancelling)' : ''}
+                            {item.errorCode
+                              ? ` · ${item.errorCode.replace(/_/g, ' ').toLowerCase()}`
+                              : ''}{' '}
+                            · {item.inputPreview}
+                            {line && <div className={styles.muted}>{line}</div>}
+                            <div className={styles.muted}>
+                              {item.saved
+                                ? 'Saved: kept until you delete it.'
+                                : item.expiresAt
+                                  ? `Temporary: removed automatically after ${new Date(item.expiresAt).toLocaleDateString()}.`
+                                  : ''}
+                            </div>
+                            <div className={styles.actionBar}>
+                              {ACTIVE.has(item.state) && !item.cancelRequested && (
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary btn-sm"
+                                  disabled={isBusy}
+                                  onClick={() => void cancel(item.investigationId)}
+                                >
+                                  Cancel
+                                </button>
+                              )}
+                              {item.reportAvailable && (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="btn btn-primary btn-sm"
+                                    onClick={() => void openReport(item.investigationId)}
+                                  >
+                                    Open report
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn btn-secondary btn-sm"
+                                    disabled={isBusy}
+                                    onClick={() => void share(item.investigationId)}
+                                  >
+                                    Share (7 days)
+                                  </button>
+                                </>
+                              )}
                               <button
                                 type="button"
                                 className="btn btn-secondary btn-sm"
                                 disabled={isBusy}
-                                onClick={() => void share(item.investigationId)}
+                                onClick={() => void toggleSaved(item.investigationId, !!item.saved)}
                               >
-                                Share (7 days)
+                                {item.saved ? 'Unsave' : 'Save'}
                               </button>
-                            </>
-                          )}
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            disabled={isBusy}
-                            onClick={() => void toggleSaved(item.investigationId, !!item.saved)}
-                          >
-                            {item.saved ? 'Unsave' : 'Save'}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-danger btn-sm"
-                            disabled={isBusy}
-                            onClick={() => void remove(item.investigationId)}
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            </div>
-          )
-        ) : mode === 'compare' ? (
-          <Suspense fallback={<p>Loading Compare…</p>}>
-            <CompareWorkspace
-              onOpenInvestigation={(id) => void openReport(id)}
-              {...(openId ? { initialId: openId } : {})}
-            />
-          </Suspense>
-        ) : mode === 'review' ? (
-          <Suspense fallback={<p>Loading Review…</p>}>
-            <ReviewWorkspace
-              onOpenInvestigation={(id) => void openReport(id)}
-              {...(openId ? { initialId: openId } : {})}
-            />
-          </Suspense>
-        ) : (
-          <Suspense fallback={<p>Loading library…</p>}>
-            <WorkspaceLibrary
-              onOpen={(id, module) => {
-                if (module === 'INVESTIGATION') {
-                  void openReport(id);
-                  return;
-                }
-                setOpenId(id);
-                setMode(module === 'COMPARE' ? 'compare' : 'review');
-              }}
-            />
-          </Suspense>
-        )}
+                              <button
+                                type="button"
+                                className="btn btn-danger btn-sm"
+                                disabled={isBusy}
+                                onClick={() => void remove(item.investigationId)}
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                </div>
+              )
+            ) : mode === 'compare' ? (
+              <Suspense fallback={<p>Loading Compare…</p>}>
+                <CompareWorkspace
+                  onOpenInvestigation={(id) => void openReport(id)}
+                  {...(openId ? { initialId: openId } : {})}
+                />
+              </Suspense>
+            ) : mode === 'review' ? (
+              <Suspense fallback={<p>Loading Review…</p>}>
+                <ReviewWorkspace
+                  onOpenInvestigation={(id) => void openReport(id)}
+                  {...(openId ? { initialId: openId } : {})}
+                />
+              </Suspense>
+            ) : (
+              <Suspense fallback={<p>Loading library…</p>}>
+                <WorkspaceLibrary
+                  onOpen={(id, module) => {
+                    if (module === 'INVESTIGATION') {
+                      void openReport(id);
+                      return;
+                    }
+                    setOpenId(id);
+                    setMode(module === 'COMPARE' ? 'compare' : 'review');
+                  }}
+                />
+              </Suspense>
+            )}
+          </div>
+        </main>
       </div>
     </div>
   );

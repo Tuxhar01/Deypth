@@ -329,7 +329,7 @@ export function CompareWorkspace({
               disabled={!canSubmit || isSubmitting}
               onClick={() => void submit()}
             >
-              {isSubmitting ? 'Queuing…' : 'Queue comparison'}
+              {isSubmitting ? 'Starting…' : 'Compare documents'}
             </button>
             {!canSubmit && (
               <p className={styles.muted} style={{ marginTop: '0.5rem' }}>

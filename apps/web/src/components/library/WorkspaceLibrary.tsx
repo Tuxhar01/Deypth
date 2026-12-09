@@ -248,13 +248,6 @@ export function WorkspaceLibrary({ onOpen }: { onOpen: (id: string, module: Modu
         <button
           type="button"
           className="btn btn-secondary btn-sm"
-          onClick={() => setRenaming({ id: item.id, title: item.title ?? '' })}
-        >
-          Rename
-        </button>
-        <button
-          type="button"
-          className="btn btn-secondary btn-sm"
           onClick={() =>
             void act(
               `/api/workspace/investigations/${item.id}/save`,
@@ -267,90 +260,106 @@ export function WorkspaceLibrary({ onOpen }: { onOpen: (id: string, module: Modu
         >
           {item.savedAt ? 'Unsave' : 'Save'}
         </button>
-        <a
-          className="btn btn-secondary btn-sm"
-          href={`/api/workspace/library/${item.id}/export?format=md`}
-          download
-        >
-          Export Markdown
-        </a>
-        <a
-          className="btn btn-secondary btn-sm"
-          href={`/api/workspace/library/${item.id}/export?format=html`}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Print view
-        </a>
-        {item.module === 'INVESTIGATION' && (
-          <>
+        <details>
+          <summary className={styles.disclosureSummary}>More actions</summary>
+          <div className={styles.actionBar} style={{ marginTop: '0.45rem' }}>
             <button
               type="button"
               className="btn btn-secondary btn-sm"
-              onClick={() => void showVersions(item.id)}
+              onClick={() => setRenaming({ id: item.id, title: item.title ?? '' })}
             >
-              Versions
+              Rename
             </button>
-            {item.savedAt && (
+            <a
+              className="btn btn-secondary btn-sm"
+              href={`/api/workspace/library/${item.id}/export?format=md`}
+              download
+            >
+              Export Markdown
+            </a>
+            <a
+              className="btn btn-secondary btn-sm"
+              href={`/api/workspace/library/${item.id}/export?format=html`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Print view
+            </a>
+            {item.module === 'INVESTIGATION' && (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => void showVersions(item.id)}
+                >
+                  Versions
+                </button>
+                {item.savedAt && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setConfirmRerun(item.id)}
+                  >
+                    Rerun…
+                  </button>
+                )}
+              </>
+            )}
+            {inDossier ? (
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={() => setConfirmRerun(item.id)}
+                onClick={() =>
+                  void act(
+                    `/api/workspace/dossiers/${inDossier}/items/${item.id}`,
+                    { method: 'DELETE' },
+                    'Removed from the dossier (the report is kept).',
+                  )
+                }
               >
-                Rerun…
+                Remove from dossier
               </button>
-            )}
-          </>
-        )}
-        {inDossier ? (
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() =>
-              void act(
-                `/api/workspace/dossiers/${inDossier}/items/${item.id}`,
-                { method: 'DELETE' },
-                'Removed from the dossier (the report is kept).',
+            ) : (
+              item.savedAt &&
+              dossiers.length > 0 && (
+                <select
+                  aria-label="Add to dossier"
+                  value=""
+                  onChange={(e) =>
+                    e.target.value &&
+                    void act(
+                      `/api/workspace/dossiers/${e.target.value}/items`,
+                      json('POST', { investigationId: item.id }),
+                      'Added to the dossier.',
+                    )
+                  }
+                >
+                  <option value="">Add to dossier…</option>
+                  {dossiers.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
               )
-            }
-          >
-            Remove from dossier
-          </button>
-        ) : (
-          item.savedAt &&
-          dossiers.length > 0 && (
-            <select
-              aria-label="Add to dossier"
-              value=""
-              onChange={(e) =>
-                e.target.value &&
-                void act(
-                  `/api/workspace/dossiers/${e.target.value}/items`,
-                  json('POST', { investigationId: item.id }),
-                  'Added to the dossier.',
-                )
-              }
+            )}
+            <button
+              type="button"
+              className="btn btn-danger btn-sm"
+              onClick={() => {
+                if (window.confirm('Delete this report permanently? Dossiers keep no copy.')) {
+                  void act(
+                    `${DELETE_PATH[item.module]}${item.id}`,
+                    { method: 'DELETE' },
+                    'Deleted.',
+                  );
+                }
+              }}
             >
-              <option value="">Add to dossier…</option>
-              {dossiers.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
-          )
-        )}
-        <button
-          type="button"
-          className="btn btn-danger btn-sm"
-          onClick={() => {
-            if (window.confirm('Delete this report permanently? Dossiers keep no copy.')) {
-              void act(`${DELETE_PATH[item.module]}${item.id}`, { method: 'DELETE' }, 'Deleted.');
-            }
-          }}
-        >
-          Delete
-        </button>
+              Delete
+            </button>
+          </div>
+        </details>
       </div>
       {confirmRerun === item.id && (
         <p role="alert">

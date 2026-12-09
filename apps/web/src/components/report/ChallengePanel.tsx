@@ -43,18 +43,18 @@ const ACTIVE = new Set(['QUEUED', 'RUNNING']);
 const MODES: Array<{ id: string; label: string; help: string }> = [
   {
     id: 'COUNTEREVIDENCE',
-    label: 'Counterevidence',
+    label: 'Find opposing evidence',
     help: 'Search for evidence that contradicts or weakens the claim, including neutral and primary-record queries.',
   },
   {
     id: 'SCOPE_QUALIFICATION',
-    label: 'Scope and qualifications',
-    help: 'Test definitions, scope and qualifying evidence.',
+    label: 'Check scope and qualifications',
+    help: 'Test definitions, scope boundaries, and qualifying conditions.',
   },
   {
     id: 'ALTERNATIVE_EXPLANATION',
-    label: 'Alternative explanations',
-    help: 'A model proposes hypotheses that are used only as searches; none is treated as established.',
+    label: 'Explore alternative explanations',
+    help: 'Test alternative hypotheses as searches only; none is treated as established without verified evidence.',
   },
 ];
 
@@ -103,7 +103,7 @@ export function ChallengePanel({
       const body = (await res.json().catch(() => null)) as { message?: string } | null;
       if (res.status === 202 || res.status === 200) {
         keyRef.current = null;
-        setMessage('Challenge queued. The original result will not change.');
+        setMessage('Challenge started. The original result will not change.');
         onChanged();
       } else {
         setMessage(body?.message ?? 'The Challenge could not be started.');
@@ -178,18 +178,27 @@ export function ChallengePanel({
           ))}
         </fieldset>
         {policy && (
-          <p
+          <div
             className="discovery-box"
             role="note"
             style={{ marginTop: 0, marginBottom: '0.85rem' }}
           >
-            Cost before you start: one attempt from your daily allowance ({policy.dailyAttemptsUsed}{' '}
-            of {policy.dailyAttemptLimit} used; a retry after a failure can use up to{' '}
-            {policy.attemptsPerChallenge.max}). At most {policy.limits.maxQueries} searches in{' '}
-            {policy.limits.maxRounds} rounds, {policy.limits.maxCandidateUrls} candidate pages,{' '}
-            {policy.limits.maxNewSnapshots} new page fetches, {policy.limits.maxComparisons}{' '}
-            comparisons and {policy.reservedModelRequests} model requests reserved. {policy.note}
-          </p>
+            <p style={{ margin: '0 0 0.45rem' }}>
+              <strong>Allowance check:</strong> Starting a Challenge uses 1 daily allowance (
+              {policy.dailyAttemptsUsed} of {policy.dailyAttemptLimit} used). Original results are
+              never overwritten.
+            </p>
+            <details>
+              <summary className={styles.disclosureSummary}>Technical request limits</summary>
+              <p className={styles.muted} style={{ marginTop: '0.35rem', marginBottom: 0 }}>
+                Up to {policy.attemptsPerChallenge.max} attempt(s) on retry,{' '}
+                {policy.limits.maxQueries} searches across {policy.limits.maxRounds} rounds,{' '}
+                {policy.limits.maxCandidateUrls} candidate pages, {policy.limits.maxNewSnapshots}{' '}
+                new fetches, {policy.limits.maxComparisons} comparisons, and{' '}
+                {policy.reservedModelRequests} reserved model requests. {policy.note}
+              </p>
+            </details>
+          </div>
         )}
         <button
           type="button"
@@ -197,7 +206,7 @@ export function ChallengePanel({
           onClick={() => void start()}
           disabled={!claimId || exhausted || isStarting}
         >
-          {isStarting ? 'Queuing…' : 'Start Challenge'}
+          {isStarting ? 'Starting…' : 'Start Challenge'}
         </button>
         {exhausted && <p className={styles.muted}>Your daily allowance is used up.</p>}
         {message && <p role="status">{message}</p>}

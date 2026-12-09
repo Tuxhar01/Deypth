@@ -183,7 +183,7 @@ describe('Phase 11.6 — Unified Product Experience & Usability', () => {
       }),
     );
     expect(challengeHtml).toContain('Start a Challenge');
-    expect(challengeHtml).toContain('Counterevidence');
+    expect(challengeHtml).toContain('Find opposing evidence');
     expect(challengeHtml).toContain('Factually Accurate');
     expect(challengeHtml).toContain('Start Challenge');
   });

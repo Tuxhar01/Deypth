@@ -7,6 +7,7 @@ import {
   LENS_CATEGORY_LABEL,
   lensCapabilityGroups,
 } from '../../lib/analysis-format';
+import { humanizeEnumCode } from '../../lib/status-labels';
 import styles from './report.module.css';
 
 interface Props {
@@ -34,8 +35,8 @@ export function LensPanel({ lens, lensSource, sourceTitle, onOpenInTrace }: Prop
       <p className={styles.muted}>
         Statement framing:{' '}
         {lens.framing.evaluated
-          ? `${lens.framing.classification ?? 'not recorded'} (${lens.framing.evidenceOutcome ?? 'no outcome'})`
-          : 'not evaluated'}
+          ? `${lens.framing.classification ? humanizeEnumCode(lens.framing.classification) : 'Not recorded'} (${lens.framing.evidenceOutcome ? humanizeEnumCode(lens.framing.evidenceOutcome) : 'No outcome recorded'})`
+          : 'Not evaluated'}
         . Framing is separate from whether each claim is factually accurate.
         {lensSource === 'DERIVED_ON_READ'
           ? ' This Lens was derived when the report was opened, from the stored report only.'
@@ -58,7 +59,7 @@ export function LensPanel({ lens, lensSource, sourceTitle, onOpenInTrace }: Prop
             <p>
               <span className={styles.pill}>{LENS_CATEGORY_LABEL[f.category]}</span>
               <span className={styles.pill}>{EPISTEMIC_LABEL[f.epistemic]}</span>
-              <span className={styles.pill}>{f.basis.replace(/_/g, ' ').toLowerCase()}</span>
+              <span className={styles.pill}>{humanizeEnumCode(f.basis)}</span>
             </p>
             <p>{f.explanation}</p>
             {f.missingContext && (
@@ -140,15 +141,28 @@ export function LensPanel({ lens, lensSource, sourceTitle, onOpenInTrace }: Prop
       )}
       {lens.computations.length > 0 && (
         <ul className="lens-grid" style={{ paddingLeft: 0 }}>
-          {lens.computations.map((c) => (
-            <li key={c.id} className="lens-calc-card">
-              <strong>{c.method.replace(/_/g, ' ').toLowerCase()}:</strong> {c.explanation}{' '}
-              <span className={styles.muted}>
-                Inputs: {c.inputs.map((i) => i.text).join(', ')} (from the submitted text). Assumes:{' '}
-                {c.assumptions.join(' ')} {c.rounding}
-              </span>
-            </li>
-          ))}
+          {lens.computations.map((c) => {
+            const pctMatch = /(\d+(?:\.\d+)?)%/.exec(c.explanation);
+            const pctValue = pctMatch ? Math.min(100, Math.max(0, Number(pctMatch[1]))) : null;
+            return (
+              <li key={c.id} className="lens-calc-card">
+                <strong>{humanizeEnumCode(c.method)}:</strong> {c.explanation}
+                {pctValue !== null && pctValue > 0 && (
+                  <div
+                    className="ratio-visual-track"
+                    role="img"
+                    aria-label={`Visual proportion: ${pctValue}%`}
+                  >
+                    <div className="ratio-visual-fill" style={{ width: `${pctValue}%` }} />
+                  </div>
+                )}
+                <span className={styles.muted}>
+                  Inputs: {c.inputs.map((i) => i.text).join(', ')} (from the submitted text).
+                  Assumes: {c.assumptions.join(' ')} {c.rounding}
+                </span>
+              </li>
+            );
+          })}
         </ul>
       )}
       {lens.quantities.length > 0 && (

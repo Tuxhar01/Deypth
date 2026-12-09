@@ -312,30 +312,48 @@ export function ReviewWorkspace({
   return (
     <section aria-labelledby="review-heading">
       <h2 id="review-heading">Editorial review</h2>
+      <div className="review-stepper" aria-label="Editorial review workflow">
+        <span className={`review-step-item${!loaded ? ' review-step-active' : ''}`}>1. Draft</span>
+        <span
+          className={`review-step-item${loaded && (view?.checks.length ?? 0) === 0 ? ' review-step-active' : ''}`}
+        >
+          2. Select claims
+        </span>
+        <span
+          className={`review-step-item${loaded && (view?.checks.length ?? 0) > 0 && resolved.length === 0 ? ' review-step-active' : ''}`}
+        >
+          3. Check evidence
+        </span>
+        <span
+          className={`review-step-item${loaded && resolved.length > 0 ? ' review-step-active' : ''}`}
+        >
+          4. Review recommendations
+        </span>
+      </div>
       {message && <p role="status">{message}</p>}
 
       {!loaded ? (
         <>
           <p>
-            Triage a draft into claims, choose which to check, and get evidence-linked editorial
+            Analyze a draft into claims, choose which to check, and review evidence-linked editorial
             recommendations. Only the claims you select are checked. A review never rewrites the
-            draft and never says it is accurate or ready to publish.
+            draft or judges overall readiness to publish.
           </p>
           {policy && (
             <p className={styles.muted}>
               Up to {policy.limits.maxSelectedChars.toLocaleString()} selected characters,{' '}
               {policy.limits.maxClaims} listed claims and {policy.limits.maxSelectedClaims} checked
-              claims. Triage reserves up to {policy.triageReservedModelRequests} model requests and
-              makes no search; each check of up to {policy.limits.claimsPerCheck} claims is an
-              investigation (up to {policy.checkReservedModelRequests} model requests, web searches,
-              one daily attempt). Daily attempts used: {policy.dailyAttemptsUsed} of{' '}
+              claims. Claim triage reserves up to {policy.triageReservedModelRequests} model
+              requests and makes no search; each check of up to {policy.limits.claimsPerCheck}{' '}
+              claims is an investigation (up to {policy.checkReservedModelRequests} model requests,
+              web searches, one daily attempt). Daily attempts used: {policy.dailyAttemptsUsed} of{' '}
               {policy.dailyAttemptLimit}. {policy.note}
             </p>
           )}
           <IngestionPanel
             idPrefix="review-draft"
             heading="Draft to review"
-            submitLabel="Start triage"
+            submitLabel="Analyze draft"
             maxScope={policy?.limits.maxSelectedChars ?? 20000}
             submit={submit}
           />

@@ -360,7 +360,7 @@ export function InvestigationSummary({
           {/* Executive Summary Card */}
           <div className="executive-summary-card">
             <div className="card-header-clean">
-              <span className="eyebrow-mini">SYNTHESIS &amp; VERDICT</span>
+              <p className="report-question-eyebrow">1. What did Deypth find?</p>
               <h3 className="section-title">Investigation Summary</h3>
             </div>
 
@@ -625,6 +625,7 @@ export function InvestigationSummary({
 
                 {response.statementFraming.uncertaintyNotes && (
                   <div className="statement-framing-uncertainty">
+                    <p className="report-question-eyebrow">3. What remains uncertain or missing?</p>
                     <span className="hierarchy-sublabel">Uncertainty &amp; Boundary Notes:</span>
                     <p className="uncertainty-text">{response.statementFraming.uncertaintyNotes}</p>
                   </div>
@@ -636,7 +637,7 @@ export function InvestigationSummary({
           {/* Extracted Claims Section */}
           <div className="claims-section">
             <div className="section-header-clean">
-              <span className="eyebrow-mini">ATOMIC DECOMPOSITION</span>
+              <p className="report-question-eyebrow">2. What evidence supports those findings?</p>
               <h3 className="section-title">{`Extracted Claims (${response.claims.length})`}</h3>
               <p className="section-subtitle">
                 Statements evaluated separately for factual veracity and framing fidelity:

@@ -351,9 +351,9 @@ export const STATEMENT_FRAMING_OUTCOME_META: Record<
       'Proposed evidence source did not meet institutional editorial credibility standards required to substantiate a material framing omission.',
   },
   CRYPTOGRAPHICALLY_VERIFIED: {
-    label: 'Cryptographically Verified',
+    label: 'Exact Quotation Match',
     description:
-      'Contextual evidence quotation was verified character-by-character against immutable snapshot SHA-256 hash (verifies quotation accuracy in captured snapshot, not cryptographic proof of semantic truth).',
+      'Quoted text matches the captured source snapshot character-for-character (confirms quotation accuracy, not factual truth).',
   },
   PREMISE_INACCURATE: {
     label: 'Premise Inaccurate',
@@ -430,4 +430,21 @@ export function humanizeWorkspaceJob(
     return 'Finished';
   }
   return humanizeEnumCode(state);
+}
+
+export const PIPELINE_STAGE_LABEL: Record<string, string> = {
+  CLAIM_EXTRACTION: 'Identifying claims',
+  SOURCE_DISCOVERY: 'Finding relevant sources',
+  EVIDENCE_COLLECTION: 'Collecting source pages',
+  CLAIM_SOURCE_COMPARISON: 'Checking evidence',
+  MISSING_CONTEXT_DETECTION: 'Examining missing context',
+  STATEMENT_FRAMING_SYNTHESIS: 'Examining missing context',
+  REPORT_RECONSTRUCTION: 'Preparing findings',
+};
+
+export function humanizePipelineStage(stage: string | null | undefined): string {
+  if (!stage) return 'Processing';
+  const mapped = PIPELINE_STAGE_LABEL[stage.toUpperCase()];
+  if (mapped) return mapped;
+  return humanizeEnumCode(stage);
 }

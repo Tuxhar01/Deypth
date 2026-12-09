@@ -13,6 +13,8 @@ import { SharedReportClient } from '../src/components/SharedReportClient';
 import { SiteHeader } from '../src/components/SiteHeader';
 import { ThemeToggle, resolveTheme } from '../src/components/ThemeToggle';
 import { LensPanel } from '../src/components/report/LensPanel';
+import { IngestionPanel } from '../src/components/IngestionPanel';
+import { humanizePipelineStage } from '../src/lib/status-labels';
 
 describe('Phase 12A — Design System, Theme Tokens & Unified Product UI', () => {
   it('defines the exact light and dark Editorial Ledger palette tokens cleanly in editorial.css', () => {
@@ -159,5 +161,29 @@ describe('Phase 12A — Design System, Theme Tokens & Unified Product UI', () =>
     expect(html).toContain('lens-question-card');
     expect(html).toContain('lens-capabilities-grid');
     expect(html).toContain('data-testid="lens-capabilities"');
+    expect(html).toContain('Misleading Omission (Exact Quotation Match)');
+    expect(html).not.toContain('CRYPTOGRAPHICALLY_VERIFIED');
+  });
+
+  it('Phase 12A.1: provides unified shell CSS, contrast overrides, plain-English stages, and welcoming composer', () => {
+    const css = fs.readFileSync(path.resolve(__dirname, '../src/app/editorial.css'), 'utf8');
+    expect(css).toContain('.ws-shell');
+    expect(css).toContain('.ws-sidebar');
+    expect(css).toContain('.ws-mobile-bar');
+    expect(css).toContain('.composer-hero-box');
+    expect(css).toContain('.summary-paragraph');
+    expect(css).toContain('--text-secondary: #5b625d');
+
+    expect(humanizePipelineStage('CLAIM_EXTRACTION')).toBe('Identifying claims');
+    expect(humanizePipelineStage('CLAIM_SOURCE_COMPARISON')).toBe('Checking evidence');
+
+    const composerHtml = renderToString(
+      React.createElement(IngestionPanel, {
+        submit: async () => ({ ok: true }),
+      }),
+    );
+    expect(composerHtml).toContain('Look beyond the claim.');
+    expect(composerHtml).toContain('Check the facts.');
+    expect(composerHtml).toContain('Investigate');
   });
 });

@@ -187,9 +187,9 @@ describe('Phase 8 report experience', () => {
         }),
       ),
     );
-    expect(html).toContain('Cost before you start');
-    expect(html).toContain('At most 4 searches in 2 rounds');
-    expect(html).toContain('8 model requests reserved');
+    expect(html).toContain('Allowance check:');
+    expect(html).toContain('4 searches across 2 rounds');
+    expect(html).toContain('8 reserved model requests');
     const publicHtml = text(
       renderToString(
         React.createElement(ChallengePanel, {

@@ -45,29 +45,29 @@ export function InvestigationProgress({ startedAt, onAbort }: InvestigationProgr
       </div>
 
       <p className="progress-description">
-        Executing multi-source investigation pipeline. This process discovers public web sources,
-        captures SHA-256 fingerprinted HTTPS snapshots, evaluates context gaps with AI, and
-        deterministically verifies quotation spans against snapshot hashes.
+        Executing multi-source investigation pipeline. This synchronous process discovers
+        independent web sources, captures SHA-256 fingerprinted HTTPS snapshots, evaluates context
+        gaps with AI, and deterministically verifies quotation spans against snapshot hashes.
       </p>
 
       <div className="pipeline-steps-disclosure" aria-label="Investigation execution phases">
-        <div className="phase-pill">1. Claim Extraction</div>
+        <div className="phase-pill">1. Identifying claims</div>
         <div className="phase-arrow" aria-hidden="true">
           →
         </div>
-        <div className="phase-pill">2. Source Discovery</div>
+        <div className="phase-pill">2. Finding relevant sources</div>
         <div className="phase-arrow" aria-hidden="true">
           →
         </div>
-        <div className="phase-pill">3. HTTPS Snapshots</div>
+        <div className="phase-pill">3. Checking evidence</div>
         <div className="phase-arrow" aria-hidden="true">
           →
         </div>
-        <div className="phase-pill">4. AI Comparison</div>
+        <div className="phase-pill">4. Examining missing context</div>
         <div className="phase-arrow" aria-hidden="true">
           →
         </div>
-        <div className="phase-pill">5. Deterministic Verification</div>
+        <div className="phase-pill">5. Preparing findings</div>
       </div>
 
       <div className="progress-notice-box">

@@ -22,6 +22,33 @@ const TABS: Array<{ id: Tab; label: string }> = [
 
 const DEFAULT_MAX_SCOPE = INGESTION_LIMITS.investigationMaxChars;
 
+const COMPOSER_EXAMPLES: Array<{ label: string; text: string }> = [
+  {
+    label: 'Factual check',
+    text: 'The James Webb Space Telescope launched on December 25, 2021, aboard an Ariane 5 rocket from Kourou, French Guiana.',
+  },
+  {
+    label: 'Missing context',
+    text: 'The Titanic carried 20 lifeboats on its 1912 maiden voyage, exceeding the British Board of Trade safety regulations of the era.',
+  },
+  {
+    label: 'Numerical reasoning',
+    text: "India's population decreased from approximately 1.21 billion in 2011 to 1.4 billion in 2023.",
+  },
+];
+
+function detectSingleHttpsUrl(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed || /\s/.test(trimmed)) return null;
+  if (!/^https:\/\/[^\s]+$/i.test(trimmed)) return null;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 export interface IngestionSubmitResult {
   ok: boolean;
   message?: string;
@@ -34,6 +61,8 @@ interface Props {
   idPrefix?: string;
   heading?: string;
   submitLabel?: string;
+  /** Render the centered welcoming hero composer for the main Investigate view. */
+  heroMode?: boolean;
   /** Selected-character limit; the investigation limit by default (Editorial Review: 20,000). */
   maxScope?: number;
 }
@@ -72,7 +101,8 @@ export function IngestionPanel({
   submit,
   idPrefix = 'ingest',
   heading = 'New investigation',
-  submitLabel = 'Queue investigation',
+  submitLabel = 'Investigate',
+  heroMode = idPrefix === 'ingest',
   maxScope = DEFAULT_MAX_SCOPE,
 }: Props) {
   const MAX_SCOPE = maxScope;
@@ -335,320 +365,373 @@ export function IngestionPanel({
     ? doc.blocks.filter((b) => !b.corrected && (b.ocr?.lowConfidenceWords.length ?? 0) > 0).length
     : 0;
 
+  const detectedUrl = tab === 'TEXT' ? detectSingleHttpsUrl(text) : null;
+
   return (
-    <section aria-labelledby={ids.heading} className="composer-shell" onPaste={onPaste}>
-      <h2 id={ids.heading}>{heading}</h2>
-      <div role="tablist" aria-label="Input type">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            id={`${ids.prefix}-tab-${t.id}`}
-            aria-selected={tab === t.id}
-            aria-controls={`${ids.prefix}-panel-${t.id}`}
-            className="btn"
-            onClick={() => {
-              if (tab !== t.id) reset();
-              setTab(t.id);
-            }}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      <div
-        role="tabpanel"
-        id={`${ids.prefix}-panel-${tab}`}
-        aria-labelledby={`${ids.prefix}-tab-${tab}`}
-      >
-        {tab === 'TEXT' && (
-          <form onSubmit={(e) => void submitText(e)}>
-            <label htmlFor={ids.text}>Statement or passage to investigate</label>
-            <textarea
-              id={ids.text}
-              value={text}
-              maxLength={MAX_SCOPE}
-              rows={5}
-              placeholder="Paste a claim, article excerpt, speech quote, or drop/paste a screenshot…"
-              onChange={(e) => {
-                setText(e.target.value);
-                draftKey.current = null;
-              }}
-              style={{ width: '100%', marginTop: '0.45rem' }}
-            />
-            <div className="composer-footer-row">
-              <span className="char-counter">
-                {text.length.toLocaleString()} / {MAX_SCOPE.toLocaleString()} characters · Paste an
-                image anytime
-              </span>
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={!text.trim() || isSubmitting}
-              >
-                {isSubmitting ? 'Queuing…' : submitLabel}
-              </button>
-            </div>
-          </form>
-        )}
-
-        {tab === 'URL' && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void previewUrl();
-            }}
-          >
-            <label htmlFor={ids.url}>Public https:// address</label>
-            <input
-              id={ids.url}
-              type="url"
-              inputMode="url"
-              value={url}
-              placeholder="https://"
-              onChange={(e) => setUrl(e.target.value)}
-              style={{ width: '100%', marginTop: '0.45rem' }}
-            />
-            <div className="composer-footer-row">
-              <span className="composer-lead" style={{ marginBottom: 0 }}>
-                The server fetches the page once and extracts the article text. Paywalled or
-                login-gated pages are not bypassed. Loading a preview uses no AI quota.
-              </span>
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={!url.trim() || !!progress}
-              >
-                Load preview
-              </button>
-            </div>
-          </form>
-        )}
-
-        {(tab === 'PDF' || tab === 'IMAGE') && (
-          <div>
-            <div
-              className={`composer-dropzone ${dragOver ? 'is-dragover' : ''}`}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDragOver(true);
-              }}
-              onDragLeave={() => setDragOver(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDragOver(false);
-                void onFiles(e.dataTransfer.files);
+    <section
+      aria-labelledby={ids.heading}
+      className={heroMode ? 'composer-hero-box' : 'composer-shell'}
+      onPaste={onPaste}
+    >
+      {heroMode ? (
+        <header>
+          <h1 id={ids.heading} className="composer-hero-title">
+            Look beyond the claim.
+          </h1>
+          <p className="composer-hero-subtitle">Check the facts. Discover what&apos;s missing.</p>
+        </header>
+      ) : (
+        <h2 id={ids.heading}>{heading}</h2>
+      )}
+      <div className={heroMode ? 'composer-surface' : undefined}>
+        <div role="tablist" aria-label="Input type">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              id={`${ids.prefix}-tab-${t.id}`}
+              aria-selected={tab === t.id}
+              aria-controls={`${ids.prefix}-panel-${t.id}`}
+              onClick={() => {
+                if (tab !== t.id) reset();
+                setTab(t.id);
               }}
             >
-              <label htmlFor={ids.file}>
-                {tab === 'PDF'
-                  ? `Choose or drop a PDF (up to ${INGESTION_LIMITS.pdfMaxBytes / 1048576} MB, ${INGESTION_LIMITS.pdfMaxPages} pages per pass, OCR for up to ${INGESTION_LIMITS.ocrMaxPdfPages} scanned pages)`
-                  : `Choose, drop or paste a PNG, JPEG or WebP image (up to ${INGESTION_LIMITS.imageMaxBytes / 1048576} MB and ${INGESTION_LIMITS.imageMaxDimension} pixels per side)`}
-              </label>
-              <input
-                id={ids.file}
-                type="file"
-                accept={tab === 'PDF' ? 'application/pdf,.pdf' : 'image/png,image/jpeg,image/webp'}
-                onChange={(e) => void onFiles(e.target.files)}
-              />
-            </div>
-            <p className="composer-lead" style={{ marginTop: '0.65rem', marginBottom: 0 }}>
-              The file is read in your browser and is not uploaded. Only the text you confirm is
-              sent. Text recognition reports what it can read; it does not reconstruct cut-off text,
-              read values from charts, or judge whether an image is authentic.
-            </p>
-          </div>
-        )}
-      </div>
-
-      {progress && (
-        <div role="status" aria-live="polite">
-          <p>{progress.label}</p>
-          {progress.fraction !== undefined ? (
-            <progress value={progress.fraction} max={1} aria-label="Extraction progress" />
-          ) : (
-            <progress aria-label="Extraction progress" />
-          )}{' '}
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              abortRef.current?.abort();
-            }}
-          >
-            Cancel
-          </button>
+              {t.label}
+            </button>
+          ))}
         </div>
-      )}
 
-      {error && (
-        <p role="alert">
-          {error}{' '}
-          {tab !== 'TEXT' && (
+        <div
+          role="tabpanel"
+          id={`${ids.prefix}-panel-${tab}`}
+          aria-labelledby={`${ids.prefix}-tab-${tab}`}
+        >
+          {tab === 'TEXT' && (
+            <form onSubmit={(e) => void submitText(e)}>
+              <label htmlFor={ids.text}>Statement, claim, or article excerpt</label>
+              <textarea
+                id={ids.text}
+                value={text}
+                maxLength={MAX_SCOPE}
+                rows={heroMode ? 4 : 5}
+                placeholder="Paste a claim, speech quote, URL, or drop a screenshot…"
+                onChange={(e) => {
+                  setText(e.target.value);
+                  draftKey.current = null;
+                }}
+                style={{ width: '100%', marginTop: '0.45rem' }}
+              />
+              {detectedUrl && (
+                <div className="status-banner" style={{ marginTop: '0.55rem' }}>
+                  <span>Web page URL detected. Preview extracted text before investigating.</span>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => {
+                      reset();
+                      setTab('URL');
+                      setUrl(detectedUrl);
+                    }}
+                  >
+                    Switch to Web page
+                  </button>
+                </div>
+              )}
+              <div className="composer-footer-row">
+                <span className="char-counter">
+                  {text.length.toLocaleString()} / {MAX_SCOPE.toLocaleString()} characters · Paste
+                  or drop an image anytime
+                </span>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={!text.trim() || isSubmitting}
+                >
+                  {isSubmitting ? 'Starting…' : submitLabel}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {tab === 'URL' && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void previewUrl();
+              }}
+            >
+              <label htmlFor={ids.url}>Public https:// address</label>
+              <input
+                id={ids.url}
+                type="url"
+                inputMode="url"
+                value={url}
+                placeholder="https://"
+                onChange={(e) => setUrl(e.target.value)}
+                style={{ width: '100%', marginTop: '0.45rem' }}
+              />
+              <div className="composer-footer-row">
+                <span className="composer-lead" style={{ marginBottom: 0 }}>
+                  The server fetches the page once and extracts the article text. Paywalled or
+                  login-gated pages are not bypassed. Loading a preview uses no AI quota.
+                </span>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={!url.trim() || !!progress}
+                >
+                  Load preview
+                </button>
+              </div>
+            </form>
+          )}
+
+          {(tab === 'PDF' || tab === 'IMAGE') && (
+            <div>
+              <div
+                className={`composer-dropzone ${dragOver ? 'is-dragover' : ''}`}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragOver(true);
+                }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragOver(false);
+                  void onFiles(e.dataTransfer.files);
+                }}
+              >
+                <label htmlFor={ids.file}>
+                  {tab === 'PDF'
+                    ? `Choose or drop a PDF (up to ${INGESTION_LIMITS.pdfMaxBytes / 1048576} MB, ${INGESTION_LIMITS.pdfMaxPages} pages per pass, OCR for up to ${INGESTION_LIMITS.ocrMaxPdfPages} scanned pages)`
+                    : `Choose, drop or paste a PNG, JPEG or WebP image (up to ${INGESTION_LIMITS.imageMaxBytes / 1048576} MB and ${INGESTION_LIMITS.imageMaxDimension} pixels per side)`}
+                </label>
+                <input
+                  id={ids.file}
+                  type="file"
+                  accept={
+                    tab === 'PDF' ? 'application/pdf,.pdf' : 'image/png,image/jpeg,image/webp'
+                  }
+                  onChange={(e) => void onFiles(e.target.files)}
+                />
+              </div>
+              <p className="composer-lead" style={{ marginTop: '0.65rem', marginBottom: 0 }}>
+                The file is read in your browser and is not uploaded. Only the text you confirm is
+                sent. Text recognition reports what it can read; it does not reconstruct cut-off
+                text, read values from charts, or judge whether an image is authentic.
+              </p>
+            </div>
+          )}
+        </div>
+
+        {progress && (
+          <div role="status" aria-live="polite">
+            <p>{progress.label}</p>
+            {progress.fraction !== undefined ? (
+              <progress value={progress.fraction} max={1} aria-label="Extraction progress" />
+            ) : (
+              <progress aria-label="Extraction progress" />
+            )}{' '}
             <button
               type="button"
               className="btn"
               onClick={() => {
-                reset();
-                setTab('TEXT');
+                abortRef.current?.abort();
               }}
             >
-              Enter text manually
-            </button>
-          )}
-        </p>
-      )}
-
-      {doc && (
-        <section aria-labelledby={ids.previewHeading}>
-          <h3 id={ids.previewHeading}>Review the extracted text</h3>
-          <DocumentHeader doc={doc} />
-          {doc.warnings.length > 0 && (
-            <ul aria-label="Extraction warnings">
-              {doc.warnings.slice(0, 20).map((w, i) => (
-                <li key={i}>
-                  {w.page ? `Page ${w.page}: ` : ''}
-                  {w.message}
-                </li>
-              ))}
-              {doc.warnings.length > 20 && <li>{doc.warnings.length - 20} more warnings.</li>}
-            </ul>
-          )}
-          {doc.kind === 'PDF' && (doc.coverage.pagesNotProcessed?.length ?? 0) > 0 && file && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void (async () => {
-                  const { parsePageRange } = await import('../lib/browser-extraction');
-                  const pages = parsePageRange(pageRange, doc.coverage.totalPages ?? 100_000);
-                  if (!pages) {
-                    setError(
-                      `Enter pages such as "41-80" (at most ${INGESTION_LIMITS.pdfMaxPages} pages).`,
-                    );
-                    return;
-                  }
-                  await runExtraction('PDF', file, pages);
-                })();
-              }}
-            >
-              <label htmlFor={ids.pages}>Extract other pages instead (for example 41-80)</label>
-              <input
-                id={ids.pages}
-                value={pageRange}
-                onChange={(e) => setPageRange(e.target.value)}
-              />
-              <button type="submit" className="btn">
-                Extract these pages
-              </button>
-            </form>
-          )}
-          {notice && <p role="status">{notice}</p>}
-          <p>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => setSelected(new Set(doc.blocks.map((b) => b.id)))}
-            >
-              Select all
-            </button>{' '}
-            <button type="button" className="btn" onClick={() => setSelected(new Set())}>
-              Clear selection
-            </button>
-          </p>
-          <ol style={{ listStyle: 'none', padding: 0, maxHeight: '32rem', overflowY: 'auto' }}>
-            {doc.blocks.map((block) => (
-              <li key={block.id} style={{ marginBottom: '0.75rem' }}>
-                <input
-                  type="checkbox"
-                  id={`${ids.block}${block.id}`}
-                  checked={selected.has(block.id)}
-                  onChange={() => toggle(block.id)}
-                />{' '}
-                <label htmlFor={`${ids.block}${block.id}`}>
-                  {block.page ? `Page ${block.page} · ` : ''}
-                  {block.kind.toLowerCase().replace('_', ' ')}
-                  {block.method === 'OCR_TESSERACT' && block.ocr
-                    ? ` · recognized text, ${(block.ocr.meanConfidence * 100).toFixed(0)}% confidence`
-                    : ''}
-                  {block.corrected ? ' · corrected by you' : ''}
-                </label>
-                {editing?.id === block.id ? (
-                  <div>
-                    <label htmlFor={`${ids.edit}${block.id}`}>Corrected text</label>
-                    <textarea
-                      id={`${ids.edit}${block.id}`}
-                      value={editing.value}
-                      rows={4}
-                      style={{ width: '100%' }}
-                      onChange={(e) => setEditing({ id: block.id, value: e.target.value })}
-                    />
-                    <button type="button" className="btn" onClick={() => void saveEdit()}>
-                      Save correction
-                    </button>{' '}
-                    <button type="button" className="btn" onClick={() => setEditing(null)}>
-                      Discard
-                    </button>
-                    {block.originalText && (
-                      <p>
-                        Extracted text: <q>{block.originalText}</q>
-                      </p>
-                    )}
-                  </div>
-                ) : (
-                  <div>
-                    <BlockText block={block} />{' '}
-                    <button
-                      type="button"
-                      className="btn"
-                      aria-label={`Edit block ${block.readingOrder + 1}`}
-                      onClick={() => setEditing({ id: block.id, value: block.text })}
-                    >
-                      Edit
-                    </button>
-                  </div>
-                )}
-              </li>
-            ))}
-          </ol>
-          <p aria-live="polite">
-            Selected {selected.size} of {doc.blocks.length} blocks, {chars.toLocaleString()} of at
-            most {MAX_SCOPE.toLocaleString()} characters.
-            {overLimit ? ' The selection is too long; deselect some passages.' : ''}
-          </p>
-          {usesOcr && lowConfidenceBlocks > 0 && (
-            <p>
-              {lowConfidenceBlocks} block(s) contain highlighted words recognized with low
-              confidence. Claims drawn from uncorrected low-confidence text are reported without a
-              definitive conclusion. Correct them against the original to avoid this.
-            </p>
-          )}
-          <p>
-            <input
-              type="checkbox"
-              id={ids.confirm}
-              checked={confirmed}
-              onChange={(e) => setConfirmed(e.target.checked)}
-            />{' '}
-            <label htmlFor={ids.confirm}>
-              I reviewed the selected text and it matches the original document.
-            </label>
-          </p>
-          <div className="composer-footer-row">
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={!confirmed || selected.size === 0 || overLimit || isSubmitting}
-              onClick={() => void submitDocument()}
-            >
-              {isSubmitting ? 'Queuing…' : submitLabel}
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={reset}>
-              Discard
+              Cancel
             </button>
           </div>
-        </section>
+        )}
+
+        {error && (
+          <p role="alert">
+            {error}{' '}
+            {tab !== 'TEXT' && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  reset();
+                  setTab('TEXT');
+                }}
+              >
+                Enter text manually
+              </button>
+            )}
+          </p>
+        )}
+
+        {doc && (
+          <section aria-labelledby={ids.previewHeading}>
+            <h3 id={ids.previewHeading}>Review the extracted text</h3>
+            <DocumentHeader doc={doc} />
+            {doc.warnings.length > 0 && (
+              <ul aria-label="Extraction warnings">
+                {doc.warnings.slice(0, 20).map((w, i) => (
+                  <li key={i}>
+                    {w.page ? `Page ${w.page}: ` : ''}
+                    {w.message}
+                  </li>
+                ))}
+                {doc.warnings.length > 20 && <li>{doc.warnings.length - 20} more warnings.</li>}
+              </ul>
+            )}
+            {doc.kind === 'PDF' && (doc.coverage.pagesNotProcessed?.length ?? 0) > 0 && file && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void (async () => {
+                    const { parsePageRange } = await import('../lib/browser-extraction');
+                    const pages = parsePageRange(pageRange, doc.coverage.totalPages ?? 100_000);
+                    if (!pages) {
+                      setError(
+                        `Enter pages such as "41-80" (at most ${INGESTION_LIMITS.pdfMaxPages} pages).`,
+                      );
+                      return;
+                    }
+                    await runExtraction('PDF', file, pages);
+                  })();
+                }}
+              >
+                <label htmlFor={ids.pages}>Extract other pages instead (for example 41-80)</label>
+                <input
+                  id={ids.pages}
+                  value={pageRange}
+                  onChange={(e) => setPageRange(e.target.value)}
+                />
+                <button type="submit" className="btn">
+                  Extract these pages
+                </button>
+              </form>
+            )}
+            {notice && <p role="status">{notice}</p>}
+            <p>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setSelected(new Set(doc.blocks.map((b) => b.id)))}
+              >
+                Select all
+              </button>{' '}
+              <button type="button" className="btn" onClick={() => setSelected(new Set())}>
+                Clear selection
+              </button>
+            </p>
+            <ol style={{ listStyle: 'none', padding: 0, maxHeight: '32rem', overflowY: 'auto' }}>
+              {doc.blocks.map((block) => (
+                <li key={block.id} style={{ marginBottom: '0.75rem' }}>
+                  <input
+                    type="checkbox"
+                    id={`${ids.block}${block.id}`}
+                    checked={selected.has(block.id)}
+                    onChange={() => toggle(block.id)}
+                  />{' '}
+                  <label htmlFor={`${ids.block}${block.id}`}>
+                    {block.page ? `Page ${block.page} · ` : ''}
+                    {block.kind.toLowerCase().replace('_', ' ')}
+                    {block.method === 'OCR_TESSERACT' && block.ocr
+                      ? ` · recognized text, ${(block.ocr.meanConfidence * 100).toFixed(0)}% confidence`
+                      : ''}
+                    {block.corrected ? ' · corrected by you' : ''}
+                  </label>
+                  {editing?.id === block.id ? (
+                    <div>
+                      <label htmlFor={`${ids.edit}${block.id}`}>Corrected text</label>
+                      <textarea
+                        id={`${ids.edit}${block.id}`}
+                        value={editing.value}
+                        rows={4}
+                        style={{ width: '100%' }}
+                        onChange={(e) => setEditing({ id: block.id, value: e.target.value })}
+                      />
+                      <button type="button" className="btn" onClick={() => void saveEdit()}>
+                        Save correction
+                      </button>{' '}
+                      <button type="button" className="btn" onClick={() => setEditing(null)}>
+                        Discard
+                      </button>
+                      {block.originalText && (
+                        <p>
+                          Extracted text: <q>{block.originalText}</q>
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <div>
+                      <BlockText block={block} />{' '}
+                      <button
+                        type="button"
+                        className="btn"
+                        aria-label={`Edit block ${block.readingOrder + 1}`}
+                        onClick={() => setEditing({ id: block.id, value: block.text })}
+                      >
+                        Edit
+                      </button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ol>
+            <p aria-live="polite">
+              Selected {selected.size} of {doc.blocks.length} blocks, {chars.toLocaleString()} of at
+              most {MAX_SCOPE.toLocaleString()} characters.
+              {overLimit ? ' The selection is too long; deselect some passages.' : ''}
+            </p>
+            {usesOcr && lowConfidenceBlocks > 0 && (
+              <p>
+                {lowConfidenceBlocks} block(s) contain highlighted words recognized with low
+                confidence. Claims drawn from uncorrected low-confidence text are reported without a
+                definitive conclusion. Correct them against the original to avoid this.
+              </p>
+            )}
+            <p>
+              <input
+                type="checkbox"
+                id={ids.confirm}
+                checked={confirmed}
+                onChange={(e) => setConfirmed(e.target.checked)}
+              />{' '}
+              <label htmlFor={ids.confirm}>
+                I reviewed the selected text and it matches the original document.
+              </label>
+            </p>
+            <div className="composer-footer-row">
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!confirmed || selected.size === 0 || overLimit || isSubmitting}
+                onClick={() => void submitDocument()}
+              >
+                {isSubmitting ? 'Starting…' : submitLabel}
+              </button>
+              <button type="button" className="btn btn-secondary" onClick={reset}>
+                Discard
+              </button>
+            </div>
+          </section>
+        )}
+      </div>
+
+      {heroMode && !doc && (
+        <div className="composer-examples" aria-label="Example claims">
+          {COMPOSER_EXAMPLES.map((ex) => (
+            <button
+              key={ex.label}
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                setTab('TEXT');
+                setText(ex.text);
+                draftKey.current = null;
+              }}
+            >
+              Try: {ex.label}
+            </button>
+          ))}
+        </div>
       )}
     </section>
   );

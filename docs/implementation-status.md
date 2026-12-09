@@ -1,6 +1,6 @@
 # Ghostwriter v2 — Implementation Status Matrix
 
-_Last updated: 2026-11-23 (Step 5B Live Investigation Validation, SSRF Security, and Verdict Integrity Completed)_
+_Last updated: 2026-12-09 (Phase 12A.1 Premium Product Experience Redesign Completed)_
 
 This document maintains an accurate, verifiable record of what has been implemented, what is currently mocked/stubbed, and what is planned for subsequent milestones.
 
