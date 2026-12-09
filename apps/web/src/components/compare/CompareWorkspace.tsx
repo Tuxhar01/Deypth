@@ -231,12 +231,10 @@ export function CompareWorkspace({
         </section>
       ) : (
         <>
-          <p>
-            Compare two to four documents about the same subject: what they agree on, where their
-            assertions differ, whether a difference is one of scope, period or definition, and how
-            they present it. Agreement between documents does not establish truth, and a comparison
-            does not say which document is correct; you can verify selected claims externally
-            afterwards.
+          <p className={styles.muted}>
+            Compare two to four documents claim by claim. Agreement between documents does not
+            establish truth, and comparisons never decide which document is right; verify selected
+            claims externally afterwards.
           </p>
           <div className={styles.slots}>
             {slots.map((s, i) => (

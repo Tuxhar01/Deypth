@@ -2109,3 +2109,77 @@ code {
     border-radius: 12px;
   }
 }
+
+/* ==========================================================================
+   Phase 12E — Hero Non-Overlapping Spatial Composition & Reduced Boxiness
+   ========================================================================== */
+
+.mi-hero {
+  padding: clamp(1.25rem, 3vw, 2.25rem) 0 clamp(2rem, 4vw, 3rem) !important;
+}
+
+@media (min-width: 721px) {
+  .mi-stage {
+    min-height: 440px;
+  }
+  .mi-doc-statement {
+    left: 4% !important;
+    top: 11% !important;
+    width: 44% !important;
+  }
+  .mi-chip-0 {
+    left: 4% !important;
+    top: 43% !important;
+    max-width: 44% !important;
+  }
+  .mi-chip-1 {
+    left: 4% !important;
+    top: 59% !important;
+    max-width: 44% !important;
+  }
+  .mi-doc-source {
+    right: 4% !important;
+    top: 11% !important;
+    width: 44% !important;
+  }
+  .mi-badge-match {
+    right: 4% !important;
+    top: 45% !important;
+  }
+  .mi-card-context {
+    left: auto !important;
+    right: 4% !important;
+    top: 56% !important;
+    bottom: auto !important;
+    width: 44% !important;
+    border-color: var(--border-accent) !important;
+  }
+  .mi-card-report {
+    left: 4% !important;
+    right: 4% !important;
+    bottom: 8.5% !important;
+    width: auto !important;
+    flex-direction: row !important;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.45rem 1rem !important;
+    border-color: var(--border-accent) !important;
+    box-shadow: var(--shadow-md) !important;
+  }
+}
+
+/* Reduced boxiness on Methodology principles & Lens coverage columns */
+.mi-principle {
+  background: transparent !important;
+  border: none !important;
+  border-top: 1px solid var(--border-medium) !important;
+  border-radius: 0 !important;
+  padding: 1rem 0 !important;
+  box-shadow: none !important;
+}
+
+.mi-coverage-col {
+  border-radius: 10px !important;
+  background: var(--bg-surface) !important;
+}

@@ -20,6 +20,71 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'IMAGE', label: 'Screenshot or image' },
 ];
 
+function TabIcon({ id }: { id: Tab }) {
+  if (id === 'TEXT') {
+    return (
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        aria-hidden="true"
+      >
+        <path d="M4 6h16M4 12h16M4 18h10" />
+      </svg>
+    );
+  }
+  if (id === 'URL') {
+    return (
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        aria-hidden="true"
+      >
+        <circle cx="12" cy="12" r="9" />
+        <path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+      </svg>
+    );
+  }
+  if (id === 'PDF') {
+    return (
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        aria-hidden="true"
+      >
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+        <path d="M14 2v6h6M8 13h8M8 17h5" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      aria-hidden="true"
+    >
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <circle cx="8.5" cy="8.5" r="1.5" />
+      <path d="m21 15-5-5L5 21" />
+    </svg>
+  );
+}
+
 const DEFAULT_MAX_SCOPE = INGESTION_LIMITS.investigationMaxChars;
 
 const COMPOSER_EXAMPLES: Array<{ label: string; text: string }> = [
@@ -399,11 +464,13 @@ export function IngestionPanel({
               id={`${ids.prefix}-tab-${t.id}`}
               aria-selected={tab === t.id}
               aria-controls={`${ids.prefix}-panel-${t.id}`}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
               onClick={() => {
                 if (tab !== t.id) reset();
                 setTab(t.id);
               }}
             >
+              <TabIcon id={t.id} />
               {t.label}
             </button>
           ))}

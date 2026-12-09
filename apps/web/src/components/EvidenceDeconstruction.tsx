@@ -66,6 +66,7 @@ export function EvidenceDeconstruction() {
   const stageRef = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState(DECONSTRUCTION_STEPS.length - 1);
   const [animated, setAnimated] = useState(false);
+  const [paused, setPaused] = useState(false);
   const [visible, setVisible] = useState(true);
   const [webglReady, setWebglReady] = useState(false);
   const [isDark, setIsDark] = useState(false);
@@ -102,16 +103,16 @@ export function EvidenceDeconstruction() {
     return () => io.disconnect();
   }, []);
 
-  // Advance the sequence while visible and the tab is shown.
+  // Advance the sequence while visible, unpaused, and the tab is shown.
   useEffect(() => {
-    if (!animated || !visible) return;
+    if (!animated || !visible || paused) return;
     const timer = window.setInterval(() => {
       if (document.hidden) return;
       // One extra tick holds the full composition before the loop restarts.
       setStep((s) => (s + 1) % (DECONSTRUCTION_STEPS.length + 1));
     }, STEP_MS);
     return () => window.clearInterval(timer);
-  }, [animated, visible]);
+  }, [animated, visible, paused]);
 
   // Mouse parallax: CSS variables on the stage, written at most once per frame. Fine pointers only.
   useEffect(() => {
@@ -161,7 +162,7 @@ export function EvidenceDeconstruction() {
         <div className="mi-webgl-backdrop" aria-hidden="true">
           <SceneBoundary>
             <Suspense fallback={null}>
-              <EvidenceScene3D step={s} isDark={isDark} paused={!visible} />
+              <EvidenceScene3D step={s} isDark={isDark} paused={!visible || paused} />
             </Suspense>
           </SceneBoundary>
         </div>
@@ -232,6 +233,17 @@ export function EvidenceDeconstruction() {
           Built from a bundled offline demo fixture, not a live result. Step:{' '}
           <strong>{DECONSTRUCTION_STEPS[s]}</strong>
         </span>
+        {animated && (
+          <button
+            type="button"
+            className="mi-step-rail-btn"
+            aria-pressed={paused}
+            aria-label={paused ? 'Play evidence sequence' : 'Pause evidence sequence'}
+            onClick={() => setPaused((p) => !p)}
+          >
+            {paused ? 'Play' : 'Pause'}
+          </button>
+        )}
       </figcaption>
       <ol className="mi-step-rail" aria-label="Evidence deconstruction steps">
         {DECONSTRUCTION_STEPS.map((label, i) => (

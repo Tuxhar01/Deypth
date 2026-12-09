@@ -207,8 +207,35 @@ export function WorkspaceLibrary({ onOpen }: { onOpen: (id: string, module: Modu
         {item.versionOf && <span className={styles.pill}>rerun</span>}
       </p>
       <p className={styles.muted}>
-        Created {when(item.createdAt)} · finished {when(item.finishedAt)} ·{' '}
-        {item.savedAt ? `saved ${when(item.savedAt)}` : `unsaved, expires ${when(item.expiresAt)}`}
+        Created{' '}
+        <time dateTime={item.createdAt} title={item.createdAt}>
+          {when(item.createdAt)}
+        </time>
+        {item.finishedAt ? (
+          <>
+            {' '}
+            · finished{' '}
+            <time dateTime={item.finishedAt} title={item.finishedAt}>
+              {when(item.finishedAt)}
+            </time>
+          </>
+        ) : null}{' '}
+        ·{' '}
+        {item.savedAt ? (
+          <>
+            saved{' '}
+            <time dateTime={item.savedAt} title={item.savedAt}>
+              {when(item.savedAt)}
+            </time>
+          </>
+        ) : (
+          <>
+            unsaved, expires{' '}
+            <time dateTime={item.expiresAt ?? undefined} title={item.expiresAt ?? undefined}>
+              {when(item.expiresAt)}
+            </time>
+          </>
+        )}
       </p>
       {renaming?.id === item.id ? (
         <p>
