@@ -715,9 +715,7 @@ export function InvestigationSummary({
                 <span className="metric-caption">
                   {hasMixedFactualOutcomes
                     ? `${accurateCount} accurate, ${inaccurateCount} inaccurate, ${unverifiableCount} unverifiable`
-                    : primaryClaim?.factualStatus
-                      ? `Code: ${primaryClaim.factualStatus}`
-                      : 'Atomic claim assessment'}
+                    : `${response.claims.length} atomic claim${response.claims.length === 1 ? '' : 's'} checked`}
                 </span>
               </div>
 
@@ -728,9 +726,9 @@ export function InvestigationSummary({
                 </span>
                 <span className="metric-caption">
                   {response.statementFraming
-                    ? `Statement: ${canonicalFraming}`
+                    ? 'Statement-level framing check'
                     : primaryClaim?.framingStatus
-                      ? `Atomic subclaim: ${primaryClaim.framingStatus}`
+                      ? 'Atomic subclaim framing'
                       : 'Context & omission check'}
                 </span>
               </div>
@@ -742,7 +740,7 @@ export function InvestigationSummary({
               </div>
 
               <div className="metric-card">
-                <span className="metric-label">Sources Retrieved</span>
+                <span className="metric-label">Unique Retrieved Sources</span>
                 <span className="metric-value-number">{response.sources.length}</span>
                 <span className="metric-caption">Captured HTTPS snapshots</span>
               </div>

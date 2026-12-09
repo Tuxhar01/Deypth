@@ -162,20 +162,31 @@ export function ChallengePanel({
             </option>
           ))}
         </select>
-        <fieldset>
-          <legend>What to test</legend>
-          {MODES.map((m) => (
-            <label key={m.id} style={{ display: 'block' }}>
-              <input
-                type="radio"
-                name="challenge-mode"
-                value={m.id}
-                checked={mode === m.id}
-                onChange={() => setMode(m.id)}
-              />{' '}
-              {m.label}: <span className={styles.muted}>{m.help}</span>
-            </label>
-          ))}
+        <fieldset style={{ border: 'none', padding: 0, margin: '0.85rem 0' }}>
+          <legend style={{ fontWeight: 600, marginBottom: '0.25rem' }}>What to test</legend>
+          <div className="challenge-mode-grid">
+            {MODES.map((m) => {
+              const active = mode === m.id;
+              return (
+                <label
+                  key={m.id}
+                  className={`challenge-mode-card${active ? ' challenge-mode-card-active' : ''}`}
+                >
+                  <span className="challenge-mode-title">
+                    <input
+                      type="radio"
+                      name="challenge-mode"
+                      value={m.id}
+                      checked={active}
+                      onChange={() => setMode(m.id)}
+                    />
+                    <span>{m.label}</span>
+                  </span>
+                  <span className="challenge-mode-help">{m.help}</span>
+                </label>
+              );
+            })}
+          </div>
         </fieldset>
         {policy && (
           <div

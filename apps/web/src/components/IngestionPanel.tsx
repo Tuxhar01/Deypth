@@ -721,14 +721,14 @@ export function IngestionPanel({
             <button
               key={ex.label}
               type="button"
-              className="btn btn-secondary btn-sm"
+              className="example-card-btn"
               onClick={() => {
                 setTab('TEXT');
                 setText(ex.text);
                 draftKey.current = null;
               }}
             >
-              Try: {ex.label}
+              <strong>{ex.label}</strong>
             </button>
           ))}
         </div>

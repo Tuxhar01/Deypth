@@ -241,13 +241,29 @@ export function CompareWorkspace({
           <div className={styles.slots}>
             {slots.map((s, i) => (
               <div key={s.key} className={styles.card}>
-                <label htmlFor={`${s.key}-label`}>Label for document {i + 1}</label>{' '}
-                <input
-                  id={`${s.key}-label`}
-                  value={s.label}
-                  maxLength={80}
-                  onChange={(e) => setSlot(s.key, { label: e.target.value })}
-                />
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '0.5rem',
+                    marginBottom: '0.5rem',
+                  }}
+                >
+                  <label
+                    htmlFor={`${s.key}-label`}
+                    style={{ fontWeight: 600, fontSize: '0.88rem' }}
+                  >
+                    Label for document {i + 1}
+                  </label>
+                  <input
+                    id={`${s.key}-label`}
+                    value={s.label}
+                    maxLength={80}
+                    onChange={(e) => setSlot(s.key, { label: e.target.value })}
+                    style={{ flex: '1 1 auto', maxWidth: '16rem' }}
+                  />
+                </div>
                 {s.ingestion ? (
                   <p>
                     <span className={styles.pill}>Ready</span> {s.summary}{' '}
@@ -262,7 +278,7 @@ export function CompareWorkspace({
                 ) : (
                   <IngestionPanel
                     idPrefix={`compare-${s.key}`}
-                    heading={`Document ${i + 1}`}
+                    heading={s.label.trim() || `Document ${i + 1}`}
                     submitLabel="Use this document"
                     submit={async (body: unknown): Promise<IngestionSubmitResult> => {
                       const b = body as { text?: string; ingestion?: unknown };

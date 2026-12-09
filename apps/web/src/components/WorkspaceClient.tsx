@@ -66,6 +66,82 @@ const MODES: Array<{ id: WorkspaceMode; label: string }> = [
   { id: 'library', label: 'Library' },
 ];
 
+function ModeIcon({ mode }: { mode: WorkspaceMode }) {
+  if (mode === 'investigate') {
+    return (
+      <svg
+        className="ws-nav-icon"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        aria-hidden="true"
+      >
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-3.5-3.5" />
+      </svg>
+    );
+  }
+  if (mode === 'compare') {
+    return (
+      <svg
+        className="ws-nav-icon"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        aria-hidden="true"
+      >
+        <rect x="3" y="4" width="7" height="16" rx="1.5" />
+        <rect x="14" y="4" width="7" height="16" rx="1.5" />
+      </svg>
+    );
+  }
+  if (mode === 'review') {
+    return (
+      <svg
+        className="ws-nav-icon"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        aria-hidden="true"
+      >
+        <path d="M9 11l3 3L22 4" />
+        <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      className="ws-nav-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      aria-hidden="true"
+    >
+      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+      <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+    </svg>
+  );
+}
+
+function ProviderIcon({ provider }: { provider: string }) {
+  if (provider === 'github') {
+    return (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.89 1.53 2.34 1.09 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.56-1.11-4.56-4.95 0-1.09.39-1.99 1.03-2.69-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.03a9.56 9.56 0 0 1 5 0c1.91-1.3 2.75-1.03 2.75-1.03.55 1.38.2 2.4.1 2.65.64.7 1.03 1.6 1.03 2.69 0 3.85-2.34 4.7-4.57 4.95.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81z" />
+    </svg>
+  );
+}
+
 function readModeFromLocation(): WorkspaceMode {
   if (typeof window === 'undefined') return 'investigate';
   const m = new URLSearchParams(window.location.search).get('mode');
@@ -383,6 +459,9 @@ export function WorkspaceClient() {
         {renderMinimalTopBar()}
         <main className="ws-main-inner" id="main-content">
           <section className="auth-card-shell" aria-labelledby="workspace-signin-heading">
+            <div style={{ marginBottom: '1rem' }}>
+              <DeypthLogo variant="full" size="md" showTagline />
+            </div>
             <h1 id="workspace-signin-heading" className="mi-app-title">
               Sign in to Deypth
             </h1>
@@ -399,7 +478,10 @@ export function WorkspaceClient() {
                   className="btn btn-primary"
                   onClick={() => void signIn(p)}
                 >
-                  Continue with {p === 'github' ? 'GitHub' : p === 'google' ? 'Google' : p}
+                  <ProviderIcon provider={p} />
+                  <span>
+                    Continue with {p === 'github' ? 'GitHub' : p === 'google' ? 'Google' : p}
+                  </span>
                 </button>
               ))}
               <a href="/#workspace" className="btn btn-secondary">
@@ -458,7 +540,8 @@ export function WorkspaceClient() {
             title={m.label}
             onClick={() => setMode(m.id)}
           >
-            <span>{collapsed ? m.label.slice(0, 1) : m.label}</span>
+            <ModeIcon mode={m.id} />
+            {!collapsed && <span>{m.label}</span>}
           </button>
         ))}
       </nav>

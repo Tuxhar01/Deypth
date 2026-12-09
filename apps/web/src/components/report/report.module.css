@@ -12,26 +12,28 @@
   border-bottom: 2px solid transparent;
   color: var(--text-secondary);
   padding: 0.55rem 0.95rem;
+  margin-bottom: -1px;
   border-radius: 8px 8px 0 0;
   cursor: pointer;
   font: inherit;
   font-weight: 500;
   transition:
-    color 0.16s var(--mi-ease),
-    background-color 0.16s var(--mi-ease),
-    border-color 0.16s var(--mi-ease);
+    color 0.18s var(--mi-ease),
+    background-color 0.18s var(--mi-ease),
+    border-color 0.18s var(--mi-ease);
 }
 
 .tab:hover {
   color: var(--text-primary);
-  background: var(--accent-primary-soft);
+  background: var(--bg-surface-elevated);
+  border-bottom-color: var(--border-highlight);
 }
 
 .tab[aria-selected='true'] {
-  color: var(--text-primary);
-  border-color: var(--border-subtle) var(--border-subtle) var(--accent-primary);
-  border-bottom-width: 2px;
-  background: var(--bg-surface);
+  color: var(--accent-primary);
+  border-color: transparent;
+  border-bottom-color: var(--accent-primary);
+  background: var(--accent-primary-soft);
   font-weight: 600;
 }
 
@@ -63,8 +65,8 @@
   display: inline-block;
   border: 1px solid var(--border-medium);
   background: var(--bg-surface-elevated);
-  border-radius: 999px;
-  padding: 0.14rem 0.6rem;
+  border-radius: 6px;
+  padding: 0.14rem 0.55rem;
   font-size: 0.76rem;
   font-weight: 600;
   margin-right: 0.35rem;
@@ -187,7 +189,14 @@
 }
 .slots {
   display: grid;
+  grid-template-columns: 1fr;
   gap: 1rem;
+  align-items: start;
+}
+@media (min-width: 900px) {
+  .slots {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* Phase 11.6: focused workflow separation and progressive disclosure */

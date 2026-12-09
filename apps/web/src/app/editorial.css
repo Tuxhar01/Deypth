@@ -88,7 +88,7 @@
 :root[data-theme='dark'] {
   --bg-deep: #121614;
   --bg-primary: #121614;
-  --bg-surface: #1a201d;
+  --bg-surface: #1b201d;
   --bg-surface-elevated: #212925;
   --bg-surface-glass: rgba(18, 22, 20, 0.95);
   --bg-input: #141917;
@@ -1556,7 +1556,125 @@ code {
   margin: 2.5rem auto;
   background: var(--bg-surface);
   border: 1px solid var(--border-medium);
-  border-radius: var(--radius-lg);
-  padding: 1.75rem;
+  border-radius: 12px;
+  padding: 1.85rem;
   box-shadow: var(--shadow-md);
+}
+
+/* Phase 12A.2 — Refined Shared Primitives & Screen-Specific Surfaces ------ */
+.ws-nav-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.ws-nav-item[aria-current='page'] .ws-nav-icon {
+  opacity: 1;
+}
+
+.lens-finding-card {
+  border-left: 4px solid var(--accent-secondary) !important;
+  border-radius: 10px;
+}
+
+.lens-question-card {
+  border-left: 3px solid var(--border-medium) !important;
+  border-radius: 10px;
+}
+
+.challenge-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
+  gap: 0.65rem;
+  margin: 0.75rem 0 1rem;
+}
+
+.challenge-mode-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.85rem 0.95rem;
+  border: 1px solid var(--border-medium);
+  border-radius: 10px;
+  background: var(--bg-surface);
+  cursor: pointer;
+  transition:
+    border-color 0.18s var(--mi-ease),
+    background-color 0.18s var(--mi-ease),
+    box-shadow 0.18s var(--mi-ease);
+}
+
+.challenge-mode-card:hover {
+  border-color: var(--accent-primary);
+  background: var(--bg-surface-elevated);
+}
+
+.challenge-mode-card:focus-within {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.challenge-mode-card-active {
+  border-color: var(--accent-primary);
+  background: var(--accent-primary-soft);
+  box-shadow: var(--shadow-sm);
+}
+
+.challenge-mode-title {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  font-size: 0.92rem;
+}
+
+.challenge-mode-help {
+  font-size: 0.83rem;
+  color: var(--text-secondary);
+  line-height: 1.42;
+}
+
+.trace-fullscreen-shell {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: var(--bg-primary);
+  padding: 1.25rem;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.trace-fullscreen-shell .react-flow__renderer {
+  min-height: 70vh;
+}
+
+.example-card-btn {
+  text-align: left;
+  padding: 0.55rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-medium);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.84rem;
+  cursor: pointer;
+  transition:
+    border-color 0.18s var(--mi-ease),
+    background-color 0.18s var(--mi-ease);
+}
+
+.example-card-btn:hover {
+  border-color: var(--accent-primary);
+  background: var(--bg-surface-elevated);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .challenge-mode-card,
+  .example-card-btn {
+    transition: none !important;
+  }
 }

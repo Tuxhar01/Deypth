@@ -1,7 +1,15 @@
 'use client';
 
-import React, { useMemo } from 'react';
-import { Background, Controls, MarkerType, ReactFlow, type Edge, type Node } from '@xyflow/react';
+import React, { useMemo, useRef } from 'react';
+import {
+  Background,
+  Controls,
+  MarkerType,
+  ReactFlow,
+  type Edge,
+  type Node,
+  type ReactFlowInstance,
+} from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import type { TraceGraph, TraceNodeType } from '@ghostwriter/core';
 
@@ -50,6 +58,21 @@ interface Props {
   onSelectEdge: (id: string) => void;
 }
 
+const NODE_ACCENT: Record<TraceNodeType, string> = {
+  DOCUMENT: 'var(--border-medium)',
+  DOCUMENT_REGION: 'var(--border-medium)',
+  COMPUTATION: 'var(--accent-primary)',
+  CLAIM: 'var(--accent-primary)',
+  LENS_FINDING: 'var(--accent-secondary)',
+  CHALLENGE: 'var(--accent-secondary)',
+  PASSAGE: 'var(--status-emerald)',
+  SNAPSHOT: 'var(--border-highlight)',
+  SOURCE: 'var(--border-highlight)',
+  ALIGNED_GROUP: 'var(--status-emerald)',
+  NARRATIVE_OBSERVATION: 'var(--accent-secondary)',
+  LINKED_INVESTIGATION: 'var(--accent-primary)',
+};
+
 export default function TraceGraphCanvas({
   graph,
   visibleNodeIds,
@@ -59,34 +82,65 @@ export default function TraceGraphCanvas({
   onSelectNode,
   onSelectEdge,
 }: Props) {
+  const rfRef = useRef<ReactFlowInstance | null>(null);
+
   const nodes: Node[] = useMemo(() => {
+    const visible = graph.nodes.filter((n) => visibleNodeIds.has(n.id));
+    const colCounts = new Map<number, number>();
+    for (const n of visible) {
+      const col = COLUMN[n.type];
+      colCounts.set(col, (colCounts.get(col) ?? 0) + 1);
+    }
+    const maxColCount = Math.max(1, ...colCounts.values());
     const rows = new Map<number, number>();
-    return graph.nodes
-      .filter((n) => visibleNodeIds.has(n.id))
-      .map((n) => {
-        const col = COLUMN[n.type];
-        const row = rows.get(col) ?? 0;
-        rows.set(col, row + 1);
-        const dim = highlighted.size > 0 && !highlighted.has(n.id);
-        return {
-          id: n.id,
-          position: { x: col * 260, y: row * 90 },
-          data: { label: `${n.type.replace(/_/g, ' ').toLowerCase()}: ${n.label}` },
-          ariaLabel: `${n.type.replace(/_/g, ' ').toLowerCase()}: ${n.label}`,
-          style: {
-            width: 220,
-            fontSize: 11,
-            opacity: dim ? 0.3 : 1,
-            border:
-              n.id === selectedId
-                ? '2px solid var(--accent-primary)'
-                : '1px solid var(--border-medium)',
-            background: 'var(--bg-surface)',
-            color: 'var(--text-primary)',
-            borderRadius: 8,
-          },
-        };
-      });
+    return visible.map((n) => {
+      const col = COLUMN[n.type];
+      const row = rows.get(col) ?? 0;
+      rows.set(col, row + 1);
+      const count = colCounts.get(col) ?? 1;
+      const yOffset = ((maxColCount - count) * 124) / 2;
+      const dim = highlighted.size > 0 && !highlighted.has(n.id);
+      const typeLabel = n.type.replace(/_/g, ' ');
+      return {
+        id: n.id,
+        position: { x: col * 265, y: row * 124 + yOffset },
+        data: {
+          label: (
+            <div style={{ textAlign: 'left', lineHeight: 1.35 }}>
+              <div
+                style={{
+                  fontSize: 9,
+                  fontWeight: 700,
+                  letterSpacing: '0.06em',
+                  color: 'var(--text-muted)',
+                  marginBottom: 4,
+                }}
+              >
+                {typeLabel}
+              </div>
+              <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-primary)' }}>
+                {n.label}
+              </div>
+            </div>
+          ),
+        },
+        ariaLabel: `${typeLabel.toLowerCase()}: ${n.label}`,
+        style: {
+          width: 224,
+          padding: '10px 12px',
+          opacity: dim ? 0.3 : 1,
+          border:
+            n.id === selectedId
+              ? '2px solid var(--accent-primary)'
+              : `1px solid ${NODE_ACCENT[n.type] ?? 'var(--border-medium)'}`,
+          borderLeft: `4px solid ${NODE_ACCENT[n.type] ?? 'var(--border-medium)'}`,
+          background: 'var(--bg-surface)',
+          color: 'var(--text-primary)',
+          borderRadius: 10,
+          boxShadow: 'var(--shadow-sm)',
+        },
+      };
+    });
   }, [graph, visibleNodeIds, highlighted, selectedId]);
 
   const edges: Edge[] = useMemo(
@@ -120,20 +174,35 @@ export default function TraceGraphCanvas({
   );
 
   return (
-    <ReactFlow
-      nodes={nodes}
-      edges={edges}
-      fitView
-      nodesDraggable={false}
-      nodesConnectable={false}
-      elementsSelectable
-      onNodeClick={(_, n) => onSelectNode(n.id)}
-      onEdgeClick={(_, e) => onSelectEdge(e.id)}
-      proOptions={{ hideAttribution: false }}
-      minZoom={0.1}
-    >
-      <Background />
-      <Controls showInteractive={false} />
-    </ReactFlow>
+    <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+      <button
+        type="button"
+        className="btn btn-secondary btn-sm"
+        style={{ position: 'absolute', top: 10, right: 10, zIndex: 5 }}
+        onClick={() => void rfRef.current?.fitView({ padding: 0.25, maxZoom: 0.95 })}
+      >
+        Fit view
+      </button>
+      <ReactFlow
+        nodes={nodes}
+        edges={edges}
+        onInit={(instance) => {
+          rfRef.current = instance;
+        }}
+        fitView
+        fitViewOptions={{ padding: 0.25, maxZoom: 0.95, minZoom: 0.4 }}
+        nodesDraggable={false}
+        nodesConnectable={false}
+        elementsSelectable
+        onNodeClick={(_, n) => onSelectNode(n.id)}
+        onEdgeClick={(_, e) => onSelectEdge(e.id)}
+        proOptions={{ hideAttribution: false }}
+        minZoom={0.25}
+        maxZoom={1.8}
+      >
+        <Background />
+        <Controls showInteractive={false} />
+      </ReactFlow>
+    </div>
   );
 }

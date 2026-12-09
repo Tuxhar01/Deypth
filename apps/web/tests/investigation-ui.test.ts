@@ -149,12 +149,11 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
     expect(html).toContain('Deypth');
     expect(html).toContain('role="banner"');
     expect(html).toContain('role="contentinfo"');
-    expect(html).toContain('Signature Capability: Structural Context Gaps');
-    expect(html).toContain('Missing Qualifiers');
-    expect(html).toContain('Omitted Time Periods');
-    expect(html).toContain('Changed Denominators');
-    expect(html).toContain('Selective Cropping');
-    expect(html).toContain('Missing Surrounding Text');
+    expect(html).toContain('Accurate is not the same as complete');
+    expect(html).toContain('Can be established');
+    expect(html).toContain('Raised as questions');
+    expect(html).toContain('Not analyzed');
+    expect(html).toContain('Missing denominator or base rate');
     expect(html).toContain('id="main-content"');
   });
 
@@ -539,14 +538,13 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
     const html = renderToString(React.createElement(HomePage));
 
     expect(html).toContain('Truth is rarely the whole story.');
-    expect(html).toContain('Deypth reconstructs the context behind online claims');
-    expect(html).toContain('Investigate a Claim');
-    expect(html).toContain('See How It Works');
-    expect(html).toContain('Exact Quotation Span Verification');
-    expect(html).toContain('SHA-256 Fingerprinted Evidence Snapshots');
-    expect(html).toContain('DEYPTH · CONTEXTUAL EVIDENCE SYNTHESIZER');
-    expect(html).toContain('ILLUSTRATIVE SIMULATION');
-    expect(html).toContain('EXACT SPAN-OFFSET VERIFIED');
+    expect(html).toContain(
+      'Investigate claims. Uncover missing context. Compare narratives. Review before you publish.',
+    );
+    expect(html).toContain('Open Workspace');
+    expect(html).toContain('Evidence &amp; Narrative Intelligence.');
+    expect(html).toContain('mi-stage');
+    expect(html).toContain('Illustrative sequence');
   });
 
   // 16. Scroll Storytelling ("From Claim to Evidence")
@@ -575,15 +573,11 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
   it('17. Differentiation Matrix: renders comparison table contrasting Deypth against conventional heuristic workflows', () => {
     const html = renderToString(React.createElement(HomePage));
 
-    expect(html).toContain('Engineered for Verification, Not Opinion');
-    expect(html).toContain('Conventional Heuristic Workflows');
-    expect(html).toContain('Deypth Platform');
-    expect(html).toContain(
-      'Dual-axis assessment: Atomic Factual Veracity evaluated separately from Framing Fidelity.',
-    );
-    expect(html).toContain(
-      'Deterministic character-offset span verification against preserved source snapshot text.',
-    );
+    expect(html).toContain('How a claim is checked, and where the limits are');
+    expect(html).toContain('Accuracy and framing stay separate');
+    expect(html).toContain('Quotations are verified verbatim');
+    expect(html).toContain('Sources follow one policy');
+    expect(html).toContain('Failures are never verdicts');
   });
 
   // 18. 2-Column Responsive Workspace Grid
@@ -610,12 +604,11 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
     expect(html).toContain('deypth-brand-lockup');
     expect(html).toContain('deypth-wordmark');
     expect(html).toContain('deypth-symbol-img');
-    expect(html).toContain('Investigation');
+    expect(html).toContain('Investigate');
     expect(html).toContain('How It Works');
     expect(html).toContain('Methodology');
-    expect(html).toContain('Context Gaps');
-    expect(html).toContain('Investigate a Claim');
-    expect(html).toContain('Go beyond the surface.');
+    expect(html).toContain('Lens Coverage');
+    expect(html).toContain('Open Workspace');
     expect(html).toContain('© 2026 Deypth');
     expect(html).not.toContain('Verification Methodology');
     expect(html).not.toContain('Ghostwriter');
@@ -650,25 +643,27 @@ describe('Deypth Frontend UI Suite (Step 6B)', () => {
     expect(desktopNavMatch).toBeTruthy();
     const navContent: string = desktopNavMatch?.[1] ?? '';
 
-    const idxInvestigation = navContent.indexOf('Investigation');
+    const idxProduct = navContent.indexOf('Product');
+    const idxInvestigate = navContent.indexOf('Investigate');
     const idxHowItWorks = navContent.indexOf('How It Works');
     const idxMethodology = navContent.indexOf('Methodology');
-    const idxContextGaps = navContent.indexOf('Context Gaps');
+    const idxLensCoverage = navContent.indexOf('Lens Coverage');
 
-    expect(idxInvestigation).toBeGreaterThanOrEqual(0);
-    expect(idxHowItWorks).toBeGreaterThan(idxInvestigation);
+    expect(idxProduct).toBeGreaterThanOrEqual(0);
+    expect(idxInvestigate).toBeGreaterThan(idxProduct);
+    expect(idxHowItWorks).toBeGreaterThan(idxInvestigate);
     expect(idxMethodology).toBeGreaterThan(idxHowItWorks);
-    expect(idxContextGaps).toBeGreaterThan(idxMethodology);
+    expect(idxLensCoverage).toBeGreaterThan(idxMethodology);
 
-    // Verify all 4 target section IDs exist in the document
+    // Verify target section IDs exist in the document
     expect(html).toContain('id="workspace"');
     expect(html).toContain('id="storytelling"');
     expect(html).toContain('id="differentiation"');
     expect(html).toContain('id="context-gaps"');
 
-    // Verify Context Gaps section contains the required headings
-    expect(html).toContain('Signature Capability: Structural Context Gaps');
-    expect(html).toContain('The Anatomy of Misleading Framing');
+    // Verify Lens Coverage section contains the heading
+    expect(html).toContain('Accurate is not the same as complete');
+    expect(html).toContain('With verified framing evidence from established sources');
 
     // Verify Deypth branding and CTA presence
     expect(html).toContain('Deypth');

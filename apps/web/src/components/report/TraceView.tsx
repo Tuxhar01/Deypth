@@ -68,6 +68,16 @@ interface Props {
  */
 export function TraceView({ graph, focusRefId, submittedText }: Props) {
   const [mode, setMode] = useState<'graph' | 'list'>('list');
+  const [fullscreen, setFullscreen] = useState(false);
+
+  useEffect(() => {
+    if (!fullscreen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFullscreen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [fullscreen]);
   const [groups, setGroups] = useState<Record<string, boolean>>({
     evidence: true,
     context: true,
@@ -119,7 +129,7 @@ export function TraceView({ graph, focusRefId, submittedText }: Props) {
   const selectEdge = (id: string) => setSelected({ kind: 'edge', id });
 
   return (
-    <div>
+    <div className={fullscreen ? 'trace-fullscreen-shell' : undefined}>
       <div className="trace-legend" aria-label="Trace line legend">
         <span>
           <strong>{graph.nodes.length}</strong> nodes · <strong>{graph.edges.length}</strong>{' '}
@@ -197,6 +207,16 @@ export function TraceView({ graph, focusRefId, submittedText }: Props) {
           >
             Graph view
           </button>
+          {mode === 'graph' && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              aria-pressed={fullscreen}
+              onClick={() => setFullscreen((f) => !f)}
+            >
+              {fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+            </button>
+          )}
         </span>
       </div>
 
