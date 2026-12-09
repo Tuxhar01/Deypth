@@ -1,12 +1,17 @@
 {
-  "name": "Deypth — Go beyond the surface",
+  "name": "Deypth — Beyond what is said.",
   "short_name": "Deypth",
-  "description": "Investigate claims with source-backed evidence, verified quotations, and deeper context. See what the surface leaves out.",
+  "description": "Evidence & Narrative Intelligence Platform. Investigate claims with verified quotations, framed context, and traceable evidence.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#070D17",
-  "theme_color": "#070D17",
+  "background_color": "#0C0D10",
+  "theme_color": "#0C0D10",
   "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
     {
       "src": "/favicon-16x16.png",
       "sizes": "16x16",

@@ -56,13 +56,15 @@ function LayerCard({
   );
 }
 
-function ConnectionLines({ visible }: { visible: boolean }) {
+function ConnectionLines({ visible, isDark }: { visible: boolean; isDark: boolean }) {
   const lines = useMemo(() => {
+    const conn = isDark ? '#83b9c6' : '#2b6f7e';
+    const champagne = isDark ? '#c8ae86' : '#80643e';
     const pairs: Array<[[number, number, number], [number, number, number], string]> = [
-      [[-1.6, 0.35, -0.35], [-0.1, 0.65, 0.15], '#1f4d3a'],
-      [[-1.6, -0.35, -0.35], [-0.1, -0.55, 0.15], '#1f4d3a'],
-      [[-0.1, 0.65, 0.15], [1.45, 0.45, 0.55], '#5fae8a'],
-      [[-0.1, -0.55, 0.15], [1.45, -0.45, 0.55], '#9a4e1f'],
+      [[-1.6, 0.35, -0.35], [-0.1, 0.65, 0.15], champagne],
+      [[-1.6, -0.35, -0.35], [-0.1, -0.55, 0.15], champagne],
+      [[-0.1, 0.65, 0.15], [1.45, 0.45, 0.55], conn],
+      [[-0.1, -0.55, 0.15], [1.45, -0.45, 0.55], conn],
     ];
     return pairs.map(([a, b, color]) => {
       const geo = new THREE.BufferGeometry().setFromPoints([
@@ -72,11 +74,11 @@ function ConnectionLines({ visible }: { visible: boolean }) {
       const mat = new THREE.LineBasicMaterial({
         color,
         transparent: true,
-        opacity: visible ? 0.85 : 0.12,
+        opacity: visible ? 0.88 : 0.14,
       });
       return new THREE.Line(geo, mat);
     });
-  }, [visible]);
+  }, [visible, isDark]);
 
   return (
     <group>
@@ -106,10 +108,10 @@ function SceneRig({ step, isDark, paused }: EvidenceScene3DProps) {
     );
   });
 
-  const surface = isDark ? '#1b201d' : '#fffdf8';
-  const forest = isDark ? '#5fae8a' : '#1f4d3a';
-  const copper = isDark ? '#e08a55' : '#9a4e1f';
-  const slate = isDark ? '#36413b' : '#ded6c8';
+  const surface = isDark ? '#16181d' : '#ffffff';
+  const champagne = isDark ? '#c8ae86' : '#80643e';
+  const connection = isDark ? '#83b9c6' : '#2b6f7e';
+  const slate = isDark ? '#1d2026' : '#efebe4';
 
   return (
     <group ref={groupRef}>
@@ -125,14 +127,14 @@ function SceneRig({ step, isDark, paused }: EvidenceScene3DProps) {
       <LayerCard
         position={[-0.1, 0.62, 0.1]}
         scale={[1.4, 0.62, 0.08]}
-        color={forest}
+        color={champagne}
         targetOpacity={step >= 1 ? 0.94 : 0.18}
         active={step >= 1}
       />
       <LayerCard
         position={[-0.1, -0.52, 0.1]}
         scale={[1.4, 0.62, 0.08]}
-        color={forest}
+        color={champagne}
         targetOpacity={step >= 1 ? 0.94 : 0.18}
         active={step >= 1}
       />
@@ -145,12 +147,12 @@ function SceneRig({ step, isDark, paused }: EvidenceScene3DProps) {
         active={step >= 2}
       />
       {/* 4. Connections */}
-      <ConnectionLines visible={step >= 3} />
-      {/* 5. Copper Contextual Omission Layer */}
+      <ConnectionLines visible={step >= 3} isDark={isDark} />
+      {/* 5. Contextual Connection Layer */}
       <LayerCard
         position={[1.45, -0.52, 0.62]}
         scale={[1.45, 0.72, 0.1]}
-        color={copper}
+        color={connection}
         targetOpacity={step >= 4 ? 0.96 : 0.16}
         active={step >= 4}
       />
@@ -158,7 +160,7 @@ function SceneRig({ step, isDark, paused }: EvidenceScene3DProps) {
       {step >= 5 && (
         <mesh position={[0, 0, -0.9]}>
           <boxGeometry args={[5.1, 2.55, 0.03]} />
-          <meshStandardMaterial color={forest} transparent opacity={0.14} roughness={0.8} />
+          <meshStandardMaterial color={champagne} transparent opacity={0.14} roughness={0.8} />
         </mesh>
       )}
     </group>
@@ -169,15 +171,15 @@ export default function EvidenceScene3D({ step, isDark, paused }: EvidenceScene3
   return (
     <Canvas
       dpr={[1, 1.5]}
-      camera={{ position: [0, 0.2, 4.6], fov: 40 }}
+      camera={{ position: [0, 0.18, 4.7], fov: 39 }}
       frameloop={paused ? 'demand' : 'always'}
       gl={{ antialias: true, alpha: true, powerPreference: 'low-power' }}
       style={{ width: '100%', height: '210px', pointerEvents: 'auto' }}
       aria-hidden="true"
     >
-      <ambientLight intensity={isDark ? 0.8 : 1.05} />
-      <directionalLight position={[3, 4, 5]} intensity={isDark ? 0.9 : 1.15} />
-      <directionalLight position={[-3, -2, 3]} intensity={0.45} color="#9a4e1f" />
+      <ambientLight intensity={isDark ? 0.82 : 1.05} />
+      <directionalLight position={[3, 4, 5]} intensity={isDark ? 0.95 : 1.15} color="#f2eee7" />
+      <directionalLight position={[-3, -2, 3]} intensity={0.5} color="#83b9c6" />
       <SceneRig step={step} isDark={isDark} paused={paused} />
     </Canvas>
   );

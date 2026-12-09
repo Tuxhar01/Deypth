@@ -19,17 +19,17 @@ import { computeAdaptiveTraceLayout } from '../src/components/report/trace-layou
 import { humanizePipelineStage } from '../src/lib/status-labels';
 
 describe('Phase 12A — Design System, Theme Tokens & Unified Product UI', () => {
-  it('defines the exact light and dark Editorial Ledger palette tokens cleanly in editorial.css', () => {
+  it('defines the exact light and dark Obsidian & Champagne palette tokens cleanly in editorial.css', () => {
     const css = fs.readFileSync(path.resolve(__dirname, '../src/app/editorial.css'), 'utf8');
-    expect(css).toContain('#f6f1e7');
-    expect(css).toContain('#fffdf8');
-    expect(css).toContain('#1f2421');
-    expect(css).toContain('#1f4d3a');
-    expect(css).toContain('#9a4e1f');
-    expect(css).toContain('#121614');
-    expect(css).toContain('#ece8df');
-    expect(css).toContain('#5fae8a');
-    expect(css).toContain('#e08a55');
+    expect(css).toContain('#f7f5f0');
+    expect(css).toContain('#ffffff');
+    expect(css).toContain('#202126');
+    expect(css).toContain('#80643e');
+    expect(css).toContain('#0c0d10');
+    expect(css).toContain('#16181d');
+    expect(css).toContain('#c8ae86');
+    expect(css).toContain('#f2eee7');
+    expect(css).toContain('#83b9c6');
     expect(css).toContain('--font-serif');
     expect(css).toContain('--font-sans');
     expect(css).toContain('--font-mono');
@@ -178,7 +178,7 @@ describe('Phase 12A — Design System, Theme Tokens & Unified Product UI', () =>
     expect(css).toContain('.ws-mobile-bar');
     expect(css).toContain('.composer-hero-box');
     expect(css).toContain('.summary-paragraph');
-    expect(css).toContain('--text-secondary: #5b625d');
+    expect(css).toContain('--text-secondary: #62646c');
 
     expect(humanizePipelineStage('CLAIM_EXTRACTION')).toBe('Identifying claims');
     expect(humanizePipelineStage('CLAIM_SOURCE_COMPARISON')).toBe('Checking evidence');
