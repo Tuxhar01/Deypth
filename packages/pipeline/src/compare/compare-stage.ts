@@ -440,6 +440,14 @@ export class CompareStage {
     if (generation.omitted.length > 0) technicalShortfall = true;
 
     // 3. Deterministic relationships.
+    const docLevelTexts = new Map<string, string[]>();
+    for (const w of working) {
+      if (/\bfrom\b[\s\S]{1,40}\bto\b/i.test(w.wording)) {
+        const list = docLevelTexts.get(w.claim.documentId) ?? [];
+        list.push(w.wording);
+        docLevelTexts.set(w.claim.documentId, list);
+      }
+    }
     const relate = (a: WorkingClaim, b: WorkingClaim) =>
       classifyPair(
         {
@@ -447,12 +455,14 @@ export class CompareStage {
           text: a.wording,
           features: a.features,
           lowConfidenceOcr: a.claim.lowConfidenceOcr,
+          documentChanges: docLevelTexts.get(a.claim.documentId),
         },
         {
           id: b.claim.id,
           text: b.wording,
           features: b.features,
           lowConfidenceOcr: b.claim.lowConfidenceOcr,
+          documentChanges: docLevelTexts.get(b.claim.documentId),
         },
       );
     const toRelationship = (

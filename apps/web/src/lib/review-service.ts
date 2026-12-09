@@ -409,7 +409,15 @@ export function checkBlockText(claim: ReviewClaim, draftScopeText?: string): str
   const quote = checkWording(claim);
   if (!draftScopeText || !claim.span) return quote;
   const sentence = sentenceAroundDraft(draftScopeText, claim.span.scopeStart, claim.span.scopeEnd);
-  if (sentence.length <= quote.length + 12 || !sentence.includes(quote)) return quote;
+  if (sentence.length <= quote.length + 12) return quote;
+  // Preserve surrounding sentence context when the quote is a fragment inside the sentence OR
+  // when a fragmented percentage-point/relative/causal claim needs its sentence context.
+  const needsContext =
+    sentence.includes(quote) ||
+    /\b(percentage[- ]?points?|percent|%|reduction|increase|decrease|proves?|responsible|therefore)\b/i.test(
+      quote,
+    );
+  if (!needsContext) return quote;
   const room = MAX_INPUT_TEXT_LENGTH - quote.length - 20;
   if (sentence.length > room) return quote;
   return `${quote} [Draft context: ${sentence}]`;

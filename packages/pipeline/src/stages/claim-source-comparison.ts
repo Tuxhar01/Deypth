@@ -764,9 +764,15 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
       claim: AtomicClaim;
       source: EvidenceSource;
       snapshotText: string;
+      round: number;
     }
 
     const scheduledTasks: ScheduledTask[] = [];
+    const establishedClaimIds = new Set<string>();
+    const nonDeterministicClaimIds = new Set(
+      input.claims.filter((c) => !hasInternalNumericalContradiction(c.claimText)).map((c) => c.id),
+    );
+    const completedRoundsByClaim = new Map<string, number>();
     const claimSelections: Array<{
       claim: AtomicClaim;
       selectedSources: EvidenceSource[];
@@ -791,7 +797,6 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
       const scoredSources = claimEligibleSources.map((source) => {
         const snapshotText = this.snapshotsBySourceId.get(source.id)!;
         const isLineage = isLineageSource(source, claim.id, input.candidates);
-        const lineageScore = isLineage ? 1000 : 0;
         const tierScore = TRUST_TIER_SCORES[source.trustTier ?? 'UNKNOWN_UNVERIFIED'] ?? 10;
 
         let matchedKeywords = 0;
@@ -802,8 +807,13 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
             matchedKeywords++;
           }
         }
-        // Rank claim relevance BEFORE authority: an off-topic .gov page must never crowd out a
-        // relevant reputable source.
+        // Rank claim relevance BEFORE authority: an off-topic .gov page or off-topic lineage link
+        // must never crowd out a relevant authoritative source.
+        const lineageScore = isLineage
+          ? matchedKeywords > 0 || claimKeywords.length < 2
+            ? 1000
+            : 100
+          : 0;
         const relevanceRatio =
           claimKeywords.length > 0 ? matchedKeywords / claimKeywords.length : 1;
         const offTopicPenalty = claimKeywords.length >= 2 && matchedKeywords === 0 ? -150 : 0;
@@ -987,6 +997,7 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
             claim: cs.claim,
             source: selSource,
             snapshotText: this.snapshotsBySourceId.get(selSource.id)!,
+            round,
           });
         }
       }
@@ -1073,6 +1084,27 @@ export class ClaimSourceComparisonStage implements IClaimSourceComparator {
               : 'BUDGET_RESERVED',
           );
         }
+
+        // 3b. Beyond round 3, prioritize unresolved claims over extra comparisons for
+        // already-established claims when remaining request budget is tight.
+        if (this.budgetCoordinator && task.round >= 3 && establishedClaimIds.has(claim.id)) {
+          let unresolvedRemainingTasks = 0;
+          for (const t of scheduledTasks) {
+            if (nonDeterministicClaimIds.has(t.claim.id) && !establishedClaimIds.has(t.claim.id)) {
+              const done = completedRoundsByClaim.get(t.claim.id) ?? 0;
+              if (t.round >= done) unresolvedRemainingTasks++;
+            }
+          }
+          const remaining = this.budgetCoordinator.getRemainingBudget();
+          if (
+            unresolvedRemainingTasks > 0 &&
+            remaining !== undefined &&
+            remaining <= unresolvedRemainingTasks
+          ) {
+            return recordSkip('BUDGET_RESERVED');
+          }
+        }
+        completedRoundsByClaim.set(claim.id, (completedRoundsByClaim.get(claim.id) ?? 0) + 1);
 
         this.metrics.attemptedComparisons++;
 
@@ -1321,6 +1353,13 @@ Instructions:
 
         if (effectiveStance !== 'INSUFFICIENT' && verifiedSpan) {
           matchedSpans.push(verifiedSpan);
+          if (
+            source.trustTier === 'PRIMARY_OFFICIAL' ||
+            source.trustTier === 'PEER_REVIEWED_ACADEMIC' ||
+            source.trustTier === 'REPUTABLE_NEWS_AGENCY'
+          ) {
+            establishedClaimIds.add(claim.id);
+          }
         }
 
         // 3. Attempt deterministic location of omitted context in snapshot ONLY if hasMaterialOmission is true and stance is SUPPORTS

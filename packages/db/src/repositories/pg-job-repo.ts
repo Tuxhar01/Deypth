@@ -334,12 +334,16 @@ export class PgJobRepository {
           : { kind: 'IDEMPOTENCY_CONFLICT' as const };
       }
 
-      const active = await session.query<{ n: number | string }>(
-        `SELECT COUNT(*) AS n FROM investigation_jobs
+      const active = await session.query<{ active_n: number | string; queued_n: number | string }>(
+        `SELECT
+           COUNT(*) AS active_n,
+           COUNT(*) FILTER (WHERE state = 'QUEUED') AS queued_n
+         FROM investigation_jobs
          WHERE owner_id = $1 AND state IN ('QUEUED', 'RUNNING');`,
         [input.ownerId],
       );
-      const activeCount = Number(active.rows[0]?.n ?? 0);
+      const activeCount = Number(active.rows[0]?.active_n ?? 0);
+      const queuedCount = Number(active.rows[0]?.queued_n ?? 0);
       if (activeCount >= input.maxActivePerOwner) {
         return { kind: 'ACTIVE_LIMIT' as const, active: activeCount };
       }
@@ -349,8 +353,8 @@ export class PgJobRepository {
         `SELECT COUNT(*) AS n FROM provider_dispatch_ledger WHERE owner_id = $1 AND intent_at > $2;`,
         [input.ownerId, since],
       );
-      // Queued jobs will each consume at least one attempt, so they count against the allowance.
-      const usedCount = Number(used.rows[0]?.n ?? 0) + activeCount;
+      // Only QUEUED jobs have not yet written a provider_dispatch_ledger row; RUNNING jobs are already in `used`.
+      const usedCount = Number(used.rows[0]?.n ?? 0) + queuedCount;
       if (usedCount >= input.maxDailyAttemptsPerOwner) {
         return { kind: 'DAILY_LIMIT' as const, used: usedCount };
       }

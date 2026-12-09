@@ -401,4 +401,84 @@ describe('Workspace ownership, sharing, deletion and retention (pg-mem)', () => 
       ),
     ).rejects.toThrow();
   });
+
+  it('does not double-count RUNNING jobs against the daily attempt allowance', async () => {
+    // 2 settled ledger attempts + 1 RUNNING job (already in ledger) = 3/5 used.
+    for (let i = 0; i < 2; i++) {
+      const id = crypto.randomUUID();
+      await jobs.submit({
+        ownerId: 'alice',
+        investigationId: id,
+        idempotencyKey: `done-${i}`,
+        inputText: `done ${i}`,
+        maxAttempts: 2,
+        deadlineAt: at(60_000),
+        now: T0,
+        maxActivePerOwner: 2,
+        maxDailyAttemptsPerOwner: 5,
+      });
+      await jobs.claimNext({
+        workerId: 'w1',
+        now: T0,
+        leaseMs: 30_000,
+        maxRunning: 2,
+        globalDailyAttemptLimit: 25,
+        reservedModelRequests: 5,
+      });
+      await ctx.client.query(
+        `UPDATE investigation_jobs SET state = 'COMPLETED', lease_owner = NULL, lease_expires_at = NULL, finished_at = $2 WHERE investigation_id = $1;`,
+        [id, T0.toISOString()],
+      );
+    }
+    const runningId = crypto.randomUUID();
+    await jobs.submit({
+      ownerId: 'alice',
+      investigationId: runningId,
+      idempotencyKey: 'running-1',
+      inputText: 'running 1',
+      maxAttempts: 2,
+      deadlineAt: at(60_000),
+      now: T0,
+      maxActivePerOwner: 2,
+      maxDailyAttemptsPerOwner: 5,
+    });
+    const claimed = await jobs.claimNext({
+      workerId: 'w1',
+      now: T0,
+      leaseMs: 30_000,
+      maxRunning: 2,
+      globalDailyAttemptLimit: 25,
+      reservedModelRequests: 5,
+    });
+    expect(claimed.kind).toBe('CLAIMED');
+
+    // Now 3/5 ledger entries exist, 1 job is RUNNING (active=1, queued=0).
+    // Submitting a 4th check must succeed (usedCount = 3 + 0 = 3 < 5, active = 1 < 2).
+    const fourth = await jobs.submit({
+      ownerId: 'alice',
+      investigationId: crypto.randomUUID(),
+      idempotencyKey: 'fourth-1',
+      inputText: 'fourth 1',
+      maxAttempts: 2,
+      deadlineAt: at(60_000),
+      now: T0,
+      maxActivePerOwner: 2,
+      maxDailyAttemptsPerOwner: 5,
+    });
+    expect(fourth.kind).toBe('CREATED');
+
+    // Submitting a 5th while 2 are active (1 RUNNING + 1 QUEUED) hits ACTIVE_LIMIT, not DAILY_LIMIT.
+    const fifth = await jobs.submit({
+      ownerId: 'alice',
+      investigationId: crypto.randomUUID(),
+      idempotencyKey: 'fifth-1',
+      inputText: 'fifth 1',
+      maxAttempts: 2,
+      deadlineAt: at(60_000),
+      now: T0,
+      maxActivePerOwner: 2,
+      maxDailyAttemptsPerOwner: 5,
+    });
+    expect(fifth.kind).toBe('ACTIVE_LIMIT');
+  });
 });

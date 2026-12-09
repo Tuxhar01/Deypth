@@ -58,6 +58,16 @@ export function buildNarrativeObservations(input: NarrativeInput): NarrativeResu
   const claimById = new Map(input.claims.map((c) => [c.id, c]));
   const spansOf = (r: CrossDocRelationship): CompareSpan[] => r.spans.slice(0, 4);
 
+  const docPeriods = new Map<string, Set<string>>();
+  for (const c of input.claims) {
+    if (c.scope.TIME_PERIOD) {
+      const set = docPeriods.get(c.documentId) ?? new Set<string>();
+      set.add(c.scope.TIME_PERIOD);
+      docPeriods.set(c.documentId, set);
+    }
+  }
+  const seenPresentation = new Set<string>();
+
   for (const r of input.relationships) {
     if (r.spans.length < 2) continue;
     const [a, b] = r.claimIds.map((id) => claimById.get(id));
@@ -88,12 +98,27 @@ export function buildNarrativeObservations(input: NarrativeInput): NarrativeResu
       );
     }
     if (r.type === 'TEMPORAL_DIFFERENCE') {
+      const pa = a.scope.TIME_PERIOD;
+      const pb = b.scope.TIME_PERIOD;
+      // Suppress document-level time-window warning when both documents already cover both periods.
+      if (
+        pa &&
+        pb &&
+        docPeriods.get(b.documentId)?.has(pa) &&
+        docPeriods.get(a.documentId)?.has(pb)
+      ) {
+        continue;
+      }
       const changeBoth =
         /\bfrom\b/i.test(a.span?.quote ?? '') && /\bfrom\b/i.test(b.span?.quote ?? '');
+      const kind = changeBoth ? 'DIFFERENT_BASELINE' : 'DIFFERENT_TIME_WINDOW';
+      const dedupKey = `${kind}:${[...r.documentIds].sort().join('|')}:${[pa ?? '', pb ?? ''].sort().join('|')}`;
+      if (seenPresentation.has(dedupKey)) continue;
+      seenPresentation.add(dedupKey);
       out.push(
-        observation(changeBoth ? 'DIFFERENT_BASELINE' : 'DIFFERENT_TIME_WINDOW', {
+        observation(kind, {
           ...base,
-          explanation: `${label(a)} refers to ${a.scope.TIME_PERIOD ?? 'an unstated period'}; ${label(b)} refers to ${b.scope.TIME_PERIOD ?? 'an unstated period'}. ${changeBoth ? 'The changes are measured from different starting points.' : 'They describe different time windows.'}`,
+          explanation: `${label(a)} refers to ${pa ?? 'an unstated period'}; ${label(b)} refers to ${pb ?? 'an unstated period'}. ${changeBoth ? 'The changes are measured from different starting points.' : 'They describe different time windows.'}`,
           epistemic: 'OBSERVED',
           level: 'PRESENTATION_DIFFERENCE',
           uncertainty: [],
@@ -183,6 +208,7 @@ export function buildNarrativeObservations(input: NarrativeInput): NarrativeResu
   // Context present in one selection, not identified in another.
   let absences = 0;
   const related = new Map<string, Set<string>>();
+
   for (const r of input.relationships) {
     for (const [x, y] of [r.claimIds, [r.claimIds[1], r.claimIds[0]]] as const) {
       const other = claimById.get(y);

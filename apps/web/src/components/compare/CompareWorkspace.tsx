@@ -111,8 +111,12 @@ export function CompareWorkspace({
 
   const open = useCallback(async (id: string) => {
     const res = await api<Loaded & { message?: string }>(`/api/workspace/comparisons/${id}`);
-    if (res.status === 200) setLoaded(res.body);
-    else setMessage(res.body?.message ?? 'The comparison could not be loaded.');
+    if (res.status === 200) {
+      setLoaded(res.body);
+      if (res.body.report) {
+        setMessage((prev) => (prev && prev.startsWith('Comparison queued.') ? null : prev));
+      }
+    } else setMessage(res.body?.message ?? 'The comparison could not be loaded.');
   }, []);
 
   useEffect(() => {

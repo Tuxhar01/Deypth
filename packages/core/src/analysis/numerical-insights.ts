@@ -95,9 +95,9 @@ export function analyzeStatementNumbers(text: string): NumericalAnalysis {
     return result.comparable ? result : null;
   };
 
-  // 1. Changes between two percentages: "from 4% to 6%".
+  // 1. Changes between two percentages: "from 4% to 6%" (allowing years like "in 2022" between).
   const pctChange = new RegExp(
-    String.raw`\bfrom\s+${NUM}${PERCENT}[^.;\d]{0,40}?\bto\s+${NUM}${PERCENT}`,
+    String.raw`\bfrom\s+${NUM}${PERCENT}[^.;]{0,40}?\bto\s+${NUM}${PERCENT}`,
     'gi',
   );
   let m: RegExpExecArray | null;
@@ -155,29 +155,58 @@ export function analyzeStatementNumbers(text: string): NumericalAnalysis {
     };
     computations.push(ppComp, relComp);
 
-    // Is the change also stated as "rose N percent"? Look in the same sentence.
+    // Is the change stated as "rose N percent" (when N is actually percentage points) OR
+    // "N-percentage-point reduction" (when N is actually the relative percent change)?
     const sentence = sentenceAround(text, m.index);
     const sentenceText = text.slice(sentence.start, sentence.end);
-    const stated = new RegExp(
+    const statedPct = new RegExp(
       String.raw`${CHANGE_VERB}\s+(?:by\s+)?${NUM}${PERCENT}(?!\s*-?\s*points?)`,
       'i',
     ).exec(sentenceText);
-    if (stated) {
-      const n = Number(stated[2]);
+    const statedPoints = new RegExp(String.raw`${NUM}\s*-?\s*percentage[- ]?points?\b`, 'i').exec(
+      sentenceText,
+    );
+    if (statedPct) {
+      const n = Number(statedPct[2]);
       const matchesPoints = Math.abs(n - Math.abs(pp)) <= Math.max(0.05, Math.abs(pp) * 0.02);
       const matchesRelative = Math.abs(n - Math.abs(rel)) <= Math.max(0.5, Math.abs(rel) * 0.02);
       if (matchesPoints && !matchesRelative) {
-        const start = sentence.start + stated.index;
+        const start = sentence.start + statedPct.index;
         items.push({
           category: 'PERCENTAGE_POINT_CONFUSION',
           status: 'ESTABLISHED',
           basis: 'NUMERICAL_COMPUTATION',
-          span: { start, end: start + stated[0].length, text: stated[0] },
-          explanation: `The statement describes a change from ${a}% to ${b}% as "${stated[0].trim()}". That difference is ${display(pp, 'percentage points')}; as a relative change it is ${display(rel, 'percent')}.`,
+          span: { start, end: start + statedPct[0].length, text: statedPct[0] },
+          explanation: `The statement describes a change from ${a}% to ${b}% as "${statedPct[0].trim()}". That difference is ${display(pp, 'percentage points')}; as a relative change it is ${display(rel, 'percent')}.`,
           missingContext: `The change is ${display(pp, 'percentage points')} (a relative change of ${display(rel, 'percent')}).`,
           materialityRationale:
             'A percentage-point difference reported as a percent change understates or overstates the relative size of the change.',
           clarification: `Say "${display(Math.abs(pp), 'percentage points')}" or "${display(Math.abs(rel), 'percent')}" explicitly.`,
+          computationIds: [ppComp.id, relComp.id],
+          uncertainty: [
+            {
+              code: 'SAME_MEASURE_ASSUMED',
+              message: 'Computed from the stated figures, assuming both describe the same measure.',
+            },
+          ],
+        });
+      }
+    } else if (statedPoints) {
+      const n = Number(statedPoints[1]);
+      const matchesPoints = Math.abs(n - Math.abs(pp)) <= Math.max(0.05, Math.abs(pp) * 0.02);
+      const matchesRelative = Math.abs(n - Math.abs(rel)) <= Math.max(0.5, Math.abs(rel) * 0.02);
+      if (matchesRelative && !matchesPoints) {
+        const start = sentence.start + statedPoints.index;
+        items.push({
+          category: 'PERCENTAGE_POINT_CONFUSION',
+          status: 'ESTABLISHED',
+          basis: 'NUMERICAL_COMPUTATION',
+          span: { start, end: start + statedPoints[0].length, text: statedPoints[0] },
+          explanation: `The statement describes a change from ${a}% to ${b}% as "${statedPoints[0].trim()}". That difference is ${display(Math.abs(pp), 'percentage points')}, while ${display(Math.abs(rel), 'percent')} is the relative reduction.`,
+          missingContext: `The change is ${display(Math.abs(pp), 'percentage points')} (a ${display(Math.abs(rel), 'percent')} relative reduction).`,
+          materialityRationale:
+            'A relative percentage change reported as percentage points misstates the absolute magnitude of the change.',
+          clarification: `Say "${display(Math.abs(pp), 'percentage points')}" or a "${display(Math.abs(rel), 'percent')} relative ${rel < 0 ? 'reduction' : 'increase'}" explicitly.`,
           computationIds: [ppComp.id, relComp.id],
           uncertainty: [
             {

@@ -167,11 +167,16 @@ export function ReviewWorkspace({
     }
   }, []);
 
-  const open = useCallback(async (id: string) => {
+  const open = useCallback(async (id: string, opts?: { preserveSelection?: boolean }) => {
     const res = await api<Loaded & { message?: string }>(`/api/workspace/reviews/${id}`);
     if (res.status === 200) {
       setLoaded(res.body);
-      setSelected(new Set(res.body.selection?.claimIds ?? []));
+      if (!opts?.preserveSelection) {
+        setSelected(new Set(res.body.selection?.claimIds ?? []));
+      }
+      if (res.body.report) {
+        setMessage((prev) => (prev && prev.startsWith('Triage queued.') ? null : prev));
+      }
     } else setMessage(res.body?.message ?? 'The review could not be loaded.');
   }, []);
 
@@ -246,7 +251,7 @@ export function ReviewWorkspace({
         },
       );
       setMessage(res.body?.message ?? 'The checks could not be queued.');
-      await open(loaded.reviewId);
+      await open(loaded.reviewId, { preserveSelection: res.status >= 400 });
     } finally {
       queueingRef.current = false;
       setIsQueueing(false);

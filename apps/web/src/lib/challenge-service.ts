@@ -176,10 +176,11 @@ export async function runChallengeAttempt(
       ...(c.stance ? { stance: c.stance } : {}),
       verificationStatus: c.verificationStatus,
     }));
+  // Only sources actually compared against this claim in the parent investigation count as
+  // already compared; discovered-but-omitted sources must remain eligible for snapshot reuse.
   const comparedSourceIds = new Set<string>([
     ...parentCitations.map((c) => c.sourceId),
-    ...parent.sources.filter((s) => s.perClaimStatus?.[claim.id] !== undefined).map((s) => s.id),
-    ...parentSources.filter((s) => s.discoveredForClaimIds?.includes(claim.id)).map((s) => s.id),
+    ...parent.sources.filter((s) => s.perClaimStatus?.[claim.id] === 'EVALUATED').map((s) => s.id),
   ]);
 
   const limits = readChallengeLimits();

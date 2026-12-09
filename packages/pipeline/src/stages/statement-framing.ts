@@ -1210,10 +1210,8 @@ INSTRUCTIONS:
         documentId: input.documentId,
         proposedFraming: parsedProposedCategory,
         materialImplication:
-          implicationRec?.sanitizedNarrative ||
-          llmRes.materialImplication ||
-          'Statement framing could not be definitively determined.',
-        missingContext: missingRec?.sanitizedNarrative ?? llmRes.missingContext ?? undefined,
+          'Statement framing could not be verified from eligible contextual passages.',
+        missingContext: undefined,
         evidenceOutcome: outcome,
         supportingSourceIds,
         contextualSourceIds: [],

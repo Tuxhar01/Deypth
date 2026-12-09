@@ -110,7 +110,11 @@ export function segmentScope(
 const COMPARATIVE_RE =
   /\b(most|least|largest|smallest|highest|lowest|biggest|fastest|first|last|only|record|best|worst|more than|less than|fewer than|doubled|tripled|halved|twice|majority|minority)\b/i;
 const ABSOLUTE_RE =
-  /\b(always|never|all|none|every|everyone|no one|nobody|entirely|completely|guaranteed|proves?)\b/i;
+  /\b(always|never|all|none|every|everyone|no one|nobody|entirely|completely|guaranteed|proves?|unquestionabl[ey]|undeniabl[ey]|irrefutabl[ey]|indisputabl[ey])\b/i;
+const CAUSAL_ASSERTION_RE =
+  /\b(proves?\s+that|was\s+responsible\s+for|is\s+responsible\s+for|responsible\s+for|therefore|consequently|as\s+a\s+result|caused|led\s+to|drove|attributed\s+to)\b/i;
+const EVALUATIVE_OPINION_RE =
+  /\b(unquestionable\s+success|undeniable\s+success|complete\s+success|total\s+failure|triumph|disaster|best\s+policy|worst\s+policy)\b/i;
 
 /**
  * Explainable priority. Points: statistic 3, causal claim 2, comparative or superlative 2,
@@ -132,7 +136,11 @@ export function prioritizeClaim(
     score += 3;
     reasons.push('STATISTIC');
   }
-  if (hasConsequenceWording(wording)) {
+  if (
+    hasConsequenceWording(wording) ||
+    CAUSAL_ASSERTION_RE.test(wording) ||
+    CAUSAL_ASSERTION_RE.test(sentence)
+  ) {
     score += 2;
     reasons.push('CAUSAL_CLAIM');
   }
@@ -148,10 +156,11 @@ export function prioritizeClaim(
     score += 1;
     reasons.push('NAMED_ENTITY_OR_DATE');
   }
+  const isEvaluative = EVALUATIVE_OPINION_RE.test(wording);
   if (mod.modality === 'ATTRIBUTED') {
     score = Math.max(0, score - 1);
     reasons.push('ATTRIBUTED_STATEMENT');
-  } else if (mod.modality !== 'FACTUAL') {
+  } else if (mod.modality !== 'FACTUAL' || (isEvaluative && features.quantities.length === 0)) {
     score = 0;
     reasons.push('NOT_A_FACTUAL_ASSERTION');
   }

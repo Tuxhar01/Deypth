@@ -382,6 +382,18 @@ ${fenceUntrusted('CLAIM', claimText)}`;
         (stage.metrics.rateWindowSkippedCount ?? 0) > 0
       ) {
         incomplete = true;
+        const reasons: string[] = [];
+        if (
+          (stage.metrics.deadlineSkippedCount ?? 0) > 0 ||
+          (stage.metrics.timeReservedSkippedCount ?? 0) > 0
+        )
+          reasons.push('time/deadline limit');
+        if ((stage.metrics.budgetSkippedCount ?? 0) > 0) reasons.push('model request budget');
+        if ((stage.metrics.rateWindowSkippedCount ?? 0) > 0) reasons.push('provider rate limit');
+        if (stage.metrics.failedComparisons > 0) reasons.push('provider comparison failure');
+        limitations.push(
+          `Challenge comparison execution was incomplete due to ${reasons.join(', ')}.`,
+        );
       }
       allComparisons.push(...out.comparisons);
     };

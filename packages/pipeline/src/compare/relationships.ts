@@ -37,6 +37,8 @@ export interface RelatableClaim {
   text: string;
   features: ClaimFeatures;
   lowConfidenceOcr: boolean;
+  /** Optional level-change claim wordings from the same document for baseline context. */
+  documentChanges?: string[] | undefined;
 }
 
 export interface PairClassification {
@@ -418,15 +420,79 @@ export function compareNumbers(
         : 'The documents state different values for the change.',
     };
   }
-  if (ca || cb || ra || rb) {
-    // A change on one side only, against a level or nothing: not comparable here.
-    const other = ca || ra ? b : a;
-    if (
-      extractStatedQuantities(other.text).length === 0 ||
-      a.features.assertionKind !== b.features.assertionKind
-    ) {
-      return null;
+  // Two relative/point-change statements (e.g., "20% reduction" vs "2 percentage point reduction").
+  if (ra && rb) {
+    const operands: NumericalComparison['operands'] = [
+      {
+        claimId: a.id,
+        text: ra.text.slice(0, 200),
+        value: ra.value,
+        unit: ra.points ? 'percentage points' : 'percent',
+      },
+      {
+        claimId: b.id,
+        text: rb.text.slice(0, 200),
+        value: rb.value,
+        unit: rb.points ? 'percentage points' : 'percent',
+      },
+    ];
+    if (ra.direction !== rb.direction) {
+      const { status, unstated } = contextStatus(scope, false);
+      return {
+        status,
+        method: 'DIRECTION',
+        operands,
+        formula: 'direction of stated changes compared',
+        result: `One document asserts a ${ra.direction === 'UP' ? 'rise' : 'fall'}; the other asserts a ${rb.direction === 'UP' ? 'rise' : 'fall'}.`,
+        assumptions: assumptionsFor(unstated),
+        reason: 'The stated directions are opposite.',
+      };
     }
+    if (ra.points !== rb.points) {
+      const relStmt = ra.points ? rb : ra;
+      const ppStmt = ra.points ? ra : rb;
+      const relTol = relStmt.decimals > 0 ? 0.5 * Math.pow(10, -relStmt.decimals) : 0.5;
+      const ppTol = ppStmt.decimals > 0 ? 0.5 * Math.pow(10, -ppStmt.decimals) : 0.5;
+      const candidateBases = [...(a.documentChanges ?? []), ...(b.documentChanges ?? [])]
+        .map((t) => levelChange(t))
+        .filter(
+          (lc): lc is StatedLevelChange =>
+            lc !== null && lc.unit === 'percent' && lc.startValue !== 0,
+        );
+      const matchingBase = candidateBases.find((lc) => {
+        if (lc.direction !== 'SAME' && lc.direction !== relStmt.direction) return false;
+        const rel = Math.abs(((lc.endValue - lc.startValue) / Math.abs(lc.startValue)) * 100);
+        const pp = Math.abs(lc.endValue - lc.startValue);
+        return Math.abs(rel - relStmt.value) <= relTol && Math.abs(pp - ppStmt.value) <= ppTol;
+      });
+      if (matchingBase) {
+        const { status, unstated } = contextStatus(scope, true);
+        return {
+          status,
+          method: 'RELATIVE_CHANGE',
+          operands,
+          formula: '(end − start) / start × 100 vs end − start (percentage points)',
+          result: `${fmt(relStmt.value)}% relative change equals ${fmt(ppStmt.value)} percentage points from baseline ${fmt(matchingBase.startValue)}% to ${fmt(matchingBase.endValue)}%`,
+          assumptions: assumptionsFor(unstated),
+          reason:
+            'Under the stated baseline and endpoint, the relative percentage change and percentage-point change are mathematically equivalent.',
+        };
+      }
+      return {
+        status: 'INDETERMINATE',
+        method: 'RELATIVE_CHANGE',
+        operands,
+        formula: 'not computed',
+        result: 'No shared baseline and endpoint.',
+        assumptions: [],
+        reason:
+          'Relative percentage change and percentage-point change cannot be equated without a shared baseline and endpoint.',
+      };
+    }
+  }
+  if (ca || cb || ra || rb) {
+    // A change on one side only against a static endpoint level: never compare as interchangeable.
+    return null;
   }
 
   // Stated figures, through the shared claim-versus-evidence policy.

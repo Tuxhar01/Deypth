@@ -2116,12 +2116,28 @@ export async function queueReviewChecks(input: {
     scheduleDrain(guard.client);
   }
   const notQueued = plan.length - queued.length;
+  const reasonMessage = (reason: string | null): string => {
+    switch (reason) {
+      case 'ACTIVE_JOB_LIMIT':
+        return `Active job limit (${workspace.maxActivePerOwner} concurrent or queued job(s)) reached. Wait for active jobs to finish, then retry; your selection is preserved.`;
+      case 'DAILY_ALLOWANCE_EXHAUSTED':
+        return `Daily allowance (${workspace.maxDailyAttemptsPerOwner} attempt(s) per 24h) is exhausted. Your selection is preserved; retry after your allowance resets.`;
+      case 'CHECK_DOCUMENT_INVALID':
+        return 'Selected claim wording could not be assembled into a valid check document. Review your selection and try again.';
+      case 'IDEMPOTENCY_KEY_REUSED':
+        return 'This check submission key was already used with a different selection. Retry with a fresh submission.';
+      default:
+        return 'No check could be queued now. Your selection is preserved; retry later.';
+    }
+  };
   if (queued.length === 0 && stoppedBy) {
-    return fail(
-      stoppedBy === 'IDEMPOTENCY_KEY_REUSED' ? 409 : 429,
-      stoppedBy,
-      'No check could be queued now. Nothing was checked; queue the checks later.',
-    );
+    const status =
+      stoppedBy === 'IDEMPOTENCY_KEY_REUSED'
+        ? 409
+        : stoppedBy === 'CHECK_DOCUMENT_INVALID'
+          ? 422
+          : 429;
+    return fail(status, stoppedBy, reasonMessage(stoppedBy));
   }
   return ok(
     {
@@ -2136,7 +2152,7 @@ export async function queueReviewChecks(input: {
             ? 'Checks for selected claims are already queued or running.'
             : 'Every selected claim already has a check.'
           : notQueued > 0
-            ? `${queued.length} check(s) queued; ${notQueued} not queued (${stoppedBy}). Their claims remain unchecked; queue them later.`
+            ? `${queued.length} check(s) queued; ${notQueued} not queued (${stoppedBy}). ${reasonMessage(stoppedBy)}`
             : `${queued.length} check(s) queued.`,
     },
     queued.length > 0 ? 202 : 200,
