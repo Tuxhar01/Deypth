@@ -980,6 +980,7 @@ ${fenceUntrusted('PASSAGE_B', wb.text)}`;
     det.numerical &&
     (det.numerical.status === 'ESTABLISHED_COMPATIBLE' ||
       det.numerical.status === 'CONDITIONALLY_COMPATIBLE');
+  const numericIndeterminate = det.numerical?.status === 'INDETERMINATE';
   const notes: UncertaintyNote[] = [
     {
       code: 'MODEL_INFERRED',
@@ -990,20 +991,32 @@ ${fenceUntrusted('PASSAGE_B', wb.text)}`;
   let type: CrossDocRelationType = proposedRaw;
   if (
     type === 'DIRECT_CONTRADICTION' &&
-    (stated || oneSided.length > 0 || a.features.modality !== 'FACTUAL' || numericAgree)
+    (stated ||
+      oneSided.length > 0 ||
+      a.features.modality !== 'FACTUAL' ||
+      numericAgree ||
+      numericIndeterminate)
   ) {
     type = 'UNRESOLVED';
     notes.push({
-      code: 'GATE_CONTRADICTION_SCOPE',
-      message:
-        'A contradiction needs factual claims with compatible stated scope; this pair does not meet that requirement.',
+      code: numericIndeterminate ? 'GATE_NUMERICAL_INDETERMINATE' : 'GATE_CONTRADICTION_SCOPE',
+      message: numericIndeterminate
+        ? det.numerical?.reason ||
+          'Numerical comparison is indeterminate (e.g. differing denominators or units); contradiction is not accepted.'
+        : 'A contradiction needs factual claims with compatible stated scope; this pair does not meet that requirement.',
     });
   }
-  if ((type === 'EQUIVALENT' || type === 'COMPATIBLE') && (stated || numericConflict)) {
+  if (
+    (type === 'EQUIVALENT' || type === 'COMPATIBLE') &&
+    (stated || numericConflict || numericIndeterminate)
+  ) {
     type = 'UNRESOLVED';
     notes.push({
-      code: 'GATE_AGREEMENT_SCOPE',
-      message: 'Agreement is not accepted where scope or figures differ.',
+      code: numericIndeterminate ? 'GATE_NUMERICAL_INDETERMINATE' : 'GATE_AGREEMENT_SCOPE',
+      message: numericIndeterminate
+        ? det.numerical?.reason ||
+          'Numerical comparison is indeterminate (e.g. differing denominators or units); agreement is not accepted.'
+        : 'Agreement is not accepted where scope or figures differ.',
     });
   }
   if (type === 'EQUIVALENT' && a.features.negated !== b.features.negated) {

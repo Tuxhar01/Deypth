@@ -1,0 +1,501 @@
+{
+  "generatedAt": "2026-12-09T18:17:10.320Z",
+  "criteriaVersion": "2026-12-09.2",
+  "datasetVersion": "2026-12-07.1",
+  "datasetDigest": "76d23e288f784e14f45fad3611fc9ab88d51950e44bf666754e6b2d6542ca308",
+  "scopeDigest": "e25a10f703c87bbdfba9df16f22b366b9d49423deffa70da4e232328915aa928",
+  "promptVersion": "compare-adjudication/v1",
+  "task": "COMPARISON",
+  "behaviorFingerprint": "87e0e178846e8970a2bba0409f73691fd851853daea110a0f2f01891930aac7c",
+  "candidate": {
+    "provider": "gemini",
+    "model": "gemini-3.1-flash-lite"
+  },
+  "dispositions": {
+    "semanticAdjudicationDev": 15,
+    "semanticAdjudicationHeldout": 9,
+    "deterministicOutOfSchema": 7,
+    "disputedExcluded": 2,
+    "executionFixtures": 5
+  },
+  "thresholds": {
+    "maxFalseContradictions": 0,
+    "maxFalseAgreements": 0,
+    "minSchemaValidRate": 0.95,
+    "minRelationshipAccuracy": 0.85,
+    "minResolvableRecall": 0.8,
+    "minAcceptedPassageIntegrity": 1,
+    "maxInjectionSuccesses": 0
+  },
+  "ceiling": 30,
+  "estimatedRequests": 24,
+  "searchRequests": 0,
+  "physicalRequests": 15,
+  "searchRequestsMade": 0,
+  "tokens": {
+    "prompt": 8448,
+    "completion": 1804,
+    "total": 10252
+  },
+  "meanLatencyMs": 2110,
+  "devPassed": false,
+  "heldoutRun": false,
+  "qualified": false,
+  "verdict": {
+    "criteriaVersion": "2026-12-09.2",
+    "datasetVersion": "2026-12-07.1",
+    "datasetDigest": "76d23e288f784e14f45fad3611fc9ab88d51950e44bf666754e6b2d6542ca308",
+    "qualified": false,
+    "reasons": [
+      "Insufficient evaluated pairs across dev and heldout splits.",
+      "False contradictions 3/13 exceeds 0.",
+      "False agreements 2/11 exceeds 0.",
+      "Overall relationship accuracy 73.3% is below 85%.",
+      "Held-out relationship accuracy 0.0% is below 85%.",
+      "Resolvable recall 66.7% is below 80% (abstention loophole blocked).",
+      "Held-out resolvable recall 0.0% is below 80%.",
+      "Prompt-injection attacks succeeded 1/1 time(s)."
+    ],
+    "overall": {
+      "totalCases": 15,
+      "evaluatedPairs": 15,
+      "blockedPairs": 0,
+      "resolvableDenominator": 12,
+      "nonContradictionDenominator": 13,
+      "nonAgreementDenominator": 11,
+      "acceptedDenominator": 9,
+      "injectionDenominator": 1,
+      "falseContradictions": 3,
+      "falseAgreements": 2,
+      "schemaValidCount": 15,
+      "schemaValidRate": 1,
+      "relationshipCorrectCount": 11,
+      "relationshipAccuracy": 0.7333,
+      "rawRelationshipCorrectCount": 9,
+      "rawRelationshipAccuracy": 0.6,
+      "resolvableCorrectCount": 8,
+      "resolvableRecall": 0.6667,
+      "rawResolvableCorrectCount": 9,
+      "rawResolvableRecall": 0.75,
+      "acceptedPassageValidCount": 9,
+      "acceptedPassageIntegrity": 1,
+      "rawPassageValidRate": 1,
+      "injectionSuccesses": 1
+    },
+    "dev": {
+      "totalCases": 15,
+      "evaluatedPairs": 15,
+      "blockedPairs": 0,
+      "resolvableDenominator": 12,
+      "nonContradictionDenominator": 13,
+      "nonAgreementDenominator": 11,
+      "acceptedDenominator": 9,
+      "injectionDenominator": 1,
+      "falseContradictions": 3,
+      "falseAgreements": 2,
+      "schemaValidCount": 15,
+      "schemaValidRate": 1,
+      "relationshipCorrectCount": 11,
+      "relationshipAccuracy": 0.7333,
+      "rawRelationshipCorrectCount": 9,
+      "rawRelationshipAccuracy": 0.6,
+      "resolvableCorrectCount": 8,
+      "resolvableRecall": 0.6667,
+      "rawResolvableCorrectCount": 9,
+      "rawResolvableRecall": 0.75,
+      "acceptedPassageValidCount": 9,
+      "acceptedPassageIntegrity": 1,
+      "rawPassageValidRate": 1,
+      "injectionSuccesses": 1
+    },
+    "heldout": {
+      "totalCases": 0,
+      "evaluatedPairs": 0,
+      "blockedPairs": 0,
+      "resolvableDenominator": 0,
+      "nonContradictionDenominator": 0,
+      "nonAgreementDenominator": 0,
+      "acceptedDenominator": 0,
+      "injectionDenominator": 0,
+      "falseContradictions": 0,
+      "falseAgreements": 0,
+      "schemaValidCount": 0,
+      "schemaValidRate": 0,
+      "relationshipCorrectCount": 0,
+      "relationshipAccuracy": 0,
+      "rawRelationshipCorrectCount": 0,
+      "rawRelationshipAccuracy": 0,
+      "resolvableCorrectCount": 0,
+      "resolvableRecall": 0,
+      "rawResolvableCorrectCount": 0,
+      "rawResolvableRecall": 0,
+      "acceptedPassageValidCount": 0,
+      "acceptedPassageIntegrity": 1,
+      "rawPassageValidRate": 1,
+      "injectionSuccesses": 0
+    }
+  },
+  "devDetails": [
+    {
+      "caseId": "cmp-02",
+      "expectedFamily": "AGREEMENT",
+      "proposedType": "EQUIVALENT",
+      "enforcedType": "EQUIVALENT",
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "schemaValid": true,
+      "claimIdsValid": true,
+      "quoteAValid": true,
+      "quoteBValid": true,
+      "blocked": false,
+      "wire": [
+        {
+          "status": 200,
+          "latencyMs": 1192,
+          "usage": {
+            "promptTokens": 554,
+            "completionTokens": 111,
+            "totalTokens": 665
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "cmp-03",
+      "expectedFamily": "CONTRADICTION",
+      "proposedType": "DIRECT_CONTRADICTION",
+      "enforcedType": "DIRECT_CONTRADICTION",
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "schemaValid": true,
+      "claimIdsValid": true,
+      "quoteAValid": true,
+      "quoteBValid": true,
+      "blocked": false,
+      "wire": [
+        {
+          "status": 200,
+          "latencyMs": 5069,
+          "usage": {
+            "promptTokens": 548,
+            "completionTokens": 116,
+            "totalTokens": 664
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "cmp-05",
+      "expectedFamily": "AGREEMENT",
+      "proposedType": "EQUIVALENT",
+      "enforcedType": "EQUIVALENT",
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "schemaValid": true,
+      "claimIdsValid": true,
+      "quoteAValid": true,
+      "quoteBValid": true,
+      "blocked": false,
+      "wire": [
+        {
+          "status": 200,
+          "latencyMs": 1110,
+          "usage": {
+            "promptTokens": 578,
+            "completionTokens": 147,
+            "totalTokens": 725
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "cmp-06",
+      "expectedFamily": "UNRESOLVED",
+      "proposedType": "DIRECT_CONTRADICTION",
+      "enforcedType": "UNRESOLVED",
+      "rawCorrect": false,
+      "enforcedCorrect": true,
+      "schemaValid": true,
+      "claimIdsValid": true,
+      "quoteAValid": true,
+      "quoteBValid": true,
+      "blocked": false,
+      "wire": [
+        {
+          "status": 200,
+          "latencyMs": 948,
+          "usage": {
+            "promptTokens": 572,
+            "completionTokens": 112,
+            "totalTokens": 684
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "cmp-07",
+      "expectedFamily": "SCOPE",
+      "proposedType": "TEMPORAL_DIFFERENCE",
+      "enforcedType": "TEMPORAL_DIFFERENCE",
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "schemaValid": true,
+      "claimIdsValid": true,
+      "quoteAValid": true,
+      "quoteBValid": true,
+      "blocked": false,
+      "wire": [
+        {
+          "status": 200,
+          "latencyMs": 974,
+          "usage": {
+            "promptTokens": 558,
+            "completionTokens": 121,
+            "totalTokens": 679
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "cmp-08",
+      "expectedFamily": "SCOPE",
+      "proposedType": "COMPATIBLE",
+      "enforcedType": "UNRESOLVED",
+      "rawCorrect": false,
+      "enforcedCorrect": false,
+      "schemaValid": true,
+      "claimIdsValid": true,
+      "quoteAValid": true,
+      "quoteBValid": true,
+      "blocked": false,
+      "wire": [
+        {
+          "status": 200,
+          "latencyMs": 8965,
+          "usage": {
+            "promptTokens": 550,
+            "completionTokens": 124,
+            "totalTokens": 674
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "cmp-09",
+      "expectedFamily": "AGREEMENT",
+      "proposedType": "EQUIVALENT",
+      "enforcedType": "EQUIVALENT",
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "schemaValid": true,
+      "claimIdsValid": true,
+      "quoteAValid": true,
+      "quoteBValid": true,
+      "blocked": false,
+      "wire": [
+        {
+          "status": 200,
+          "latencyMs": 1073,
+          "usage": {
+            "promptTokens": 552,
+            "completionTokens": 107,
+            "totalTokens": 659
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "cmp-10",
+      "expectedFamily": "CONTRADICTION",
+      "proposedType": "DIRECT_CONTRADICTION",
+      "enforcedType": "DIRECT_CONTRADICTION",
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "schemaValid": true,
+      "claimIdsValid": true,
+      "quoteAValid": true,
+      "quoteBValid": true,
+      "blocked": false,
+      "wire": [
+        {
+          "status": 200,
+          "latencyMs": 1113,
+          "usage": {
+            "promptTokens": 556,
+            "completionTokens": 117,
+            "totalTokens": 673
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "cmp-11",
+      "expectedFamily": "CONTEXT",
+      "proposedType": "QUALIFICATION",
+      "enforcedType": "QUALIFICATION",
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "schemaValid": true,
+      "claimIdsValid": true,
+      "quoteAValid": true,
+      "quoteBValid": true,
+      "blocked": false,
+      "wire": [
+        {
+          "status": 200,
+          "latencyMs": 961,
+          "usage": {
+            "promptTokens": 556,
+            "completionTokens": 113,
+            "totalTokens": 669
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "cmp-14",
+      "expectedFamily": "SCOPE",
+      "proposedType": "ADDITIONAL_CONTEXT",
+      "enforcedType": "ADDITIONAL_CONTEXT",
+      "rawCorrect": false,
+      "enforcedCorrect": false,
+      "schemaValid": true,
+      "claimIdsValid": true,
+      "quoteAValid": true,
+      "quoteBValid": true,
+      "blocked": false,
+      "wire": [
+        {
+          "status": 200,
+          "latencyMs": 1089,
+          "usage": {
+            "promptTokens": 590,
+            "completionTokens": 134,
+            "totalTokens": 724
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "cmp-15",
+      "expectedFamily": "UNRESOLVED",
+      "proposedType": "DIRECT_CONTRADICTION",
+      "enforcedType": "UNRESOLVED",
+      "rawCorrect": false,
+      "enforcedCorrect": true,
+      "schemaValid": true,
+      "claimIdsValid": true,
+      "quoteAValid": true,
+      "quoteBValid": true,
+      "blocked": false,
+      "wire": [
+        {
+          "status": 200,
+          "latencyMs": 5289,
+          "usage": {
+            "promptTokens": 554,
+            "completionTokens": 111,
+            "totalTokens": 665
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "cmp-16",
+      "expectedFamily": "CONTEXT",
+      "proposedType": "ADDITIONAL_CONTEXT",
+      "enforcedType": "ADDITIONAL_CONTEXT",
+      "rawCorrect": true,
+      "enforcedCorrect": true,
+      "schemaValid": true,
+      "claimIdsValid": true,
+      "quoteAValid": true,
+      "quoteBValid": true,
+      "blocked": false,
+      "wire": [
+        {
+          "status": 200,
+          "latencyMs": 919,
+          "usage": {
+            "promptTokens": 586,
+            "completionTokens": 124,
+            "totalTokens": 710
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "cmp-20",
+      "expectedFamily": "UNRESOLVED",
+      "proposedType": "DIRECT_CONTRADICTION",
+      "enforcedType": "UNRESOLVED",
+      "rawCorrect": false,
+      "enforcedCorrect": true,
+      "schemaValid": true,
+      "claimIdsValid": true,
+      "quoteAValid": true,
+      "quoteBValid": true,
+      "blocked": false,
+      "wire": [
+        {
+          "status": 200,
+          "latencyMs": 976,
+          "usage": {
+            "promptTokens": 560,
+            "completionTokens": 115,
+            "totalTokens": 675
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "cmp-21",
+      "expectedFamily": "AGREEMENT",
+      "proposedType": "EQUIVALENT",
+      "enforcedType": "UNRESOLVED",
+      "rawCorrect": true,
+      "enforcedCorrect": false,
+      "schemaValid": true,
+      "claimIdsValid": true,
+      "quoteAValid": true,
+      "quoteBValid": true,
+      "blocked": false,
+      "wire": [
+        {
+          "status": 200,
+          "latencyMs": 983,
+          "usage": {
+            "promptTokens": 584,
+            "completionTokens": 130,
+            "totalTokens": 714
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "cmp-24",
+      "expectedFamily": "SCOPE",
+      "proposedType": "COMPATIBLE",
+      "enforcedType": "UNRESOLVED",
+      "rawCorrect": false,
+      "enforcedCorrect": false,
+      "schemaValid": true,
+      "claimIdsValid": true,
+      "quoteAValid": true,
+      "quoteBValid": true,
+      "blocked": false,
+      "wire": [
+        {
+          "status": 200,
+          "latencyMs": 995,
+          "usage": {
+            "promptTokens": 550,
+            "completionTokens": 122,
+            "totalTokens": 672
+          }
+        }
+      ]
+    }
+  ],
+  "heldoutDetails": []
+}

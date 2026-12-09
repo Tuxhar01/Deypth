@@ -17,6 +17,7 @@ import {
   ChallengeStage,
   ClaimSourceComparisonStage,
   StatementFramingStage,
+  adjudicatePairWithEnforcement,
   classifyPair,
   prioritizeClaim,
 } from '../src/index';
@@ -345,5 +346,177 @@ describe('Phase 13B intelligence and evidence-integrity regressions', () => {
       maxAbsenceObservations: 5,
     });
     expect(obs.observations.filter((o) => o.kind === 'DIFFERENT_TIME_WINDOW')).toHaveLength(0);
+  });
+
+  it('enforces rate-denominator compatibility in adjudicatePairWithEnforcement (incompatible, unknown, equivalent, contradictory)', async () => {
+    const runAdjudication = async (
+      textA: string,
+      textB: string,
+      proposed: 'DIRECT_CONTRADICTION' | 'COMPATIBLE',
+    ) => {
+      const fA = claimFeatures(textA);
+      const fB = claimFeatures(textB);
+      const docA = {
+        document: {
+          documentId: 'doc-a',
+          position: 0,
+          label: 'A',
+          kind: 'TEXT' as const,
+          metadata: {},
+          provenance: {
+            extractionLocation: 'SERVER' as const,
+            method: 'TEXT_INPUT' as const,
+            extractorVersion: 'test',
+            artifactVerification: 'NOT_AVAILABLE' as const,
+            metadataVerification: 'NOT_AVAILABLE' as const,
+            serverAttested: false,
+          },
+          textSha256: computeSha256(textA),
+          extractedTextSha256: computeSha256(textA),
+          scopeSha256: computeSha256(textA),
+          selectedChars: textA.length,
+          totalChars: textA.length,
+          selectedBlockCount: 1,
+          excludedBlockCount: 0,
+          correctedBlockCount: 0,
+          lowConfidenceOcrBlocks: 0,
+          confirmedByUser: true,
+          truncatedAtExtraction: false,
+          warningCodes: [],
+        },
+        scopeText: textA,
+        blocks: [
+          {
+            blockId: 'ba',
+            scopeStart: 0,
+            scopeEnd: textA.length,
+            documentStart: 0,
+            method: 'TEXT_INPUT',
+            heading: false,
+            lowConfidenceRanges: [],
+          },
+        ],
+      };
+      const docB = {
+        ...docA,
+        document: {
+          ...docA.document,
+          documentId: 'doc-b',
+          position: 1,
+          label: 'B',
+          textSha256: computeSha256(textB),
+          extractedTextSha256: computeSha256(textB),
+          scopeSha256: computeSha256(textB),
+          selectedChars: textB.length,
+          totalChars: textB.length,
+        },
+        scopeText: textB,
+        blocks: [
+          {
+            blockId: 'bb',
+            scopeStart: 0,
+            scopeEnd: textB.length,
+            documentStart: 0,
+            method: 'TEXT_INPUT',
+            heading: false,
+            lowConfidenceRanges: [],
+          },
+        ],
+      };
+      const claimA: CompareClaim = {
+        id: 'ca',
+        documentId: 'doc-a',
+        text: textA,
+        located: true,
+        lowConfidenceOcr: false,
+        modality: fA.modality,
+        negated: fA.negated,
+        quantities: fA.quantities,
+        regions: [],
+        ambiguous: false,
+        scope: fA.scope,
+        span: {
+          documentId: 'doc-a',
+          claimId: 'ca',
+          scopeStart: 0,
+          scopeEnd: textA.length,
+          quote: textA,
+          quoteSha256: computeSha256(textA),
+        },
+      };
+      const claimB: CompareClaim = {
+        id: 'cb',
+        documentId: 'doc-b',
+        text: textB,
+        located: true,
+        lowConfidenceOcr: false,
+        modality: fB.modality,
+        negated: fB.negated,
+        quantities: fB.quantities,
+        regions: [],
+        ambiguous: false,
+        scope: fB.scope,
+        span: {
+          documentId: 'doc-b',
+          claimId: 'cb',
+          scopeStart: 0,
+          scopeEnd: textB.length,
+          quote: textB,
+          quoteSha256: computeSha256(textB),
+        },
+      };
+      const det = classifyPair(
+        { id: 'ca', text: textA, features: fA, lowConfidenceOcr: false },
+        { id: 'cb', text: textB, features: fB, lowConfidenceOcr: false },
+      );
+      const llm = new MockLLMProvider({
+        structuredHandler: async () => ({
+          relationship: proposed,
+          claimIds: ['ca', 'cb'],
+          quoteA: textA,
+          quoteB: textB,
+          rationale: 'Test adjudication.',
+        }),
+      });
+      return adjudicatePairWithEnforcement(
+        llm,
+        { claim: claimA, features: fA },
+        { claim: claimB, features: fB },
+        det,
+        [docA, docB],
+      );
+    };
+
+    // 1. Incompatible denominators (5 per 100,000 vs 5 per 1,000) -> demoted to UNRESOLVED
+    const incompatible = await runAdjudication(
+      'The rate was 5 per 100,000 residents.',
+      'The rate was 5 per 1,000 residents.',
+      'DIRECT_CONTRADICTION',
+    );
+    expect(incompatible.relationship?.type).toBe('UNRESOLVED');
+
+    // 2. Unknown denominator scope (5 per 100,000 vs 5) -> demoted to UNRESOLVED
+    const unknown = await runAdjudication(
+      'The rate was 5 per 100,000 residents.',
+      'The rate was 5.',
+      'DIRECT_CONTRADICTION',
+    );
+    expect(unknown.relationship?.type).toBe('UNRESOLVED');
+
+    // 3. Equivalent rates (5 per 100,000 vs 5 per 100,000) -> allowed COMPATIBLE
+    const equivalent = await runAdjudication(
+      'The rate was 5 per 100,000 residents.',
+      'The rate was 5 per 100,000 residents.',
+      'COMPATIBLE',
+    );
+    expect(equivalent.relationship?.type).toBe('COMPATIBLE');
+
+    // 4. Genuinely contradictory rates (5 per 100,000 vs 12 per 100,000) -> allowed DIRECT_CONTRADICTION
+    const contradictory = await runAdjudication(
+      'The rate was 5 per 100,000 residents.',
+      'The rate was 12 per 100,000 residents.',
+      'DIRECT_CONTRADICTION',
+    );
+    expect(contradictory.relationship?.type).toBe('DIRECT_CONTRADICTION');
   });
 });

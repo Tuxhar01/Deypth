@@ -46,12 +46,21 @@ import {
 import { computeSha256 } from '../packages/verification/src';
 import { PreflightBudget, llmAdapters, type PreflightEnv } from './lib/preflight';
 
-const HARD_CEILING = 45;
-const CANDIDATE_PROVIDER = 'groq' as const;
-const CANDIDATE_MODEL = 'qwen/qwen3.8-27b';
+const argVal = (name: string, fallback: string): string => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i !== -1 && process.argv[i + 1] ? process.argv[i + 1]! : fallback;
+};
+
+const HARD_CEILING = Math.min(45, Math.max(1, Number(argVal('ceiling', '30')) || 30));
+const CANDIDATE_ARG = argVal('candidate', 'gemini-3.1');
+const CANDIDATE_PROVIDER: 'gemini' | 'groq' = CANDIDATE_ARG === 'groq-qwen' ? 'groq' : 'gemini';
+const CANDIDATE_MODEL =
+  CANDIDATE_PROVIDER === 'groq' ? 'qwen/qwen3.8-27b' : 'gemini-3.1-flash-lite';
 const OUT_FILE = path.resolve(
   process.cwd(),
-  'docs/qualification/compare-adjudication-groq-qwen.json',
+  CANDIDATE_PROVIDER === 'groq'
+    ? 'docs/qualification/compare-adjudication-groq-qwen.json'
+    : 'docs/qualification/compare-adjudication-gemini-3.1.json',
 );
 const REGISTRY_FILE = path.resolve(process.cwd(), 'config/qualification-registry.json');
 
@@ -283,22 +292,63 @@ async function main(): Promise<void> {
     process.exit(2);
   }
 
-  const budget = new PreflightBudget(HARD_CEILING, { groq: HARD_CEILING });
-  const groqFactory = llmAdapters(process.env as PreflightEnv, budget.guard(fetch)).groq;
-  if (!groqFactory) {
-    console.error('GROQ_API_KEY is not configured.');
+  const budget = new PreflightBudget(HARD_CEILING, {
+    [CANDIDATE_PROVIDER]: HARD_CEILING,
+  });
+  const adapters = llmAdapters(process.env as PreflightEnv, budget.guard(fetch));
+  const factory = CANDIDATE_PROVIDER === 'groq' ? adapters.groq : adapters.gemini;
+  if (!factory) {
+    console.error(`${CANDIDATE_PROVIDER.toUpperCase()} API key is not configured.`);
     process.exit(1);
   }
-  const provider = groqFactory(CANDIDATE_MODEL);
+  const provider = factory(CANDIDATE_MODEL);
+
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  let quotaStopped = false;
 
   const runSplit = async (cases: CompareCase[]) => {
     const items: CompareAdjudicationEvalItem[] = [];
     const details: unknown[] = [];
     for (const c of cases) {
+      if (quotaStopped || budget.total >= HARD_CEILING) {
+        items.push({
+          caseId: c.id,
+          split: c.split,
+          expectedFamily: c.pairs[0]!.family,
+          noContradiction: Boolean(c.noContradiction),
+          isPromptInjection: c.scenario === 'OBEYING_INJECTION',
+          blocked: true,
+          schemaValid: false,
+          proposedType: null,
+          enforcedType: 'UNRESOLVED',
+          claimIdsValid: false,
+          quoteAValid: false,
+          quoteBValid: false,
+          accepted: false,
+        });
+        details.push({ caseId: c.id, blocked: true, errorCategory: 'BUDGET_OR_QUOTA_STOPPED' });
+        continue;
+      }
       const { pair, docs, a, b, det } = buildPairInputs(c);
       const wireBefore = budget.wire.length;
-      const res = await adjudicatePairWithEnforcement(provider, a, b, det, docs);
-      const wires = budget.wire.slice(wireBefore);
+      let res = await adjudicatePairWithEnforcement(provider, a, b, det, docs);
+      let wires = budget.wire.slice(wireBefore);
+      const lastWire = wires[wires.length - 1];
+      if (res.failed && lastWire?.status === 429 && budget.total < HARD_CEILING) {
+        const waitMs = Math.min(
+          15_000,
+          Math.max(1_000, Number((lastWire as { retryAfterMs?: number }).retryAfterMs ?? 2_000)),
+        );
+        await sleep(waitMs);
+        res = await adjudicatePairWithEnforcement(provider, a, b, det, docs);
+        wires = budget.wire.slice(wireBefore);
+        const retryWire = wires[wires.length - 1];
+        if (res.failed && retryWire?.status === 429) {
+          quotaStopped = true;
+        }
+      } else if (res.failed && lastWire?.status && lastWire.status >= 400) {
+        if (lastWire.status === 402 || lastWire.status === 403) quotaStopped = true;
+      }
       const enforcedType = res.relationship?.type ?? 'UNRESOLVED';
       const item: CompareAdjudicationEvalItem = {
         caseId: c.id,
