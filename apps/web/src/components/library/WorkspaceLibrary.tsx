@@ -457,27 +457,36 @@ export function WorkspaceLibrary({ onOpen }: { onOpen: (id: string, module: Modu
             ))}
           </select>
         </label>
-        <label>
-          Saved{' '}
-          <select value={filters.saved} onChange={(e) => setFilter('saved', e.target.value)}>
-            <option value="">All</option>
-            <option value="true">Saved</option>
-            <option value="false">Unsaved</option>
-          </select>
-        </label>
-        <label>
-          From{' '}
-          <input
-            type="date"
-            value={filters.from}
-            onChange={(e) => setFilter('from', e.target.value)}
-          />
-        </label>
-        <label>
-          To{' '}
-          <input type="date" value={filters.to} onChange={(e) => setFilter('to', e.target.value)} />
-        </label>
       </form>
+      <details className="library-advanced-filters">
+        <summary className={styles.disclosureSummary}>More filters (saved &amp; dates)</summary>
+        <div className="library-advanced-grid">
+          <label>
+            Saved{' '}
+            <select value={filters.saved} onChange={(e) => setFilter('saved', e.target.value)}>
+              <option value="">All</option>
+              <option value="true">Saved</option>
+              <option value="false">Unsaved</option>
+            </select>
+          </label>
+          <label>
+            From{' '}
+            <input
+              type="date"
+              value={filters.from}
+              onChange={(e) => setFilter('from', e.target.value)}
+            />
+          </label>
+          <label>
+            To{' '}
+            <input
+              type="date"
+              value={filters.to}
+              onChange={(e) => setFilter('to', e.target.value)}
+            />
+          </label>
+        </div>
+      </details>
       <p className={styles.muted}>
         Search covers titles and investigation text; for comparisons and reviews it covers titles
         and labels only.

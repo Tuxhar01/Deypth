@@ -60,6 +60,7 @@ interface Props {
   /** Element id prefix, so several panels can share a page (Compare slots). */
   idPrefix?: string;
   heading?: string;
+  hideHeading?: boolean;
   submitLabel?: string;
   /** Render the centered welcoming hero composer for the main Investigate view. */
   heroMode?: boolean;
@@ -101,6 +102,7 @@ export function IngestionPanel({
   submit,
   idPrefix = 'ingest',
   heading = 'New investigation',
+  hideHeading = false,
   submitLabel = 'Investigate',
   heroMode = idPrefix === 'ingest',
   maxScope = DEFAULT_MAX_SCOPE,
@@ -380,6 +382,10 @@ export function IngestionPanel({
           </h1>
           <p className="composer-hero-subtitle">Check the facts. Discover what&apos;s missing.</p>
         </header>
+      ) : hideHeading ? (
+        <span id={ids.heading} className="sr-only">
+          {heading}
+        </span>
       ) : (
         <h2 id={ids.heading}>{heading}</h2>
       )}

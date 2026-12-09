@@ -1872,3 +1872,173 @@ code {
     font-size: 0.8rem;
   }
 }
+
+/* ==========================================================================
+   Phase 12C — Flagship Experience Refinement (Landing + Workspace)
+   ========================================================================== */
+
+/* Hero stage mobile spacing & zero overlap */
+@media (max-width: 720px) {
+  .mi-stage {
+    padding: 0.9rem !important;
+  }
+  .mi-stage-caption {
+    position: static !important;
+    margin-bottom: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+  .mi-scene {
+    position: static !important;
+    transform: none !important;
+    display: grid;
+    gap: 0.65rem;
+  }
+  .mi-doc,
+  .mi-chip,
+  .mi-card,
+  .mi-badge {
+    position: static !important;
+    transform: none !important;
+    width: 100% !important;
+    max-width: none !important;
+  }
+  .mi-links {
+    display: none !important;
+  }
+}
+
+/* Storytelling tabs & sticky alignment */
+.step-timeline-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  justify-content: center;
+  margin-bottom: 1.5rem;
+}
+
+.step-tab-btn {
+  border-radius: 8px !important;
+  padding: 0.5rem 0.85rem !important;
+  background: var(--bg-surface) !important;
+  border: 1px solid var(--border-medium) !important;
+  color: var(--text-secondary) !important;
+}
+
+.step-tab-btn.step-tab-active {
+  background: var(--accent-primary-soft) !important;
+  border-color: var(--accent-primary) !important;
+  color: var(--accent-primary) !important;
+}
+
+.storytelling-sticky-col {
+  align-self: start;
+}
+
+/* Demo Gallery refined cards */
+.demo-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-medium);
+  border-radius: 12px;
+  padding: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  box-shadow: var(--shadow-sm);
+  transition:
+    border-color 0.18s var(--mi-ease),
+    box-shadow 0.18s var(--mi-ease);
+}
+
+.demo-card:hover {
+  border-color: var(--accent-primary);
+  box-shadow: var(--shadow-md);
+}
+
+.btn-load-demo {
+  margin-top: auto;
+  align-self: flex-start;
+  padding: 0.46rem 0.9rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-medium);
+  background: var(--bg-surface-elevated);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 0.18s var(--mi-ease),
+    background-color 0.18s var(--mi-ease),
+    color 0.18s var(--mi-ease);
+}
+
+.btn-load-demo:hover:not(:disabled) {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: var(--accent-primary-ink);
+}
+
+/* Balanced Auth Split Layout */
+.auth-split-shell {
+  max-width: 920px;
+  margin: 2.5rem auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: stretch;
+}
+
+@media (min-width: 860px) {
+  .auth-split-shell {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  }
+}
+
+.auth-split-shell .auth-card-shell {
+  margin: 0;
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.auth-preview-panel {
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-medium);
+  border-radius: 12px;
+  padding: 1.6rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.85rem;
+}
+
+.auth-preview-quote {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--accent-primary);
+  border-radius: 8px;
+  padding: 0.85rem 1rem;
+  font-size: 0.9rem;
+  color: var(--text-primary);
+}
+
+.library-advanced-filters {
+  margin: 0.5rem 0 0.75rem;
+}
+
+.library-advanced-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.6rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo-card,
+  .btn-load-demo {
+    transition: none !important;
+  }
+}

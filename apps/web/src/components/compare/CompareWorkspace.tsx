@@ -279,6 +279,7 @@ export function CompareWorkspace({
                   <IngestionPanel
                     idPrefix={`compare-${s.key}`}
                     heading={s.label.trim() || `Document ${i + 1}`}
+                    hideHeading
                     submitLabel="Use this document"
                     submit={async (body: unknown): Promise<IngestionSubmitResult> => {
                       const b = body as { text?: string; ingestion?: unknown };

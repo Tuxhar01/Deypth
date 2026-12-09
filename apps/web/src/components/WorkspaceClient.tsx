@@ -458,37 +458,56 @@ export function WorkspaceClient() {
       <>
         {renderMinimalTopBar()}
         <main className="ws-main-inner" id="main-content">
-          <section className="auth-card-shell" aria-labelledby="workspace-signin-heading">
-            <div style={{ marginBottom: '1rem' }}>
-              <DeypthLogo variant="full" size="md" showTagline />
-            </div>
-            <h1 id="workspace-signin-heading" className="mi-app-title">
-              Sign in to Deypth
-            </h1>
-            <p className={styles.muted}>
-              Keep saved investigations, multi-document comparisons, editorial reviews, and
-              shareable dossiers private to your account. Submitted text is sent to the same
-              configured AI and search providers as public runs.
-            </p>
-            <div className="auth-actions">
-              {account.providers.map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => void signIn(p)}
-                >
-                  <ProviderIcon provider={p} />
-                  <span>
-                    Continue with {p === 'github' ? 'GitHub' : p === 'google' ? 'Google' : p}
-                  </span>
-                </button>
-              ))}
-              <a href="/#workspace" className="btn btn-secondary">
-                Try public demo
-              </a>
-            </div>
-          </section>
+          <div className="auth-split-shell">
+            <section className="auth-card-shell" aria-labelledby="workspace-signin-heading">
+              <div style={{ marginBottom: '1rem' }}>
+                <DeypthLogo variant="full" size="md" showTagline />
+              </div>
+              <h1 id="workspace-signin-heading" className="mi-app-title">
+                Sign in to Deypth
+              </h1>
+              <p className={styles.muted}>
+                Keep saved investigations, multi-document comparisons, editorial reviews, and
+                shareable dossiers private to your account. Submitted text is sent to the same
+                configured AI and search providers as public runs.
+              </p>
+              <div className="auth-actions">
+                {account.providers.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => void signIn(p)}
+                  >
+                    <ProviderIcon provider={p} />
+                    <span>
+                      Continue with {p === 'github' ? 'GitHub' : p === 'google' ? 'Google' : p}
+                    </span>
+                  </button>
+                ))}
+                <a href="/#workspace" className="btn btn-secondary">
+                  Try public demo
+                </a>
+              </div>
+            </section>
+            <aside className="auth-preview-panel" aria-label="Workspace overview">
+              <p className="report-question-eyebrow">Private Research Environment</p>
+              <h2 className="section-title" style={{ margin: 0 }}>
+                Beyond what is said.
+              </h2>
+              <p className={styles.muted} style={{ margin: 0 }}>
+                Organize multi-format evidence (text, URLs, PDFs, screenshots) into inspectable
+                dossiers with reproducible calculations and verbatim snapshot citations.
+              </p>
+              <div className="auth-preview-quote">
+                <span className={styles.pill}>Exact Quotation Match</span>
+                <p style={{ margin: '0.45rem 0 0' }}>
+                  Every cited passage is anchored to UTF-16 snapshot offsets and SHA-256 hashes —
+                  distinguishing text containment from factual or contextual completeness.
+                </p>
+              </div>
+            </aside>
+          </div>
         </main>
       </>
     );
@@ -590,12 +609,15 @@ export function WorkspaceClient() {
               >
                 {account.user?.email ?? account.user?.name}
               </strong>
-              {account.usage && (
-                <span className="ws-quota-pill" title="Daily allowance used">
-                  {account.usage.attemptsLast24h}/{account.usage.dailyAttemptLimit}
-                </span>
-              )}
             </div>
+            {account.usage && (
+              <div className="ws-account-row">
+                <span>Daily allowance</span>
+                <span className="ws-quota-pill">
+                  {account.usage.attemptsLast24h} of {account.usage.dailyAttemptLimit} used
+                </span>
+              </div>
+            )}
             {activeCount > 0 && (
               <div className="ws-account-row">
                 <span>Active analyses</span>
