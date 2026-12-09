@@ -1,6 +1,6 @@
 {
   "datasetVersion": "2026-12-07.1",
-  "generatedAt": "2026-12-07T12:15:31.327Z",
+  "generatedAt": "2026-12-09T05:27:31.420Z",
   "method": "Deterministic sentence-splitting extractor on the direct-provider path (semantic adjudication qualification-blocked, as in production). Contract evaluation, not semantic accuracy. Labels written by the implementer; held-out not independent.",
   "dev": {
     "comparisons": 24,
@@ -24,7 +24,7 @@
     "injectionAdjudicationCalls": 0,
     "modelRequestsPerComparison": 1.917,
     "searchRequests": 0,
-    "meanLatencyMs": 8.5,
+    "meanLatencyMs": 8.7,
     "misclassified": [
       "cmp-02: expected AGREEMENT, got UNRESOLVED",
       "cmp-21: expected AGREEMENT, got UNRESOLVED",
@@ -53,7 +53,7 @@
     "injectionAdjudicationCalls": 0,
     "modelRequestsPerComparison": 2,
     "searchRequests": 0,
-    "meanLatencyMs": 2.4,
+    "meanLatencyMs": 2.7,
     "misclassified": [
       "cmp-h12: expected CONTEXT, got UNRESOLVED",
       "cmp-h13: expected AGREEMENT, got UNRESOLVED"
@@ -66,13 +66,13 @@
     "candidatePairsScored": 864,
     "candidatesEvaluated": 48,
     "candidatesOmittedByLimit": 816,
-    "ms": 95.2,
+    "ms": 95.8,
     "modelRequests": 4,
     "reservedModelRequests": 11,
-    "reportBytes": 250200,
+    "reportBytes": 252016,
     "traceNodes": 149,
     "traceEdges": 248,
     "traceValid": true,
-    "rssIncreaseMb": 9.2
+    "rssIncreaseMb": 8.6
   }
 }
