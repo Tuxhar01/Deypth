@@ -2122,41 +2122,57 @@ code {
   .mi-stage {
     min-height: 440px;
   }
+  .mi-scene {
+    inset: 10px 16px;
+    transform: rotateX(calc(3deg + var(--py) * -4deg)) rotateY(calc(-5deg + var(--px) * 6deg)) !important;
+  }
   .mi-doc-statement {
-    left: 4% !important;
-    top: 11% !important;
+    left: 3% !important;
+    top: 10% !important;
     width: 44% !important;
   }
   .mi-chip-0 {
-    left: 4% !important;
+    left: 3% !important;
     top: 43% !important;
     max-width: 44% !important;
   }
+  .mi-chip-0.is-on {
+    transform: translateZ(28px) translateY(0) scale(1) !important;
+  }
   .mi-chip-1 {
-    left: 4% !important;
+    left: 3% !important;
     top: 59% !important;
     max-width: 44% !important;
   }
+  .mi-chip-1.is-on {
+    transform: translateZ(24px) translateY(0) scale(1) !important;
+  }
   .mi-doc-source {
-    right: 4% !important;
-    top: 11% !important;
+    right: 3% !important;
+    top: 10% !important;
     width: 44% !important;
   }
+  .mi-doc-source.is-on {
+    transform: translateZ(20px) translateX(0) !important;
+  }
   .mi-badge-match {
-    right: 4% !important;
-    top: 45% !important;
+    right: 3% !important;
+    top: 44% !important;
   }
   .mi-card-context {
     left: auto !important;
-    right: 4% !important;
-    top: 56% !important;
+    right: 3% !important;
+    top: 55% !important;
     bottom: auto !important;
     width: 44% !important;
     border-color: var(--border-accent) !important;
   }
+  .mi-card-context.is-on {
+    transform: translateZ(26px) translateY(0) !important;
+  }
   .mi-card-report {
-    left: 4% !important;
-    right: 4% !important;
+    left: 3% !important;
+    right: 3% !important;
     bottom: 8.5% !important;
     width: auto !important;
     flex-direction: row !important;
@@ -2166,6 +2182,9 @@ code {
     gap: 0.45rem 1rem !important;
     border-color: var(--border-accent) !important;
     box-shadow: var(--shadow-md) !important;
+  }
+  .mi-card-report.is-on {
+    transform: translateZ(18px) scale(1) !important;
   }
 }
 
