@@ -201,8 +201,8 @@ export function EvidenceDeconstruction() {
         </div>
 
         <svg className={`mi-links${on(3)}`} viewBox="0 0 600 400" preserveAspectRatio="none">
-          <path className="mi-link" d="M 150 205 C 260 205, 300 250, 380 262" />
-          <path className="mi-link mi-link-b" d="M 170 262 C 270 262, 310 280, 380 282" />
+          <path className="mi-link" d="M 270 200 C 310 200, 315 168, 345 162" />
+          <path className="mi-link mi-link-b" d="M 275 268 C 325 268, 340 198, 375 182" />
         </svg>
 
         <div className={`mi-badge mi-badge-match${on(3)}`}>Verified verbatim at its offsets</div>

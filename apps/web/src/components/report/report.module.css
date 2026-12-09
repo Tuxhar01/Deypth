@@ -54,6 +54,11 @@
   padding: 1.05rem 1.15rem;
   margin-bottom: 0.85rem;
   box-shadow: var(--shadow-sm);
+  transition: border-color 0.16s var(--mi-ease), box-shadow 0.16s var(--mi-ease);
+}
+
+.card:hover {
+  border-color: var(--border-medium);
 }
 
 .muted {

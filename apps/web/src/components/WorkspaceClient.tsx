@@ -826,7 +826,17 @@ export function WorkspaceClient() {
                     </div>
                   )}
 
-                  <IngestionPanel submit={submit} />
+                  <IngestionPanel
+                    submit={submit}
+                    {...(account.usage
+                      ? {
+                          allowance: {
+                            used: account.usage.attemptsLast24h,
+                            limit: account.usage.dailyAttemptLimit,
+                          },
+                        }
+                      : {})}
+                  />
 
                   <section aria-labelledby="investigations-history-heading">
                     <h2 id="investigations-history-heading">

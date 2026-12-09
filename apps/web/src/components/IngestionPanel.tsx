@@ -131,6 +131,8 @@ interface Props {
   heroMode?: boolean;
   /** Selected-character limit; the investigation limit by default (Editorial Review: 20,000). */
   maxScope?: number;
+  /** Optional daily allowance status shown near submission controls. */
+  allowance?: { used: number; limit: number };
 }
 
 function scopeChars(doc: NormalizedDocument, selected: Set<string>): number {
@@ -171,7 +173,10 @@ export function IngestionPanel({
   submitLabel = 'Investigate',
   heroMode = idPrefix === 'ingest',
   maxScope = DEFAULT_MAX_SCOPE,
+  allowance,
 }: Props) {
+  const remainingAllowance = allowance ? Math.max(0, allowance.limit - allowance.used) : null;
+  const allowanceExhausted = allowance ? allowance.used >= allowance.limit : false;
   const MAX_SCOPE = maxScope;
   // The default prefix keeps the original element ids.
   const legacy = idPrefix === 'ingest';
@@ -512,18 +517,39 @@ export function IngestionPanel({
                   </button>
                 </div>
               )}
+              {allowanceExhausted && allowance && (
+                <div className="status-banner" role="status" style={{ marginTop: '0.6rem' }}>
+                  <span>
+                    Daily allowance reached ({allowance.used} of {allowance.limit} used). New checks
+                    resume when your 24-hour window resets.
+                  </span>
+                </div>
+              )}
               <div className="composer-footer-row">
                 <span className="char-counter">
                   {text.length.toLocaleString()} / {MAX_SCOPE.toLocaleString()} characters · Paste
                   or drop an image anytime
                 </span>
-                <button
-                  type="submit"
-                  className="btn btn-primary"
-                  disabled={!text.trim() || isSubmitting}
+                <div
+                  style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}
                 >
-                  {isSubmitting ? 'Starting…' : submitLabel}
-                </button>
+                  {allowance && (
+                    <span
+                      className={`ws-allowance-chip${allowanceExhausted ? ' is-exhausted' : ''}`}
+                    >
+                      {allowanceExhausted
+                        ? `${allowance.used}/${allowance.limit} used`
+                        : `${remainingAllowance} of ${allowance.limit} daily checks left`}
+                    </span>
+                  )}
+                  <button
+                    type="submit"
+                    className="btn btn-primary"
+                    disabled={!text.trim() || isSubmitting}
+                  >
+                    {isSubmitting ? 'Starting…' : submitLabel}
+                  </button>
+                </div>
               </div>
             </form>
           )}
