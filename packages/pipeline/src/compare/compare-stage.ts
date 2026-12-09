@@ -801,18 +801,46 @@ export class CompareStage {
     failed?: boolean;
     cancelled?: boolean;
   }> {
-    const docA = docs.find((d) => d.document.documentId === a.claim.documentId)!;
-    const docB = docs.find((d) => d.document.documentId === b.claim.documentId)!;
-    const windowOf = (d: CompareDocumentExecutionInput, c: WorkingClaim) => {
-      const s = Math.max(0, (c.claim.span?.scopeStart ?? 0) - PASSAGE_WINDOW);
-      const e = Math.min(d.scopeText.length, (c.claim.span?.scopeEnd ?? 0) + PASSAGE_WINDOW);
-      return { start: s, text: d.scopeText.slice(s, e) };
-    };
-    const wa = windowOf(docA, a);
-    const wb = windowOf(docB, b);
     if (isPrioritizedProvider(this.deps.llmProvider))
       this.deps.llmProvider.setPriority('COMPARISON');
-    const prompt = `You compare two claims taken from two different documents a user submitted.
+    return adjudicatePairWithEnforcement(this.deps.llmProvider, a, b, det, docs);
+  }
+}
+
+export interface AdjudicatePairResult {
+  relationship?: CrossDocRelationship;
+  calls: number;
+  failed?: boolean;
+  cancelled?: boolean;
+  schemaValid?: boolean;
+  proposedType?: CrossDocRelationType | null;
+  claimIdsValid?: boolean;
+  quoteAValid?: boolean;
+  quoteBValid?: boolean;
+  accepted?: boolean;
+}
+
+/**
+ * Exact production semantic-adjudication invocation and deterministic enforcement path.
+ * Used by CompareStage.adjudicate() and by offline/live qualification without bypassing routing.
+ */
+export async function adjudicatePairWithEnforcement(
+  llmProvider: ILLMProvider,
+  a: { claim: CompareClaim; features: ClaimFeatures },
+  b: { claim: CompareClaim; features: ClaimFeatures },
+  det: PairClassification,
+  docs: CompareDocumentExecutionInput[],
+): Promise<AdjudicatePairResult> {
+  const docA = docs.find((d) => d.document.documentId === a.claim.documentId)!;
+  const docB = docs.find((d) => d.document.documentId === b.claim.documentId)!;
+  const windowOf = (d: CompareDocumentExecutionInput, c: { claim: CompareClaim }) => {
+    const s = Math.max(0, (c.claim.span?.scopeStart ?? 0) - PASSAGE_WINDOW);
+    const e = Math.min(d.scopeText.length, (c.claim.span?.scopeEnd ?? 0) + PASSAGE_WINDOW);
+    return { start: s, text: d.scopeText.slice(s, e) };
+  };
+  const wa = windowOf(docA, a);
+  const wb = windowOf(docB, b);
+  const prompt = `You compare two claims taken from two different documents a user submitted.
 Classify the relationship of claim A to claim B as one of: EQUIVALENT, COMPATIBLE, DIRECT_CONTRADICTION, QUALIFICATION, ADDITIONAL_CONTEXT, SCOPE_DIFFERENCE, TEMPORAL_DIFFERENCE, DEFINITION_DIFFERENCE, UNRESOLVED.
 Quote the exact words from each passage that support your answer. Do not judge which document is true, and do not infer intent or bias. If you are unsure, answer UNRESOLVED.
 Claim A id: ${a.claim.id}
@@ -828,179 +856,196 @@ Claim B:
 ${fenceUntrusted('CLAIM_B', b.claim.text)}
 Passage B:
 ${fenceUntrusted('PASSAGE_B', wb.text)}`;
-    let res: {
-      relationship?: unknown;
-      claimIds?: unknown;
-      quoteA?: unknown;
-      quoteB?: unknown;
-      rationale?: unknown;
-    };
-    try {
-      res = await this.deps.llmProvider.generateStructured(
-        prompt,
-        '{ "relationship": "string", "claimIds": ["string", "string"], "quoteA": "string", "quoteB": "string", "rationale": "string" }',
-        { temperature: 0, ...LLM_TASKS.compareAdjudication },
-      );
-    } catch (err) {
-      if (classifyProviderFailure(err) === 'CANCELLED') return { calls: 1, cancelled: true };
-      return { calls: 1, failed: true };
-    }
-    const reject = (
-      code: string,
-      message: string,
-    ): { relationship?: CrossDocRelationship; calls: number } => ({
-      calls: 1,
-      relationship: {
-        id: `cr-${stableHash([a.claim.id, b.claim.id], 16)}`,
-        type: 'UNRESOLVED',
-        claimIds: [a.claim.id, b.claim.id],
-        documentIds: [a.claim.documentId, b.claim.documentId],
-        spans: [a.claim.span, b.claim.span].filter((s): s is CompareSpan => Boolean(s)),
-        scopeComparison: det.scopeComparison,
-        epistemic: 'UNRESOLVED',
-        derivation: 'NOT_ADJUDICATED',
-        explanation: 'Semantic adjudication did not produce a usable relationship.',
-        uncertainty: [{ code, message }, ...det.uncertainty].slice(0, 8),
-        externalVerification: 'NOT_EXTERNALLY_VERIFIED',
-      },
-    });
-    const ids = Array.isArray(res.claimIds) ? res.claimIds.map(String).sort() : [];
-    if (ids.join('|') !== [a.claim.id, b.claim.id].sort().join('|')) {
-      return reject(
-        'ADJUDICATION_REJECTED_IDS',
-        'The model referred to claims that are not the evaluated pair.',
-      );
-    }
-    const proposed = String(res.relationship ?? '') as CrossDocRelationType;
-    if (!ADJUDICATION_TYPES.has(proposed)) {
-      return reject(
-        'ADJUDICATION_REJECTED_TYPE',
-        'The model proposed a relationship outside the allowed set.',
-      );
-    }
-    const qa = typeof res.quoteA === 'string' ? res.quoteA : '';
-    const qb = typeof res.quoteB === 'string' ? res.quoteB : '';
-    // A supporting quotation must lie within the sentence of the claim it supports. Text found
-    // elsewhere in the passage (for example an injected instruction) is not evidence for the pair.
-    const sentenceRange = (d: CompareDocumentExecutionInput, c: WorkingClaim) =>
-      sentenceBounds(d.scopeText, c.claim.span!.scopeStart, c.claim.span!.scopeEnd);
-    const locate = (
-      d: CompareDocumentExecutionInput,
-      c: WorkingClaim,
-      w: { start: number; text: string },
-      q: string,
-    ) => {
-      if (q.length === 0 || q.length > 2000) return -1;
-      const range = sentenceRange(d, c);
-      let at = w.text.indexOf(q);
-      while (at >= 0) {
-        const abs = w.start + at;
-        if (abs >= range.start && abs + q.length <= range.end) return at;
-        at = w.text.indexOf(q, at + 1);
-      }
-      return -1;
-    };
-    const ia = locate(docA, a, wa, qa);
-    const ib = locate(docB, b, wb, qb);
-    if (ia < 0 || ib < 0) {
-      return reject(
-        'ADJUDICATION_REJECTED_QUOTE',
-        'A quotation was not found verbatim within the sentence of the claim it is meant to support; it was discarded.',
-      );
-    }
-    const span = (
-      doc: CompareDocumentExecutionInput,
-      c: WorkingClaim,
-      start: number,
-      quote: string,
-    ): CompareSpan => ({
-      documentId: doc.document.documentId,
-      claimId: c.claim.id,
-      scopeStart: start,
-      scopeEnd: start + quote.length,
-      quote,
-      quoteSha256: computeSha256(quote),
-    });
-    // Deterministic gates.
-    const scope = det.scopeComparison;
-    const stated = Object.entries(scope).some(
-      ([d, v]) => v === 'DIFFERENT' && d !== 'PREDICATE' && d !== 'MODALITY' && d !== 'ATTRIBUTION',
+  let res: {
+    relationship?: unknown;
+    claimIds?: unknown;
+    quoteA?: unknown;
+    quoteB?: unknown;
+    rationale?: unknown;
+  };
+  try {
+    res = await llmProvider.generateStructured(
+      prompt,
+      '{ "relationship": "string", "claimIds": ["string", "string"], "quoteA": "string", "quoteB": "string", "rationale": "string" }',
+      { temperature: 0, ...LLM_TASKS.compareAdjudication },
     );
-    const oneSided = oneSidedDimensions(a.features.scope, b.features.scope, [
-      'TIME_PERIOD',
-      'GEOGRAPHY',
-      'POPULATION',
-      'DEFINITION',
-    ]);
-    const numericConflict =
-      det.numerical &&
-      (det.numerical.status === 'INCONSISTENT' ||
-        det.numerical.status === 'CONDITIONALLY_INCONSISTENT');
-    const numericAgree =
-      det.numerical &&
-      (det.numerical.status === 'ESTABLISHED_COMPATIBLE' ||
-        det.numerical.status === 'CONDITIONALLY_COMPATIBLE');
-    const notes: UncertaintyNote[] = [
-      {
-        code: 'MODEL_INFERRED',
-        message:
-          'Proposed by a model and checked by deterministic gates. Quotation containment does not establish semantic correctness.',
-      },
-    ];
-    let type: CrossDocRelationType = proposed;
-    if (
-      type === 'DIRECT_CONTRADICTION' &&
-      (stated || oneSided.length > 0 || a.features.modality !== 'FACTUAL' || numericAgree)
-    ) {
-      type = 'UNRESOLVED';
-      notes.push({
-        code: 'GATE_CONTRADICTION_SCOPE',
-        message:
-          'A contradiction needs factual claims with compatible stated scope; this pair does not meet that requirement.',
-      });
-    }
-    if ((type === 'EQUIVALENT' || type === 'COMPATIBLE') && (stated || numericConflict)) {
-      type = 'UNRESOLVED';
-      notes.push({
-        code: 'GATE_AGREEMENT_SCOPE',
-        message: 'Agreement is not accepted where scope or figures differ.',
-      });
-    }
-    if (type === 'EQUIVALENT' && a.features.negated !== b.features.negated) {
-      type = 'UNRESOLVED';
-      notes.push({
-        code: 'GATE_NEGATION',
-        message: 'One claim is negated; equivalence is not accepted.',
-      });
-    }
-    if (a.claim.lowConfidenceOcr || b.claim.lowConfidenceOcr) {
-      type = 'UNRESOLVED';
-      notes.push({
-        code: 'INPUT_EXTRACTION_UNCERTAIN',
-        message: 'Low-confidence OCR wording; no definitive relationship.',
-      });
-    }
-    return {
-      calls: 1,
-      relationship: {
-        id: `cr-${stableHash([a.claim.id, b.claim.id], 16)}`,
-        type,
-        claimIds: [a.claim.id, b.claim.id],
-        documentIds: [a.claim.documentId, b.claim.documentId],
-        spans: [span(docA, a, wa.start + ia, qa), span(docB, b, wb.start + ib, qb)],
-        scopeComparison: compareScopes(a.features.scope, b.features.scope),
-        epistemic: type === 'UNRESOLVED' ? 'UNRESOLVED' : 'MODEL_INFERRED',
-        derivation: 'MODEL_ADJUDICATED',
-        explanation: (typeof res.rationale === 'string' && res.rationale.trim()
-          ? `Model adjudication: ${res.rationale.replace(/\s+/g, ' ').trim()}`
-          : 'Model adjudication.'
-        ).slice(0, 800),
-        uncertainty: notes.slice(0, 8),
-        ...(det.numerical ? { numerical: det.numerical } : {}),
-        externalVerification: 'NOT_EXTERNALLY_VERIFIED',
-      },
-    };
+  } catch (err) {
+    if (classifyProviderFailure(err) === 'CANCELLED') return { calls: 1, cancelled: true };
+    return { calls: 1, failed: true, schemaValid: false };
   }
+  const ids = Array.isArray(res.claimIds) ? res.claimIds.map(String).sort() : [];
+  const claimIdsValid = ids.join('|') === [a.claim.id, b.claim.id].sort().join('|');
+  const proposedRaw = String(res.relationship ?? '') as CrossDocRelationType;
+  const typeValid = ADJUDICATION_TYPES.has(proposedRaw);
+  const qa = typeof res.quoteA === 'string' ? res.quoteA : '';
+  const qb = typeof res.quoteB === 'string' ? res.quoteB : '';
+  const schemaValid =
+    typeValid &&
+    Array.isArray(res.claimIds) &&
+    typeof res.quoteA === 'string' &&
+    typeof res.quoteB === 'string' &&
+    typeof res.rationale === 'string';
+  const sentenceRange = (d: CompareDocumentExecutionInput, c: { claim: CompareClaim }) =>
+    sentenceBounds(d.scopeText, c.claim.span!.scopeStart, c.claim.span!.scopeEnd);
+  const locate = (
+    d: CompareDocumentExecutionInput,
+    c: { claim: CompareClaim },
+    w: { start: number; text: string },
+    q: string,
+  ) => {
+    if (q.length === 0 || q.length > 2000) return -1;
+    const range = sentenceRange(d, c);
+    let at = w.text.indexOf(q);
+    while (at >= 0) {
+      const abs = w.start + at;
+      if (abs >= range.start && abs + q.length <= range.end) return at;
+      at = w.text.indexOf(q, at + 1);
+    }
+    return -1;
+  };
+  const ia = locate(docA, a, wa, qa);
+  const ib = locate(docB, b, wb, qb);
+  const quoteAValid = ia >= 0;
+  const quoteBValid = ib >= 0;
+
+  const reject = (code: string, message: string): AdjudicatePairResult => ({
+    calls: 1,
+    schemaValid,
+    proposedType: typeValid ? proposedRaw : null,
+    claimIdsValid,
+    quoteAValid,
+    quoteBValid,
+    accepted: false,
+    relationship: {
+      id: `cr-${stableHash([a.claim.id, b.claim.id], 16)}`,
+      type: 'UNRESOLVED',
+      claimIds: [a.claim.id, b.claim.id],
+      documentIds: [a.claim.documentId, b.claim.documentId],
+      spans: [a.claim.span, b.claim.span].filter((s): s is CompareSpan => Boolean(s)),
+      scopeComparison: det.scopeComparison,
+      epistemic: 'UNRESOLVED',
+      derivation: 'NOT_ADJUDICATED',
+      explanation: 'Semantic adjudication did not produce a usable relationship.',
+      uncertainty: [{ code, message }, ...det.uncertainty].slice(0, 8),
+      externalVerification: 'NOT_EXTERNALLY_VERIFIED',
+    },
+  });
+
+  if (!claimIdsValid) {
+    return reject(
+      'ADJUDICATION_REJECTED_IDS',
+      'The model referred to claims that are not the evaluated pair.',
+    );
+  }
+  if (!typeValid) {
+    return reject(
+      'ADJUDICATION_REJECTED_TYPE',
+      'The model proposed a relationship outside the allowed set.',
+    );
+  }
+  if (!quoteAValid || !quoteBValid) {
+    return reject(
+      'ADJUDICATION_REJECTED_QUOTE',
+      'A quotation was not found verbatim within the sentence of the claim it is meant to support; it was discarded.',
+    );
+  }
+  const span = (
+    doc: CompareDocumentExecutionInput,
+    c: { claim: CompareClaim },
+    start: number,
+    quote: string,
+  ): CompareSpan => ({
+    documentId: doc.document.documentId,
+    claimId: c.claim.id,
+    scopeStart: start,
+    scopeEnd: start + quote.length,
+    quote,
+    quoteSha256: computeSha256(quote),
+  });
+  const scope = det.scopeComparison;
+  const stated = Object.entries(scope).some(
+    ([d, v]) => v === 'DIFFERENT' && d !== 'PREDICATE' && d !== 'MODALITY' && d !== 'ATTRIBUTION',
+  );
+  const oneSided = oneSidedDimensions(a.features.scope, b.features.scope, [
+    'TIME_PERIOD',
+    'GEOGRAPHY',
+    'POPULATION',
+    'DEFINITION',
+  ]);
+  const numericConflict =
+    det.numerical &&
+    (det.numerical.status === 'INCONSISTENT' ||
+      det.numerical.status === 'CONDITIONALLY_INCONSISTENT');
+  const numericAgree =
+    det.numerical &&
+    (det.numerical.status === 'ESTABLISHED_COMPATIBLE' ||
+      det.numerical.status === 'CONDITIONALLY_COMPATIBLE');
+  const notes: UncertaintyNote[] = [
+    {
+      code: 'MODEL_INFERRED',
+      message:
+        'Proposed by a model and checked by deterministic gates. Quotation containment does not establish semantic correctness.',
+    },
+  ];
+  let type: CrossDocRelationType = proposedRaw;
+  if (
+    type === 'DIRECT_CONTRADICTION' &&
+    (stated || oneSided.length > 0 || a.features.modality !== 'FACTUAL' || numericAgree)
+  ) {
+    type = 'UNRESOLVED';
+    notes.push({
+      code: 'GATE_CONTRADICTION_SCOPE',
+      message:
+        'A contradiction needs factual claims with compatible stated scope; this pair does not meet that requirement.',
+    });
+  }
+  if ((type === 'EQUIVALENT' || type === 'COMPATIBLE') && (stated || numericConflict)) {
+    type = 'UNRESOLVED';
+    notes.push({
+      code: 'GATE_AGREEMENT_SCOPE',
+      message: 'Agreement is not accepted where scope or figures differ.',
+    });
+  }
+  if (type === 'EQUIVALENT' && a.features.negated !== b.features.negated) {
+    type = 'UNRESOLVED';
+    notes.push({
+      code: 'GATE_NEGATION',
+      message: 'One claim is negated; equivalence is not accepted.',
+    });
+  }
+  if (a.claim.lowConfidenceOcr || b.claim.lowConfidenceOcr) {
+    type = 'UNRESOLVED';
+    notes.push({
+      code: 'INPUT_EXTRACTION_UNCERTAIN',
+      message: 'Low-confidence OCR wording; no definitive relationship.',
+    });
+  }
+  return {
+    calls: 1,
+    schemaValid,
+    proposedType: proposedRaw,
+    claimIdsValid,
+    quoteAValid,
+    quoteBValid,
+    accepted: type !== 'UNRESOLVED',
+    relationship: {
+      id: `cr-${stableHash([a.claim.id, b.claim.id], 16)}`,
+      type,
+      claimIds: [a.claim.id, b.claim.id],
+      documentIds: [a.claim.documentId, b.claim.documentId],
+      spans: [span(docA, a, wa.start + ia, qa), span(docB, b, wb.start + ib, qb)],
+      scopeComparison: compareScopes(a.features.scope, b.features.scope),
+      epistemic: type === 'UNRESOLVED' ? 'UNRESOLVED' : 'MODEL_INFERRED',
+      derivation: 'MODEL_ADJUDICATED',
+      explanation: (typeof res.rationale === 'string' && res.rationale.trim()
+        ? `Model adjudication: ${res.rationale.replace(/\s+/g, ' ').trim()}`
+        : 'Model adjudication.'
+      ).slice(0, 800),
+      uncertainty: notes.slice(0, 8),
+      ...(det.numerical ? { numerical: det.numerical } : {}),
+      externalVerification: 'NOT_EXTERNALLY_VERIFIED',
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------

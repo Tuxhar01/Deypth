@@ -9,3 +9,4 @@ export * from './datasets/heldout';
 export * from './datasets/v2';
 export * from './datasets/phase8';
 export * from './datasets/phase9';
+export * from './compare-qualification';
