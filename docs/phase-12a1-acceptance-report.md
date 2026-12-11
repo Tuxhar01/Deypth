@@ -47,7 +47,7 @@
 - **Offline Headless Browser Verification (`phase12a1-verify.mjs` against `next start -p 3013`, Edge headless, zero live API/DB calls):**
   - `24/24` assertions passed across **1440px (Light & Dark)**, **768px (reduced-motion)**, and **390px (reduced-motion)**.
   - Verified zero horizontal overflow (`scrollWidth <= innerWidth`), `54px` compact mobile header, `Escape` closes mobile drawer, Light & Dark summary contrast (`rgb(31, 36, 33)` / `rgb(236, 232, 223)`), zero stale queued messages on reports, and zero console/page errors.
-  - Screenshots captured and visually inspected in `C:\Users\Tushar Kumar\.gemini\antigravity\brain\c54555b9-17dc-4d13-82c1-f74e0448d78d\scratch\screenshots\`: `auth-{light,dark}.png`, `composer-{light,dark,tablet-768,mobile-390}.png`, `report-{light,dark}.png`, `lens-{light,dark}.png`, `challenge-{light,dark}.png`, `trace-{light,dark}.png`, `compare-{light,dark}.png`, `review-{light,dark}.png`, `library-{light,dark}.png`.
+  - Screenshots captured and visually inspected in the local verification screenshot archive: `auth-{light,dark}.png`, `composer-{light,dark,tablet-768,mobile-390}.png`, `report-{light,dark}.png`, `lens-{light,dark}.png`, `challenge-{light,dark}.png`, `trace-{light,dark}.png`, `compare-{light,dark}.png`, `review-{light,dark}.png`, `library-{light,dark}.png`.
 
 ---
 

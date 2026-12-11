@@ -111,7 +111,7 @@ The persistence tier (`packages/db`) implements Supabase-compatible PostgreSQL p
 - **Immutable Snapshots**: Source snapshots are immutable; tampering or overwrite attempts raise `SnapshotImmutabilityError`.
 - **Cross-Investigation Isolation**: Enforced by composite keys `UNIQUE (id, investigation_id)` and composite foreign keys on dependent tables.
 - **Layered Invariant Defense**: PostgreSQL check constraints forbid unverified citations from claiming verified status, enforce confidence calibration prerequisites, and require verified context gaps to link to authentic spans and comparisons.
-- See [docs/database.md](file:///c:/Users/Tushar%20Kumar/Desktop/GhostWriter/docs/database.md) for full relational schema details.
+- See [docs/database.md](./database.md) for full relational schema details.
 
 ---
 
@@ -122,7 +122,7 @@ The persistence tier (`packages/db`) implements Supabase-compatible PostgreSQL p
 - **Immutable Snapshots**: Source snapshots are immutable; tampering or overwrite attempts raise `SnapshotImmutabilityError`.
 - **Cross-Investigation Isolation**: Enforced by composite keys `UNIQUE (id, investigation_id)` and composite foreign keys on dependent tables.
 - **Layered Invariant Defense**: PostgreSQL check constraints forbid unverified citations from claiming verified status, enforce confidence calibration prerequisites, and require verified context gaps to link to authentic spans and comparisons.
-- See [docs/database.md](file:///c:/Users/Tushar%20Kumar/Desktop/GhostWriter/docs/database.md) for full relational schema details.
+- See [docs/database.md](./database.md) for full relational schema details.
 
 ---
 

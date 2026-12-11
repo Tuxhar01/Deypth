@@ -35,8 +35,8 @@
 
 ## 3. Before / After Screenshots
 
-- **Before (Phase 12D):** `C:\Users\Tushar Kumar\.gemini\antigravity\brain\c54555b9-17dc-4d13-82c1-f74e0448d78d\scratch\screenshots\before\`
-- **After (Phase 12E):** `C:\Users\Tushar Kumar\.gemini\antigravity\brain\c54555b9-17dc-4d13-82c1-f74e0448d78d\scratch\screenshots\` (including `hero-stage-0..5.png`, `landing-hero-{light,dark}.png`, `landing-scrolly-light.png`, `landing-mobile-390.png`, `auth-{light,dark}.png`, `composer-{light,dark,tablet-768,mobile-390}.png`, `report-{light,dark}.png`, `lens-{light,dark}.png`, `challenge-{light,dark}.png`, `trace-{light,dark}.png`, `compare-{light,dark}.png`, `review-{light,dark}.png`, `library-{light,dark}.png`).
+- **Before (Phase 12D):** `before/` in the local verification screenshot archive
+- **After (Phase 12E):** `after/` in the local verification screenshot archive (including `hero-stage-0..5.png`, `landing-hero-{light,dark}.png`, `landing-scrolly-light.png`, `landing-mobile-390.png`, `auth-{light,dark}.png`, `composer-{light,dark,tablet-768,mobile-390}.png`, `report-{light,dark}.png`, `lens-{light,dark}.png`, `challenge-{light,dark}.png`, `trace-{light,dark}.png`, `compare-{light,dark}.png`, `review-{light,dark}.png`, `library-{light,dark}.png`).
 
 ---
 

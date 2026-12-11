@@ -31,7 +31,7 @@
 
 ## 3. Screenshots
 
-Inspected under `C:\Users\Tushar Kumar\.gemini\antigravity\brain\c54555b9-17dc-4d13-82c1-f74e0448d78d\scratch\screenshots\`:
+Inspected in the local verification screenshot archive:
 
 - `landing-hero-{light,dark}.png`, `landing-scrolly-light.png`, `landing-mobile-390.png`
 - `auth-{light,dark}.png`, `composer-{light,dark,tablet-768,mobile-390}.png`, `report-{light,dark}.png`, `lens-{light,dark}.png`, `challenge-{light,dark}.png`, `trace-{light,dark}.png`, `compare-{light,dark}.png`, `review-{light,dark}.png`, `library-{light,dark}.png`.

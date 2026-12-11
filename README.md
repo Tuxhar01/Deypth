@@ -7,13 +7,13 @@
 
 ## Project Vision & Philosophy
 
-Ghostwriter investigates potentially misleading content by identifying **missing, omitted, outdated, or manipulated context**.
+Deypth investigates potentially misleading content by identifying **missing, omitted, outdated, or manipulated context**.
 
-Unlike conventional fact-checking tools that primarily classify claims as binary true/false, Ghostwriter reconstructs what was lost between the original evidence and circulating versions.
+Unlike conventional fact-checking tools that primarily classify claims as binary true/false, Deypth reconstructs what was lost between the original evidence and circulating versions.
 
 ### Signature Capability: Missing Context Detection
 
-Ghostwriter explicitly models and detects the five primary structural context-gap categories:
+Deypth explicitly models and detects the five primary structural context-gap categories:
 
 1. **Missing Qualifiers**: Omits conditional clauses, sample restrictions, margins of error, or scope limitations.
 2. **Omitted Time Periods**: Omits historical duration, specific baseline intervals, or presents outdated figures as current.
@@ -40,7 +40,7 @@ Ghostwriter explicitly models and detects the five primary structural context-ga
 The project is structured as a TypeScript monorepo using `pnpm` workspaces:
 
 ```text
-ghostwriter/
+deypth/
 ├── apps/
 │   └── web/                   # Next.js web application (App Router)
 ├── packages/
@@ -75,7 +75,7 @@ ghostwriter/
 ```bash
 # Clone the repository
 git clone <repository-url>
-cd GhostWriter
+cd Deypth
 
 # Install workspace dependencies
 pnpm install
@@ -86,22 +86,22 @@ cp .env.example .env.local
 
 ### Development & Operational Commands
 
-| Command                              | Action                                                       |
-| :----------------------------------- | :----------------------------------------------------------- |
-| `pnpm run build`                     | Builds the Next.js production web application                |
-| `pnpm run typecheck`                 | Typechecks all packages and apps with TypeScript strict mode |
-| `pnpm run lint`                      | Runs ESLint across all packages and apps                     |
-| `pnpm run lint:fix`                  | Runs ESLint with automatic fixes                             |
-| `pnpm run format`                    | Formats all code files with Prettier                         |
-| `pnpm run format:check`              | Verifies formatting across all files with Prettier           |
-| `pnpm run test`                      | Runs the full Vitest automated test suite                    |
-| `pnpm --filter @ghostwriter/web dev` | Starts the Next.js development server                        |
+| Command                         | Action                                                       |
+| :------------------------------ | :----------------------------------------------------------- |
+| `pnpm run build`                | Builds the Next.js production web application                |
+| `pnpm run typecheck`            | Typechecks all packages and apps with TypeScript strict mode |
+| `pnpm run lint`                 | Runs ESLint across all packages and apps                     |
+| `pnpm run lint:fix`             | Runs ESLint with automatic fixes                             |
+| `pnpm run format`               | Formats all code files with Prettier                         |
+| `pnpm run format:check`         | Verifies formatting across all files with Prettier           |
+| `pnpm run test`                 | Runs the full Vitest automated test suite                    |
+| `pnpm --filter @deypth/web dev` | Starts the Next.js development server                        |
 
 ---
 
 ## Investigation Pipeline Overview
 
-The complete Ghostwriter pipeline progresses through 10 distinct stages:
+The complete Deypth pipeline progresses through 10 distinct stages:
 
 ```mermaid
 flowchart LR
