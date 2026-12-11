@@ -23,7 +23,7 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'sources', label: 'Sources and evidence' },
 ];
 
-interface Analysis {
+export interface WorkspaceReportAnalysis {
   lens: LensAnalysis;
   lensSource: 'STORED' | 'DERIVED_ON_READ';
   trace: TraceGraph;
@@ -36,6 +36,10 @@ interface Props {
   onReset: () => void;
   /** Set for owned workspace reports: enables Challenge and the server-built analysis. */
   workspaceInvestigationId?: string | null;
+  /** Preloaded or cached server analysis to avoid a redundant round-trip on open. */
+  initialAnalysis?: WorkspaceReportAnalysis | null;
+  /** Called when analysis is refreshed (e.g., after a Challenge updates) so parent cache stays fresh. */
+  onAnalysisLoaded?: (analysis: WorkspaceReportAnalysis) => void;
 }
 
 /**
@@ -44,30 +48,44 @@ interface Props {
  * claim opens its relationships, a Challenge links to its claim). Nothing here is fabricated to
  * fill a view: empty views say why they are empty.
  */
-export function ReportExperience({ response, onReset, workspaceInvestigationId }: Props) {
+export function ReportExperience({
+  response,
+  onReset,
+  workspaceInvestigationId,
+  initialAnalysis = null,
+  onAnalysisLoaded,
+}: Props) {
   const [tab, setTab] = useState<Tab>('overview');
   const [focus, setFocus] = useState<string | null>(null);
   const [challengeClaim, setChallengeClaim] = useState<string | null>(null);
-  const [analysis, setAnalysis] = useState<Analysis | null>(null);
+  const [analysis, setAnalysis] = useState<WorkspaceReportAnalysis | null>(initialAnalysis);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setAnalysis(initialAnalysis);
+    setAnalysisError(null);
+  }, [initialAnalysis, workspaceInvestigationId]);
 
   const loadAnalysis = useCallback(async () => {
     if (!workspaceInvestigationId) return;
     const res = await fetch(`/api/workspace/investigations/${workspaceInvestigationId}/analysis`, {
       credentials: 'same-origin',
     });
-    const body = (await res.json().catch(() => null)) as (Analysis & { message?: string }) | null;
+    const body = (await res.json().catch(() => null)) as
+      (WorkspaceReportAnalysis & { message?: string }) | null;
     if (res.ok && body) {
       setAnalysis(body);
       setAnalysisError(null);
+      onAnalysisLoaded?.(body);
     } else {
       setAnalysisError(body?.message ?? 'The analysis could not be loaded.');
     }
-  }, [workspaceInvestigationId]);
+  }, [workspaceInvestigationId, onAnalysisLoaded]);
 
   useEffect(() => {
+    if (initialAnalysis) return;
     void loadAnalysis();
-  }, [loadAnalysis]);
+  }, [initialAnalysis, loadAnalysis]);
 
   const lens = analysis?.lens ?? response.lens ?? null;
   const trace = useMemo<TraceGraph>(

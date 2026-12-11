@@ -1,7 +1,7 @@
-# Ghostwriter v2
+# Deypth
 
-> **AI-Powered Investigation Platform**  
-> Developed for **Silicon Valley Buildathon 2026** (Submission target: December 15, 2026) and as a flagship portfolio platform.
+> **Evidence & Narrative Intelligence Platform — Beyond what is said.**
+> V1 Release (Silicon Valley Buildathon 2026)
 
 ---
 
@@ -116,4 +116,10 @@ flowchart LR
     I --> J["10. Investigation Report"]
 ```
 
-_Note: In accordance with Step 1 scope, the pipeline interfaces, schemas, and deterministic verifier are implemented; active model orchestration and background workers are staged for subsequent tasks._
+---
+
+## V1 Release Scope & Known Limitations
+
+- **Implemented Modules:** Investigate, Lens (contextual & numerical reasoning), Challenge (counterevidence & scope testing), Trace (interactive evidence graph & list view), Compare, Editorial Review, and Workspace Library (PostgreSQL persistence, exports, expiring shares).
+- **Deterministic-Only Compare:** Semantic adjudication (`compare-adjudication/v1`) is blocked by qualification gates; Compare executes deterministic numerical, negation, and scope checks and marks non-deterministic semantic pairs as unresolved.
+- **Demo & Judge Access:** Public demo investigations are gated by `DEMO_ACCESS_KEY` (`x-demo-access-key` / modal prompt). Bundled curated demonstration fixtures are explicitly labelled as offline fixtures and separated from live investigations.

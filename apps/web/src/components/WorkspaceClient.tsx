@@ -5,7 +5,7 @@ import type { InvestigationResponse } from '../lib/api-types';
 import { humanizePipelineStage, humanizeWorkspaceJob } from '../lib/status-labels';
 import { DeypthLogo } from './DeypthLogo';
 import { IngestionPanel, type IngestionSubmitResult } from './IngestionPanel';
-import { ReportExperience } from './report/ReportExperience';
+import { ReportExperience, type WorkspaceReportAnalysis } from './report/ReportExperience';
 import { ThemeToggle } from './ThemeToggle';
 import styles from './report/report.module.css';
 
@@ -199,6 +199,8 @@ export function WorkspaceClient() {
   const [items, setItems] = useState<JobItem[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [report, setReport] = useState<InvestigationResponse | null>(null);
+  const [reportAnalysis, setReportAnalysis] = useState<WorkspaceReportAnalysis | null>(null);
+  const [openingId, setOpeningId] = useState<string | null>(null);
   const [investigateSubView, setInvestigateSubView] = useState<'input' | 'report'>('input');
   const [shareLink, setShareLink] = useState<string | null>(null);
   const [details, setDetails] = useState<Record<string, JobItem>>({});
@@ -208,6 +210,12 @@ export function WorkspaceClient() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const busyJobRef = useRef<string | null>(null);
+  const reportCacheRef = useRef<
+    Map<
+      string,
+      { owner: string; report: InvestigationResponse; analysis: WorkspaceReportAnalysis | null }
+    >
+  >(new Map());
   const loadedInitialRef = useRef(false);
   const itemsRef = useRef<JobItem[]>(items);
   itemsRef.current = items;
@@ -334,6 +342,8 @@ export function WorkspaceClient() {
     });
     setItems([]);
     setReport(null);
+    setReportAnalysis(null);
+    reportCacheRef.current.clear();
     await loadAccount();
   };
 
@@ -398,9 +408,11 @@ export function WorkspaceClient() {
       const res = await api(`/api/workspace/investigations/${id}`, { method: 'DELETE' });
       if (res.status >= 200 && res.status < 300) {
         setItems((prev) => prev.filter((item) => item.investigationId !== id));
+        reportCacheRef.current.delete(id);
       }
       if (report?.investigationId === id) {
         setReport(null);
+        setReportAnalysis(null);
         setInvestigateSubView('input');
       }
       void loadItems();
@@ -411,24 +423,45 @@ export function WorkspaceClient() {
   };
 
   const openReport = async (id: string) => {
+    const owner = account?.user?.email ?? account?.user?.name ?? '';
+    const cached = reportCacheRef.current.get(id);
+    if (cached && cached.owner === owner) {
+      setReport(cached.report);
+      setReportAnalysis(cached.analysis);
+      setShareLink(null);
+      setMode('investigate');
+      setInvestigateSubView('report');
+      return;
+    }
     if (busyJobRef.current === id) return;
     busyJobRef.current = id;
     setBusyJobId(id);
+    setOpeningId(id);
     try {
-      const res = await api<InvestigationResponse & { message?: string }>(
-        `/api/workspace/investigations/${id}/report`,
-      );
-      if (res.status === 200) {
-        setReport(res.body);
+      const [reportRes, analysisRes] = await Promise.all([
+        api<InvestigationResponse & { message?: string }>(
+          `/api/workspace/investigations/${id}/report`,
+        ),
+        api<WorkspaceReportAnalysis>(`/api/workspace/investigations/${id}/analysis`).catch(() => ({
+          status: 0,
+          body: null as WorkspaceReportAnalysis | null,
+        })),
+      ]);
+      if (reportRes.status === 200) {
+        const analysis = analysisRes.status === 200 ? analysisRes.body : null;
+        reportCacheRef.current.set(id, { owner, report: reportRes.body, analysis });
+        setReport(reportRes.body);
+        setReportAnalysis(analysis);
         setShareLink(null);
         setMode('investigate');
         setInvestigateSubView('report');
-      } else setMessage(res.body?.message ?? 'The report is not available.');
+      } else setMessage(reportRes.body?.message ?? 'The report is not available.');
     } catch {
       setMessage('Could not load the report. Please retry.');
     } finally {
       busyJobRef.current = null;
       setBusyJobId(null);
+      setOpeningId(null);
     }
   };
 
@@ -858,9 +891,20 @@ export function WorkspaceClient() {
                     response={report}
                     onReset={() => {
                       setReport(null);
+                      setReportAnalysis(null);
                       setInvestigateSubView('input');
                     }}
                     workspaceInvestigationId={report.investigationId}
+                    initialAnalysis={reportAnalysis}
+                    onAnalysisLoaded={(next) => {
+                      setReportAnalysis(next);
+                      const owner = account?.user?.email ?? account?.user?.name ?? '';
+                      reportCacheRef.current.set(report.investigationId, {
+                        owner,
+                        report,
+                        analysis: next,
+                      });
+                    }}
                   />
                 </div>
               ) : (
@@ -897,6 +941,15 @@ export function WorkspaceClient() {
                     <h2 id="investigations-history-heading">
                       Processing &amp; recent investigations
                     </h2>
+                    {openingId && (
+                      <div
+                        className="status-banner"
+                        role="status"
+                        style={{ marginBottom: '0.75rem' }}
+                      >
+                        <span>Opening report…</span>
+                      </div>
+                    )}
                     {items.length === 0 && (
                       <p className="empty-state-box">
                         No investigations yet. Submit text, a URL, a PDF, or a screenshot above to
@@ -942,9 +995,12 @@ export function WorkspaceClient() {
                                   <button
                                     type="button"
                                     className="btn btn-primary btn-sm"
+                                    disabled={isBusy}
                                     onClick={() => void openReport(item.investigationId)}
                                   >
-                                    Open report
+                                    {openingId === item.investigationId
+                                      ? 'Opening…'
+                                      : 'Open report'}
                                   </button>
                                   <button
                                     type="button"
