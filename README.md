@@ -1,125 +1,243 @@
-# Deypth
+# 🔎 Deypth
 
-> **Evidence & Narrative Intelligence Platform — Beyond what is said.**
-> V1 Release (Silicon Valley Buildathon 2026)
+### Beyond what is said.
 
----
+**Evidence & Narrative Intelligence Platform**
 
-## Project Vision & Philosophy
+*Because the truth isn't always missing. Sometimes, it's the context.*
 
-Deypth investigates potentially misleading content by identifying **missing, omitted, outdated, or manipulated context**.
-
-Unlike conventional fact-checking tools that primarily classify claims as binary true/false, Deypth reconstructs what was lost between the original evidence and circulating versions.
-
-### Signature Capability: Missing Context Detection
-
-Deypth explicitly models and detects the five primary structural context-gap categories:
-
-1. **Missing Qualifiers**: Omits conditional clauses, sample restrictions, margins of error, or scope limitations.
-2. **Omitted Time Periods**: Omits historical duration, specific baseline intervals, or presents outdated figures as current.
-3. **Changed Denominators**: Alters the reference base, population scale, absolute vs. percentage counts, or currency adjustments.
-4. **Selective Cropping**: Truncates visual, tabular, or diagrammatic information to remove clarifying or contradictory data.
-5. **Missing Surrounding Text**: Truncates immediate conversational or textual antecedents and consequents.
+[![Live App](https://img.shields.io/badge/🌐_LIVE-Explore_Deypth-0B776E?style=for-the-badge)](https://deypth-web.onrender.com/)
+[![Source](https://img.shields.io/badge/⌘_SOURCE-GitHub-24292F?style=for-the-badge)](https://github.com/Tuxhar01/Deypth)
+![Release](https://img.shields.io/badge/🚀_RELEASE-V1-C9A66B?style=for-the-badge)
+![Buildathon](https://img.shields.io/badge/🏆_EVENT-Silicon_Valley_Buildathon_2026-4B5563?style=for-the-badge)
 
 ---
 
-## Core Engineering Principles
+## 🕵️ The case of the missing context
 
-- **No Fabricated Evidence or Citations**: Every citation must resolve to an archived source and cryptographically/positionally verified text span.
-- **Separate Factual Accuracy from Misleading Framing**: A factually true statement can still be framed in a deeply misleading manner through context omission.
-- **Source Lineage & Independent Corroboration**: Track primary sources through secondary reporting chains to identify circular reporting.
-- **Calibrated Uncertainty**: Never use raw LLM self-reported confidence as calibrated confidence; explicitly represent insufficient evidence.
-- **Zero-Trust Retrieval & Strict SSRF Security**: Treat retrieved content as untrusted; enforce strict network boundaries (RFC 1918 blocks, cloud metadata IP guards).
-- **Deterministic Verification**: Exact string matches and SHA-256 span verification are executed deterministically, separate from AI inference.
-- **Maintainability & Testability**: Complete type safety, strict mode, zero speculative code, and comprehensive automated test coverage.
+> **A statement can be factually accurate—and still lead you to the wrong conclusion.**
+
+Imagine reading:
+
+**"Unemployment dropped by 20%."**
+
+Sounds convincing.
+
+But what if the actual change was from 10% to 8%? That's a **2-percentage-point drop**, or a **20% relative reduction**.
+
+Both calculations are valid. They communicate different things.
+
+Now imagine the baseline, timeframe, or affected population was omitted entirely.
+
+That's the problem Deypth investigates.
+
+**Not just whether a claim is true. But whether the evidence, framing, and context tell the complete story.**
 
 ---
 
-## Workspace Structure
+## 🚀 Enter the investigation room
 
-The project is structured as a TypeScript monorepo using `pnpm` workspaces:
+**🌐 [Launch Deypth](https://deypth-web.onrender.com/) · 💻 [Explore the code](https://github.com/Tuxhar01/Deypth)**
+
+*An independent project built for Silicon Valley Buildathon 2026.*
+
+### 🧭 Your investigation toolkit
+
+| | Module | Your mission |
+|---|---|---|
+| 🔍 | **Investigate** | Break down statements into atomic claims and evaluate supporting evidence. |
+| 🧠 | **Lens** | Find missing context, questionable comparisons, and numerical inconsistencies. |
+| ⚔️ | **Challenge** | Test conclusions against counterevidence and alternative interpretations. |
+| 🕸️ | **Trace** | Explore the connections between claims, sources, and evidence in an interactive graph. |
+| ⚖️ | **Compare** | Examine numerical, negation, and scope differences across documents. |
+| 📝 | **Editorial Review** | Review content and findings through a dedicated editorial workspace. |
+| 📚 | **Library** | Return to previous investigations, manage history, and access exports or shares. |
+
+**One platform. Seven connected perspectives. A more inspectable investigation.**
+
+---
+
+## 🧩 Five ways context disappears
+
+Deypth uses a structured taxonomy of context gaps.
+
+| Signal | What to look for |
+|---|---|
+| 🧷 **Missing qualifiers** | Conditions, uncertainty, restrictions, and caveats that change a claim's meaning. |
+| ⏳ **Omitted time periods** | Missing dates, baselines, comparison windows, or outdated information. |
+| 📊 **Changed denominators** | Shifts between absolute and relative values, reference populations, and measurement bases. |
+| ✂️ **Selective cropping** | Missing portions of images, tables, charts, or diagrams. |
+| 💬 **Missing surrounding text** | Quotations detached from the sentences that explain or qualify them. |
+
+The purpose isn't to manufacture doubt.
+
+It's to identify **which contextual questions the available evidence can—and cannot—answer**.
+
+---
+
+## 🧬 Under the microscope: How Deypth works
+
+An investigation moves through ten stages, from submitted content to an inspectable report.
+
+```mermaid
+flowchart TD
+    A["📥 Input ingestion"] --> B["🧩 Atomic claim extraction"]
+    B --> C["🔗 Claim relationships"]
+    C --> D["🌐 Source discovery"]
+    D --> E["📚 Evidence collection"]
+    E --> F["🧬 Quality & lineage"]
+    F --> G["⚖️ Claim–source comparison"]
+    G --> H["🧠 Missing-context detection"]
+    H --> I["🔐 Deterministic verification"]
+    I --> J["📋 Investigation report"]
+```
+
+### 🤖 AI proposes. Verification decides.
+
+Deypth separates AI-assisted reasoning from deterministic evidence checks.
+
+AI helps extract claims, identify relationships, and analyze relevant material.
+
+The verification layer checks proposed quotations against archived source content using positional matching and SHA-256-based integrity mechanisms.
+
+**A model-generated quotation is not automatically accepted as evidence.**
+
+That distinction is fundamental to the platform's design.
+
+---
+
+## 🛡️ Built around evidence, not confidence theater
+
+**🔐 Verifiable citations**
+
+Evidence should resolve to archived source content and a verifiable passage—not an invented quotation.
+
+**🧬 Source lineage**
+
+Multiple websites repeating the same original report are not necessarily independent sources.
+
+**🎭 Facts versus framing**
+
+Factual accuracy and contextual completeness are evaluated as separate questions.
+
+**🎯 Explicit uncertainty**
+
+Insufficient evidence is a valid outcome. Raw LLM self-reported confidence is not treated as calibrated confidence.
+
+**🚧 Zero-trust retrieval**
+
+External content is treated as untrusted. Retrieval includes SSRF-oriented safeguards against private-network and metadata-service access.
+
+**🧪 Testable by design**
+
+Typed contracts, deterministic verification, evaluation fixtures, and automated tests help keep the pipeline inspectable.
+
+---
+
+## 🏗️ Inside the engine
+
+Deypth is organized as a TypeScript monorepo using `pnpm` workspaces.
 
 ```text
 deypth/
-├── apps/
-│   └── web/                   # Next.js web application (App Router)
-├── packages/
-│   ├── core/                  # Domain models, context gap schemas, pipeline contracts
-│   ├── verification/          # Deterministic text span & cryptographic hash verification
-│   ├── providers/             # Provider interfaces, adapters, and SSRF security guards
-│   ├── db/                    # Database schemas, migrations, and connection configuration
-│   └── evaluation/            # Benchmark datasets, test fixtures, and evaluation harness
-├── docs/
-│   ├── architecture.md        # Architecture specification and end-to-end data flow
-│   ├── implementation-status.md # Implemented, mocked, and pending tracking matrix
-│   └── decisions/             # Architecture Decision Records (ADRs)
-│       └── 0001-monorepo.md   # ADR on pnpm monorepo structure
-├── .env.example               # Environment variables template
-├── eslint.config.mjs          # Root ESLint configuration (v9 flat config)
-├── pnpm-workspace.yaml        # pnpm workspace definition
-├── tsconfig.base.json         # Shared strict TypeScript configuration
-└── vitest.config.ts           # Vitest root test runner configuration
+│
+├── 🌐 apps/
+│   └── web/                  Next.js application
+│
+├── 📦 packages/
+│   ├── core/                 Domain models & contracts
+│   ├── verification/         Evidence span verification
+│   ├── providers/            AI, search, fetch & security
+│   ├── db/                   Persistence & migrations
+│   └── evaluation/           Fixtures & evaluation harness
+│
+├── 📖 docs/
+│   ├── architecture.md
+│   ├── implementation-status.md
+│   └── decisions/
+│
+├── .env.example
+├── pnpm-workspace.yaml
+├── tsconfig.base.json
+└── vitest.config.ts
 ```
+
+**⚡ Technology:** Next.js · TypeScript · PostgreSQL · pnpm · Vitest
+
+The architecture keeps domain logic, provider integrations, verification, and persistence separated so that critical investigation behavior can be tested independently of the interface.
 
 ---
 
-## Getting Started
+## 💻 Run your own investigation lab
 
-### Prerequisites
+### 📋 Prerequisites
 
-- **Node.js**: `v22.x` or higher (verified with `v22.17.0`)
-- **pnpm**: `v10.x` or higher (verified with `v12.21.0`)
+- Node.js 22+
+- pnpm 10+
+- Required provider and database configuration
 
-### Installation
+### 🛠️ Installation
 
 ```bash
-# Clone the repository
-git clone <repository-url>
+git clone https://github.com/Tuxhar01/Deypth.git
 cd Deypth
 
-# Install workspace dependencies
 pnpm install
 
-# Setup local environment variables
+# Configure environment variables
 cp .env.example .env.local
+
+# Start the development server
+pnpm --filter @deypth/web dev
 ```
 
-### Development & Operational Commands
+Configure `.env.local` using `.env.example`. Never commit secrets or API credentials.
 
-| Command                         | Action                                                       |
-| :------------------------------ | :----------------------------------------------------------- |
-| `pnpm run build`                | Builds the Next.js production web application                |
-| `pnpm run typecheck`            | Typechecks all packages and apps with TypeScript strict mode |
-| `pnpm run lint`                 | Runs ESLint across all packages and apps                     |
-| `pnpm run lint:fix`             | Runs ESLint with automatic fixes                             |
-| `pnpm run format`               | Formats all code files with Prettier                         |
-| `pnpm run format:check`         | Verifies formatting across all files with Prettier           |
-| `pnpm run test`                 | Runs the full Vitest automated test suite                    |
-| `pnpm --filter @deypth/web dev` | Starts the Next.js development server                        |
+### 🧪 Developer commands
+
+| Command | Action |
+|---|---|
+| `pnpm run build` | 🏗️ Production build |
+| `pnpm run typecheck` | 🔎 TypeScript validation |
+| `pnpm run lint` | 🧹 Lint checks |
+| `pnpm run format:check` | 📐 Formatting checks |
+| `pnpm run test` | 🧪 Automated tests |
+| `pnpm --filter @deypth/web dev` | 🚀 Start development |
 
 ---
 
-## Investigation Pipeline Overview
+## 🚦 The reality check — V1 limitations
 
-The complete Deypth pipeline progresses through 10 distinct stages:
+Deypth is a working V1 release, not an infallible truth engine.
 
-```mermaid
-flowchart LR
-    A["1. Input (Text/URL/Screenshot)"] --> B["2. Claim Extraction"]
-    B --> C["3. Claim Relationships"]
-    C --> D["4. Source Discovery"]
-    D --> E["5. Evidence Collection"]
-    E --> F["6. Quality & Lineage Analysis"]
-    F --> G["7. Claim-Source Comparison"]
-    G --> H["8. Missing Context Detection"]
-    H --> I["9. Deterministic Verification"]
-    I --> J["10. Investigation Report"]
-```
+**⚖️ Compare is intentionally constrained.** Deterministic numerical, negation, and scope checks are supported. Broader semantic adjudication remains behind qualification gates; unresolved pairs are not presented as confirmed conclusions.
+
+**🌐 Evidence coverage has limits.** Some sources may be inaccessible, incomplete, or insufficient for a reliable conclusion.
+
+**🧪 Offline fixtures are labelled.** Curated demonstration examples are distinguished from live investigations.
+
+**🔑 Demo access may be restricted.** Public demo investigations can require a `DEMO_ACCESS_KEY`; authenticated or configured access may be necessary for other workflows.
+
+For the detailed implementation matrix, see [`docs/implementation-status.md`](docs/implementation-status.md).
 
 ---
 
-## V1 Release Scope & Known Limitations
+## 🏆 Silicon Valley Buildathon 2026
 
-- **Implemented Modules:** Investigate, Lens (contextual & numerical reasoning), Challenge (counterevidence & scope testing), Trace (interactive evidence graph & list view), Compare, Editorial Review, and Workspace Library (PostgreSQL persistence, exports, expiring shares).
-- **Deterministic-Only Compare:** Semantic adjudication (`compare-adjudication/v1`) is blocked by qualification gates; Compare executes deterministic numerical, negation, and scope checks and marks non-deterministic semantic pairs as unresolved.
-- **Demo & Judge Access:** Public demo investigations are gated by `DEMO_ACCESS_KEY` (`x-demo-access-key` / modal prompt). Bundled curated demonstration fixtures are explicitly labelled as offline fixtures and separated from live investigations.
+<text color="secondary">An independent, solo-built project.</text>
+
+Deypth was created around a question:
+
+**What if fact-checking didn't stop at the verdict?**
+
+The aim is to make the path from a statement to its evidence more transparent—and to expose contextual gaps that binary labels alone can miss.
+
+The long-term direction is a system where investigations are not merely generated, but **traceable, inspectable, and open to challenge**.
+
+---
+
+### 🔎 Deypth
+
+**Beyond what is said.**
+
+*Don't just read the claim. Investigate the context.*
